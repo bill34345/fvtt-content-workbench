@@ -79,6 +79,17 @@ describe('PlainTextAuditWorkflow', () => {
   });
 
   describe('audit workflow', () => {
+    it('audits Markdown extensions regardless of case', () => {
+      const markdownFiles = ['lower.md', 'mixed.Md', 'upper.MD'];
+      for (const name of [...markdownFiles, 'ignored.txt']) {
+        writeFileSync(join(testDir, name), `---\n名称: ${name}\n动作:\n  - 名称: 测试动作\n    类型: invalid\n---\n`);
+      }
+
+      const result = new PlainTextAuditWorkflow().audit(testDir, sourcePath, join(testDir, 'reports'));
+      expect(result.creatureCount).toBe(markdownFiles.length);
+      expect(result.issues.map((issue) => issue.creature).sort()).toEqual(markdownFiles);
+    });
+
     it('should process files in middleDir and generate a report', () => {
       const creatureMd = `---
 名称: 蛇口蛮蟹

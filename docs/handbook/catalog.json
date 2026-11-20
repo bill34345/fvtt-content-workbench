@@ -600,7 +600,7 @@
       }
     ],
     "outputs": [
-      "按入口生成中间 Markdown，或本次来源对应的正式 Markdown 和 JSON。"
+      "按入口生成中间 Markdown，或本次来源对应的正式 Markdown 和 JSON。纯文本审计会读取不同大小写扩展名的 Markdown 文件，例如 .md、.MD 和 .Md。"
     ],
     "limits": [
       "网页旧纯文本 Actor 任务已删除，网页应使用自动转换。",

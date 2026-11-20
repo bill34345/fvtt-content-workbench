@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'bun:test';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ActorGenerator } from '../../generator/actor';
@@ -11,11 +11,7 @@ import {
   splitCollection,
 } from '../plaintext';
 
-const FIXTURE_DIR = resolve(process.cwd(), 'tests/fixtures/plaintext');
-const SOURCE_PATH = resolve(
-  FIXTURE_DIR,
-  readdirSync(FIXTURE_DIR).find((file) => file.toLowerCase().endsWith('.md')) ?? '',
-);
+const SOURCE_PATH = resolve(process.cwd(), 'tests/fixtures/plaintext/月蚀矿腐化生物数据.md');
 const LIVE_SEMANTIC_FIXTURE_PATH = resolve(
   process.cwd(),
   'src/core/ingest/__tests__/fixtures/live-crawl-semantic-statlines.md',

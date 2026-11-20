@@ -45,9 +45,9 @@
     "note": "已核对同名系统法术匹配只优先影响独立 Spell，既有生物/装备的视觉顺序、目录和命令仍适用。"
   },
   "legacy-text": {
-    "fingerprint": "cc5bd0a66280750aec4266154851fa049f115f4ec4f3664c16dae4c315da5f39",
-    "reviewedOn": "2026-11-13",
-    "note": "共享README更新血猎手模块；旧纯文本入口及转换规则未变。"
+    "fingerprint": "b8b974b7c13fbba0407631f528be9d7a99c8e35896100c60084cd3de9fba7735",
+    "reviewedOn": "2026-11-20",
+    "note": "已核对纯文本审计读取 .md、.MD 和 .Md。旧转换命令照现行流程执行。"
   },
   "json-translation": {
     "fingerprint": "f05a7aa73e5243bb20fb7d3d3bd9435abb2ff03ae6fcdcba59c63f70244a9b30",

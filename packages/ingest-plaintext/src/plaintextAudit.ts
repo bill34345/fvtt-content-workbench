@@ -19,7 +19,7 @@ export interface PlainTextAuditWorkflowResult {
 export class PlainTextAuditWorkflow {
   public audit(middleDir: string, sourcePath: string, auditDir?: string): PlainTextAuditWorkflowResult {
     const files = readdirSync(middleDir)
-      .filter((file) => file.endsWith('.md'))
+      .filter((file) => file.toLowerCase().endsWith('.md'))
       .map((fileName) => ({
         fileName,
         content: readFileSync(join(middleDir, fileName), 'utf-8'),
