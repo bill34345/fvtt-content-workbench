@@ -90,9 +90,9 @@
     "note": "保留输入锁和严格缺件检查，当前说明的命令改为生成器仍提供的历史输入和 Classpack 检查。"
   },
   "babele-zh-maintenance": {
-    "fingerprint": "1b9623a7ea556db39772d7316f302f30eb1fee823778a96a894bb94cc07ed269",
-    "reviewedOn": "2026-10-25",
-    "note": "首版收尾已对照独立项目当前交付页、包与验收记录：增加current-state接续入口，历史验收明确为快照；命令、版本及安装授权边界不变，Force标签和动画精确匹配仍列待办。"
+    "fingerprint": "d347ec1b330303add33ac4903e749bae31503f3ec07c9c8b94b349a407cf7b98",
+    "reviewedOn": "2026-11-22",
+    "note": "复核共享摘要新增同构建横扫限定接受；本条蓝宝石尘6.1.1原卡显示及数据不变、线上仅文件服务的结论保持"
   },
   "foundry-combat-compatibility": {
     "fingerprint": "e5a1300a7a96895c5de7282dd6c01c5cbbfdc2f44c3cc7b08b29d492df7ec0bb",
@@ -145,14 +145,14 @@
     "note": "共享使用说明增加 Custom Conditions 的 TAH 伤势操作。Trigger Engine 的事件、权限和操作步骤经核对仍适用。"
   },
   "fvtt-custom-conditions": {
-    "fingerprint": "f627a328abcd34aa29827b9a844ec32016bf9a57ba326e88670f08c65210052b",
+    "fingerprint": "82b7ce71e575f8611fd0b24a7876a0a48c100ef3cdd2b12d2e15f142a898524d",
     "reviewedOn": "2026-11-22",
-    "note": "核对 TAH 在伤势效果名称保存后重绘。原有入口、手势和规则说明继续适用。"
+    "note": "复核共享摘要新增横扫来源；本条30001伤势状态/被动效应同步和8080仅文件服务范围保持，未扩大十九状态接受"
   },
   "fvtt-json-forge": {
-    "fingerprint": "5a2960056498adf5f695458343636cda0cb1230a6a6cf360e1ff350516459da3",
-    "reviewedOn": "2026-11-19",
-    "note": "核对工作台阅读布局、标准资料批量卡片的精确恢复及召唤物逐项结果去重；核对旧记录恢复与只读回退的使用范围"
+    "fingerprint": "a8b2808241784d16f6bc458baf8409c11dea3642cc20269d9a52bf82d247fa0f",
+    "reviewedOn": "2026-11-22",
+    "note": "复核共享摘要新增横扫来源；本条6.1.1批次卡/次元袋读回及8080专用连接构建边界保持"
   },
   "fvtt-selected-token-sync": {
     "fingerprint": "30f24e890224c0074b418ae61bd9336f5c281a4b6b2ee7695cb23646898990d9",
@@ -170,14 +170,14 @@
     "note": "核对现有 Deck GM 操作和原生 6 版本准入，保留历史玩法范围。"
   },
   "session-monitor": {
-    "fingerprint": "2aafb3643b6c85048272c45a8412d56ad0854cb6777161a6bdacd5c437da9f80",
-    "reviewedOn": "2026-11-20",
-    "note": "核对 GM 浏览器原始事件、慢帧、长任务、交互、慢资源、错误脱敏与容量。Chrome 非战斗时序已读回，修正浏览器迟报记录的开机边界并回放验证。"
+    "fingerprint": "202457acb342f7b9c528033d3f03f09087bf068c2c56b216ac7a30cbd8591318",
+    "reviewedOn": "2026-11-22",
+    "note": "复核共享摘要新增横扫来源；本条33秒5采样短会话及刷新读回保持，不增加Companion/四小时/非GM接受"
   },
   "fvtt-weapon-mastery-properties": {
-    "fingerprint": "21a04a1064e78d2f8d9bc3a48bea0b6bcf6dae011e5188cef4b0bce0892ce8d6",
+    "fingerprint": "98459d3080bee5cf44a0bed2f68bd2d6aa9d05c16dfbff2dc9334e8a5478cf50",
     "reviewedOn": "2026-11-22",
-    "note": "对照《DND5e不全书》2024 版、实机管理器和版本准入核对八项译名。记录 dnd5e 6.1.1 的本地 GM 缓速、侵扰及重击流血实测，线上读回限于部署文件和服务。保留历史验收范围。"
+    "note": "对照30002 cleave-final原件：父重击27、子1d12+0为4及各目标HP；独立证明匹配各自Midi卡/来源/目标，无递归且一次消费。同构建不改，线上仅文件服务"
   },
   "midi-qol": {
     "fingerprint": "adce0fa2bd245d23bd076855fe14a331544dc87bdfe5008a8ca998f2fe9610cd",

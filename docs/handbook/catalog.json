@@ -1528,7 +1528,7 @@
       "只在明确命令触发时访问上游，无后台监听或定时任务。",
       "自用包取消上游更新地址，后续经维护项目更新；构建不自动安装 Foundry 或发布 Git。",
       "第三干净环境http://babele-clean.localhost:30003用于水晶浩劫法术和怪物汉化验收；已验范围见独立项目docs/clean-lab-acceptance.md与docs/crystal-monsters.md。独立主机名隔离登录Cookie，Next/Mirror未改动。",
-      "本次不覆盖施法/战斗自动化、整本Adventure或全部上游译文；蓝宝石尘显示适配器限定Core14/dnd5e6.0.6，升级后需复核。",
+      "汉化接受不覆盖施法/战斗自动化、整本Adventure或全部上游译文。蓝宝石尘显示适配器已在Core14.370／dnd5e6.1.1的30002原合集卡实测显示30秒，保存值仍为0.5分钟；同构建已同步30001和8080，线上仅核对部署文件及服务状态。后续升级仍需复核。",
       "本手册仅维护外部项目入口；该项目源码、测试与架构在其独立仓库维护。",
       "生物及所有独立特性/动作/物品名称必须为中文后空格接英文；当前水晶浩劫已按此修正，保留英文不等于所有动画精确匹配已兼容，详见独立项目docs/bilingual-names.md。",
       "术语表不会自动修改FVTT系统标签；正文已译力场而自动伤害标签仍显示Force时，应单独核对系统语言资源。"
@@ -1543,7 +1543,8 @@
       "三方合并"
     ],
     "sources": [
-      "docs/runbooks/babele-zh-maintenance.md"
+      "docs/runbooks/babele-zh-maintenance.md",
+      "docs/acceptance/2026-11-22-owned-modules-611-handbook.md"
     ],
     "watch": [
       "docs/runbooks/babele-zh-maintenance.md"
