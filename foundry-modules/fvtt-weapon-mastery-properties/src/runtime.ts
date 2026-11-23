@@ -1,9 +1,12 @@
 import { dnd5eMessageData, hasMidiAttackAndDamageRolls, isMidiAttackUsageCard, isSupportedMidiVersion, isNative6MidiVersion, originatingMessageData } from './adapters/dnd5e-message.ts';
 import { localizeMasteryLabel } from './localization.ts';
 import {
+  defaultWeaponConfiguration,
+  isWeaponMasteryId,
   parseWeaponConfiguration,
   readWeaponConfiguration,
   weaponConfigurationFlags,
+  WEAPON_CONFIGURATION_FLAG,
   type WeaponConfiguration,
   type WeaponRuleDefinition,
 } from '@fvtt-json-generator/contracts/weapon-properties';
@@ -30,6 +33,7 @@ import type {
   WeaponRuleContext,
 } from './core/types.ts';
 import {
+  catHandlesCharacterMasteries,
   customConditionsApi,
   inspectDependencies,
   triggerEngineApi,
@@ -65,7 +69,7 @@ import {
   selectCleaveSecondary,
 } from './adapters/actions.ts';
 import { applyWeaponCriticalRolls, weaponBaseRollIndex } from './adapters/critical-roll.ts';
-import { planWeaponConfigurationUpdate } from './adapters/configuration.ts';
+import { planWeaponConfigurationUpdate, type WeaponConfigurationOptions } from './adapters/configuration.ts';
 import { calculateCleaveChildDamage } from './adapters/cleave-damage.ts';
 import { useMidiActivityUntilAttack, useMidiActivityUntilTerminal } from './adapters/midi-activity.ts';
 import { createDamageProof, isUsageMessage, midiItemCardDamageMatches, recoverDamageProofUpdate, validateDamageProof, type DamageProof } from './adapters/damage-proof.ts';
@@ -77,6 +81,7 @@ export const WEAPON_QUERY_COMMIT = `${MODULE_ID}.commitUse` as const;
 export const WEAPON_QUERY_CANCEL = `${MODULE_ID}.cancelUse` as const;
 const LEDGER_FLAG = 'ledger' as const;
 const PRIVATE_USE_KEY = '__fvttWeaponMasteryUse' as const;
+const AUTOMATIC_NATIVE_CONFIGURATION: WeaponConfiguration = { ...defaultWeaponConfiguration(), enabled: true };
 
 type AnyRecord = Record<string, any>;
 
@@ -274,18 +279,26 @@ export class WeaponMasteryRuntime {
     return readWeaponConfiguration(item);
   }
 
-  async configure(item: any, configuration: WeaponConfiguration): Promise<WeaponConfiguration | null> {
-    const parsed = parseWeaponConfiguration(configuration);
-    if (!parsed) throw new TypeError('Invalid weapon mastery and properties configuration.');
+  async configure(item: any, configuration: WeaponConfiguration | null, options?: WeaponConfigurationOptions): Promise<WeaponConfiguration | null> {
+    const parsed = configuration === null ? null : parseWeaponConfiguration(configuration);
+    if (configuration !== null && !parsed) throw new TypeError('Invalid weapon mastery and properties configuration.');
     if (!this.isGM()) throw new Error('Weapon mastery configuration is available to the active GM only.');
     if (!item || item.type !== 'weapon' || item.pack || item.inCompendium) throw new Error('A world or Actor weapon is required.');
-    if (typeof item.setFlag !== 'function') throw new Error('Weapon document does not support flags.');
-    const plan = planWeaponConfigurationUpdate(item, parsed);
+    const plan = planWeaponConfigurationUpdate(item, parsed ?? defaultWeaponConfiguration(),
+      parsed || !options?.replaceNativeMastery ? options : undefined);
     if (plan.status === 'blocked') throw new Error(`Weapon critical contribution cannot be safely edited: ${plan.reason}`);
-    if (plan.changed) {
+    if (parsed === null) {
+      if (plan.changed || item.flags?.[MODULE_ID]?.[WEAPON_CONFIGURATION_FLAG] !== undefined) {
+        if (typeof item.update !== 'function') throw new Error('Weapon document does not support an atomic configuration update.');
+        await item.update({ ...plan.updates, [`flags.${MODULE_ID}.-=${WEAPON_CONFIGURATION_FLAG}`]: null });
+      }
+    } else if (plan.changed) {
       if (typeof item.update !== 'function') throw new Error('Weapon document does not support an atomic configuration update.');
-      await item.update({ ...plan.updates, [`flags.${MODULE_ID}.weapon`]: parsed });
-    } else await item.setFlag(MODULE_ID, 'weapon', parsed);
+      await item.update({ ...plan.updates, [`flags.${MODULE_ID}.${WEAPON_CONFIGURATION_FLAG}`]: parsed });
+    } else {
+      if (typeof item.setFlag !== 'function') throw new Error('Weapon document does not support flags.');
+      await item.setFlag(MODULE_ID, WEAPON_CONFIGURATION_FLAG, parsed);
+    }
     return parsed;
   }
 
@@ -581,9 +594,10 @@ export class WeaponMasteryRuntime {
     // Midi owns Activity.use and awaits our preAttackRoll hook. Do not replace
     // its use workflow with a second native/manual roll.
     if (moduleRecord(this.globals, 'midi-qol')?.active === true) return;
-    if (!this.requiresPreparation(activity)) return;
+    const targets = collection(usage?.targets ?? this.globals?.game?.user?.targets);
+    if (!this.requiresPreparation(activity, targets)) return;
     if (!this.#handoffs.has(activity)) {
-      const handoff = this.use(activity, { activity, actor: activity.actor, usage }, dialog, message)
+      const handoff = this.use(activity, { activity, actor: activity.actor, targets, usage }, dialog, message)
         .catch((error) => this.report(error))
         .finally(() => { this.#handoffs.delete(activity); });
       this.#handoffs.set(activity, handoff);
@@ -682,7 +696,8 @@ export class WeaponMasteryRuntime {
       return true;
     }
     if (!subject) return;
-    if (!this.requiresPreparation(subject)) return;
+    const targets = collection(config?.targets ?? this.globals?.game?.user?.targets);
+    if (!this.requiresPreparation(subject, targets)) return;
     if (moduleRecord(this.globals, 'midi-qol')?.active === true) {
       // Midi owns this roll. A missing or stale prepared attack must not start
       // a second native roll through the fallback handoff.
@@ -693,7 +708,7 @@ export class WeaponMasteryRuntime {
       const handoff = this.attack(subject, {
         activity: subject,
         actor: subject.actor,
-        targets: collection(config?.targets ?? this.globals?.game?.user?.targets),
+        targets,
         usage: { ...config },
         attackMode: config?.attackMode,
         rollDialog: dialog,
@@ -756,7 +771,7 @@ export class WeaponMasteryRuntime {
   private async preMidiAttack(workflow: any): Promise<boolean | void> {
     if (!workflow) return;
     const activity = workflow.activity ?? workflow.item?.system?.activities?.get?.(workflow.activityId);
-    if (!activity || !this.requiresPreparation(activity)) return;
+    if (!activity) return;
     const existing = workflow.workflowOptions?.[PRIVATE_USE_KEY] ?? workflow.options?.[PRIVATE_USE_KEY] ?? workflow[PRIVATE_USE_KEY];
     const existingState = existing ? this.#pending.get(String(existing)) : undefined;
     if (existingState && !isTerminal(existingState.ledger)) {
@@ -766,13 +781,15 @@ export class WeaponMasteryRuntime {
       return true;
     }
     if (existing) { workflow.aborted = true; return true; }
+    const targets = collection(workflow.targets);
+    if (!this.requiresPreparation(activity, targets)) return;
     let prepared: PreparedWeaponUse | undefined;
     try {
       prepared = await this.prepareUse(activity, {
         activity,
         actor: activity.actor,
-        targets: workflow.targets ? [...workflow.targets] : undefined,
-        target: workflow.targets ? [...workflow.targets][0] : undefined,
+        targets,
+        target: targets[0],
         attackId: String(workflow.id ?? workflow.uuid) + ':' + Number(workflow.attackRollCount ?? 0),
       });
     } catch (error) {
@@ -1789,7 +1806,7 @@ export class WeaponMasteryRuntime {
     const id = request.attackId ?? randomId(this.globals, 'attack') + '-' + (++this.#sequence);
     if (typeof id !== 'string' || !/^[A-Za-z0-9._:-]{1,180}$/.test(id)) throw new Error('Invalid attack identity.');
     if (this.#pending.has(id) || this.readLedger(actor).some(entry => entry.attackId === id)) throw new Error('Attack identity has already been used.');
-    const configuration = readWeaponConfiguration(item);
+    const configuration = this.attackConfiguration(item);
     const selected = configuration?.mastery === 'native'
       ? request.selectedMasteryRuleId ?? readSelectedMastery(item, activity)
       : configuration?.mastery ?? null;
@@ -1826,15 +1843,18 @@ export class WeaponMasteryRuntime {
     };
     const state: RuntimeState = { prepared, sourceActor: actor, item, activity, targetActor: target, targetToken: tokenDocument?.object ?? tokenDocument, ledger, started: false, attackObserved: false, damageObserved: false };
     this.#pending.set(id, state);
-    // The source Actor claim must exist before any nontransactional CC reserve.
-    await this.persistState(state);
-    await this.reserveMatchingEffects(actor, target, id, async reservation => {
-      reservations.push(reservation);
-      prepared.modifiers = this.modifiersFromReservations(reservations);
-      if (!this.isGM()) throw new Error('Active GM changed during weapon effect reservation.');
-      if (!this.dependencies().ready) throw new Error('Weapon mastery dependencies or exact runtime are unavailable.');
+    // A durable claim must precede external reservations. When automatic
+    // mastery has none, the single complete preparation record is sufficient.
+    if (configuration !== AUTOMATIC_NATIVE_CONFIGURATION || reservationsWouldBeRelevant(this.globals, actor, target)) {
       await this.persistState(state);
-    }, actorUuid(target), documentUuid(tokenDocument));
+      await this.reserveMatchingEffects(actor, target, id, async reservation => {
+        reservations.push(reservation);
+        prepared.modifiers = this.modifiersFromReservations(reservations);
+        if (!this.isGM()) throw new Error('Active GM changed during weapon effect reservation.');
+        if (!this.dependencies().ready) throw new Error('Weapon mastery dependencies or exact runtime are unavailable.');
+        await this.persistState(state);
+      }, actorUuid(target), documentUuid(tokenDocument));
+    }
     prepared.modifiers = this.modifiersFromReservations(reservations);
     if (!this.isGM()) throw new Error('Active GM changed before attack preparation completion.');
     if (!this.dependencies().ready) throw new Error('Weapon mastery dependencies or exact runtime are unavailable.');
@@ -1899,13 +1919,8 @@ export class WeaponMasteryRuntime {
     const targetId = targetActorUuid ?? actorUuid(target);
     const candidates: Array<{ actor: any; entry: any; targetActorUuid?: string }> = [];
     for (const entry of api.list(sourceActor) ?? []) {
-      const instance = entry?.instance;
-      if (entry?.disabled || instance?.enabled === false || instance?.reservation || instance?.consumeOn !== 'nextCompletedAttack') continue;
-      if (instance.effectKind === 'vex' && sourceId && targetId && instance.source?.actorUuid === sourceId && instance.target?.actorUuid === targetId) candidates.push({ actor: sourceActor, entry, targetActorUuid: targetId });
-      // Sap is stored on the creature that was hit and applies to that
-      // creature's next outgoing attack.  It therefore belongs to the
-      // source actor during preflight, while Vex is selected by target.
-      if (instance.effectKind === 'sap' && sourceId && instance.target?.actorUuid === sourceId) candidates.push({ actor: sourceActor, entry, targetActorUuid: sourceId });
+      const kind = matchingReservationKind(entry, sourceId, targetId);
+      if (kind) candidates.push({ actor: sourceActor, entry, targetActorUuid: kind === 'sap' ? sourceId : targetId });
     }
     for (const candidate of candidates) {
       if (!this.isGM() || !this.dependencies().ready) throw new Error('Weapon mastery dependencies or exact runtime are unavailable.');
@@ -2136,27 +2151,38 @@ export class WeaponMasteryRuntime {
     return Array.isArray(raw) ? raw.filter(entry => entry?.schemaVersion === 1 && typeof entry.attackId === 'string') : [];
   }
 
-  private requiresPreparation(activity: any): boolean {
-    if (!activity || !isAttackActivity(activity)) return false;
+  private attackConfiguration(item: any): WeaponConfiguration | null {
+    const explicit = readWeaponConfiguration(item);
+    if (explicit || item?.flags?.[MODULE_ID]?.[WEAPON_CONFIGURATION_FLAG] !== undefined) return explicit;
+    if (!isNative6Dnd5eVersion(this.globals?.game?.system?.version)
+      || item?.type !== 'weapon' || item.actor?.type !== 'character' || catHandlesCharacterMasteries(this.globals)) return null;
+    return item.system?.masteryOptions?.some((option: { value: string }) => isWeaponMasteryId(option.value))
+      ? AUTOMATIC_NATIVE_CONFIGURATION : null;
+  }
+
+  private requiresPreparation(activity: any, targets: readonly any[]): boolean {
+    if (!isAttackActivity(activity)) return false;
     const item = activity.item ?? activity.parent;
-    const configuration = readWeaponConfiguration(item);
-    if (configuration?.enabled) return true;
     const actor = activity.actor;
-    // Record an ordinary first Light attack when another weapon on this actor
-    // can use Nick. The first weapon need not carry this module's own flag.
+    const configuration = this.attackConfiguration(item);
+    const target = targetActor(targets[0]);
+    const automated = targets.length === 1 && Boolean(target) && Boolean(activeGM(this.globals));
+    if (configuration?.enabled && configuration !== AUTOMATIC_NATIVE_CONFIGURATION) return true;
+    if (configuration === AUTOMATIC_NATIVE_CONFIGURATION && automated && this.dependencies().ready) return true;
+
+    // The first Light attack can enable a later Nick attack from another weapon.
     if (actor && isLightWeapon(item) && collection(actor.items).some((candidate: any) => {
       if (candidate === item || !isLightWeapon(candidate)) return false;
-      const other = readWeaponConfiguration(candidate);
+      const other = this.attackConfiguration(candidate);
       if (!other?.enabled) return false;
+      if (other === AUTOMATIC_NATIVE_CONFIGURATION) {
+        return automated && this.dependencies().ready
+          && candidate.system.masteryOptions.some((option: { value: string }) => option.value === 'nick');
+      }
       const selected = other.mastery === 'native' ? readSelectedMastery(candidate, itemActivity(candidate)) : other.mastery;
       return masteryQualificationKind(other, selected)?.replace(/^dnd2024\./, '') === 'nick';
     })) return true;
-    if (actor && customConditionsApi(this.globals)?.list) {
-      const sourceId = actorUuid(actor);
-      if (customConditionsApi(this.globals).list(actor).some((entry: any) => entry?.instance?.effectKind === 'vex' && entry.instance.source.actorUuid === sourceId)) return true;
-      if (customConditionsApi(this.globals).list(actor).some((entry: any) => entry?.instance?.effectKind === 'sap' && entry.instance.target.actorUuid === sourceId)) return true;
-    }
-    return false;
+    return Boolean(actor) && reservationsWouldBeRelevant(this.globals, actor, target);
   }
 
   private resolveActivity(subject: any, request: WeaponUseRequest): any | undefined {
@@ -2441,18 +2467,20 @@ function isLightWeapon(item: any): boolean {
   return props instanceof Set ? props.has('lgt') : Boolean(props?.lgt ?? props?.light);
 }
 
+function matchingReservationKind(entry: any, sourceId?: string, targetId?: string): 'vex' | 'sap' | undefined {
+  const instance = entry?.instance;
+  if (entry?.disabled || instance?.enabled === false || instance?.reservation || instance?.consumeOn !== 'nextCompletedAttack') return;
+  if (instance.effectKind === 'vex' && sourceId && targetId
+    && instance.source?.actorUuid === sourceId && instance.target?.actorUuid === targetId) return 'vex';
+  if (instance.effectKind === 'sap' && sourceId && instance.target?.actorUuid === sourceId) return 'sap';
+}
+
 function reservationsWouldBeRelevant(globals: any, sourceActor: any, target: any): boolean {
   const api = customConditionsApi(globals);
   if (!api || typeof api.list !== 'function') return false;
   const sourceId = actorUuid(sourceActor);
   const targetId = actorUuid(target);
-  const sourceEntries = api.list(sourceActor) ?? [];
-  if (sourceEntries.some((entry: any) => {
-    const instance = entry?.instance;
-    return entry?.disabled !== true && instance?.enabled !== false && instance?.consumeOn === 'nextCompletedAttack'
-      && instance?.effectKind === 'vex' && instance?.source?.actorUuid === sourceId && instance?.target?.actorUuid === targetId;
-  })) return true;
-  return false;
+  return (api.list(sourceActor) ?? []).some((entry: any) => matchingReservationKind(entry, sourceId, targetId));
 }
 
 function sourceTokenFor(globals: any, actor: any, activity: any): any | undefined {

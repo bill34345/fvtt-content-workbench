@@ -3,6 +3,7 @@ import {
   weaponCriticalBonus,
   type WeaponConfiguration,
 } from '@fvtt-json-generator/contracts/weapon-properties';
+import { MODULE_ID } from '../constants.ts';
 
 /**
  * The generator records the native Deadly term on each generated attack
@@ -10,6 +11,12 @@ import {
  * must never guess which identical term belongs to this module.
  */
 export const DEADLY_CONTRIBUTION_PATH = 'flags.fvttJsonGenerator.weaponPropertyContributions.deadly' as const;
+const REPLACED_MASTERY_FLAG = 'replacedNativeMastery';
+
+export interface WeaponConfigurationOptions {
+  replaceNativeMastery?: boolean;
+  nativeMastery?: string;
+}
 
 export type WeaponConfigurationUpdateBlockReason =
   | 'invalid-item'
@@ -47,15 +54,13 @@ const MAX_FORMULA_LENGTH = 400;
 /**
  * Build the flattened Foundry update payload for a weapon configuration edit.
  *
- * The returned payload only touches generated attack Activities which carry
- * the generator's Deadly provenance marker.  A caller should apply it with
- * `item.update(plan.updates)` before persisting the module configuration.
- * The helper is deliberately pure and does not mutate the Item or any of its
- * Activities.
+ * Plan edits to proven generated Deadly terms and the selected Item's native
+ * mastery. Apply the payload in the same Item update as the module configuration.
  */
 export function planWeaponConfigurationUpdate(
   item: unknown,
   nextConfiguration: unknown,
+  options: WeaponConfigurationOptions = {},
 ): WeaponConfigurationUpdatePlan {
   if (!isObject(item) || item.type !== 'weapon') return blocked('invalid-item');
   const configuration = parseWeaponConfiguration(nextConfiguration);
@@ -63,7 +68,7 @@ export function planWeaponConfigurationUpdate(
 
   const entries = activityEntries(item.system?.activities);
   const desiredBonus = configuration.enabled ? weaponCriticalBonus(configuration) : null;
-  const updates: Record<string, unknown> = {};
+  const updates = planNativeMasteryUpdate(item, options);
   const activityIds: string[] = [];
 
   for (const { id, activity } of entries) {
@@ -114,6 +119,27 @@ export function planWeaponConfigurationUpdate(
     updates,
     activityIds,
   };
+}
+
+function planNativeMasteryUpdate(item: Record<string, any>, options: WeaponConfigurationOptions): Record<string, unknown> {
+  const mastery = item._source?.system?.mastery ?? item.system?.mastery;
+  const saved = readReplacedNativeMastery(item);
+  if (options.replaceNativeMastery) {
+    const flag = `flags.${MODULE_ID}.${REPLACED_MASTERY_FLAG}`;
+    if (typeof mastery === 'string' && mastery) return { 'system.mastery': '', [flag]: mastery };
+    return saved === undefined ? { [flag]: '' } : {};
+  }
+  if (saved === undefined) return {};
+  const next = options.nativeMastery ?? (mastery || saved);
+  return {
+    ...(next !== (mastery ?? '') ? { 'system.mastery': next } : {}),
+    [`flags.${MODULE_ID}.-=${REPLACED_MASTERY_FLAG}`]: null,
+  };
+}
+
+export function readReplacedNativeMastery(item: any): string | undefined {
+  const saved = item?.flags?.[MODULE_ID]?.[REPLACED_MASTERY_FLAG];
+  return typeof saved === 'string' ? saved : undefined;
 }
 
 function blocked(reason: WeaponConfigurationUpdateBlockReason): WeaponConfigurationUpdatePlan {

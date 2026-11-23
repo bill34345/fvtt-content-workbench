@@ -2803,7 +2803,11 @@ describe('weapon mastery runtime integration', () => {
     runtime.stop();
   });
 
-  test.each(['slow', 'vex'] as const)('6.1.1 Midi usage card settles %s after actual damage once', async kind => {
+  test.each([
+    { kind: 'slow', automatic: false },
+    { kind: 'vex', automatic: false },
+    { kind: 'vex', automatic: true },
+  ] as const)('6.1.1 Midi card settles $kind after damage once (automatic=$automatic)', async ({ kind, automatic }) => {
     const world = createWorld();
     const localizedName = kind === 'slow' ? '缓速' : '侵扰';
     world.globals.game.i18n = { localize: (key: string) => key === `FVTTWMP.Masteries.${kind}` ? localizedName : key };
@@ -2823,12 +2827,40 @@ describe('weapon mastery runtime integration', () => {
     const token = makeToken(world, target);
     const item = makeItem(world, attacker, 'modern-midi-weapon', masteryConfiguration(kind), { mastery: kind });
     const activity = makeActivity(world, item, 'modern-midi-activity');
+    if (automatic) {
+      attacker.type = 'character';
+      delete item.flags[MODULE_ID];
+      item.system.masteryOptions = [{ value: 'vex', label: 'Vex' }];
+    }
     const runtime = createWeaponMasteryRuntime({ globals: world.globals });
     runtime.start();
     try {
-      const attackId = 'modern-midi-use';
-      const prepared = (await runtime.prepareUse(activity, { targetActor: target, targetToken: token, attackId }))!;
-      await runtime.startUse(prepared);
+      let attackId = 'modern-midi-use';
+      let prepared;
+      if (automatic) {
+        let catMode = 'pc';
+        const getModule = world.globals.game.modules.get;
+        world.globals.game.modules.get = (id: string) => id === 'cat' ? { id, active: true } : getModule(id);
+        world.globals.game.settings = { settings: new Map([['cat.weaponMastery', {}]]), get: () => catMode };
+        const handledByCat = { id: 'cat-vex', activity, targets: new Set([token]) };
+        await world.globals.Hooks.call('midi-qol.preAttackRoll', handledByCat);
+        expect((handledByCat as AnyRecord)[PRIVATE_USE_KEY]).toBeUndefined();
+        expect(attacker.getFlag(MODULE_ID, 'ledger')).toBeUndefined();
+
+        catMode = 'none';
+        const workflow = { id: 'auto-vex', activity, targets: new Set([token]) };
+        await world.globals.Hooks.call('midi-qol.preAttackRoll', workflow);
+        attackId = (workflow as AnyRecord)[PRIVATE_USE_KEY];
+        expect(attackId).toBe('auto-vex:0');
+        expect(attacker.getFlag(MODULE_ID, 'ledger')[0]).toMatchObject({
+          selectedMasteryRuleId: 'vex', nativeMasteryUnlocked: true, configuration: { enabled: true },
+        });
+        expect(runtime.configuration(item)).toBeNull();
+        prepared = await runtime.startUse({ attackId, sourceActorUuid: attacker.uuid } as any);
+      } else {
+        prepared = (await runtime.prepareUse(activity, { targetActor: target, targetToken: token, attackId }))!;
+        await runtime.startUse(prepared);
+      }
       const card = putMessage(world, activity, 'modern-midi-card', { attackId });
       const attack = putMessage(world, activity, 'modern-native-attack', { attackId, total: 18 });
       const identities = { activity: { uuid: activity.uuid }, item: { uuid: item.uuid },
@@ -2864,6 +2896,33 @@ describe('weapon mastery runtime integration', () => {
       const owner = kind === 'slow' ? target : attacker;
       expect(owner.effects.map((effect: any) => effect.instance.effectKind)).toEqual([kind]);
       expect(owner.effects[0].name).toBe(localizedName);
+      if (automatic) {
+        const other = makeActor('other-vex-target');
+        registerActor(world, other);
+        const otherToken = makeToken(world, other);
+        const plainWeapon = makeItem(world, attacker, 'ordinary-mace', disabledConfiguration(), { baseItem: 'mace' });
+        delete plainWeapon.flags[MODULE_ID];
+        const plainAttack = makeActivity(world, plainWeapon, 'ordinary-attack');
+        const effectId = attacker.effects[0].id;
+        const unqualified = { id: 'ordinary-b', activity: plainAttack, targets: new Set([otherToken]) };
+        const optedOut = makeItem(world, attacker, 'disabled-vex', disabledConfiguration(), { mastery: 'vex' });
+        optedOut.system.masteryOptions = [{ value: 'vex' }];
+        const disabledAttack = { id: 'disabled-b', activity: makeActivity(world, optedOut, 'disabled-b'), targets: new Set([otherToken]) };
+        for (const unrelated of [unqualified, disabledAttack]) {
+          await world.globals.Hooks.call('midi-qol.preAttackRoll', unrelated);
+          expect((unrelated as AnyRecord)[PRIVATE_USE_KEY]).toBeUndefined();
+        }
+        expect(attacker.getFlag(MODULE_ID, 'ledger')).toHaveLength(1);
+        expect(attacker.effects[0].id).toBe(effectId);
+        const matching = { id: 'ordinary-a', activity: plainAttack, targets: new Set([token]) };
+        await world.globals.Hooks.call('midi-qol.preAttackRoll', matching);
+        const matchingId = (matching as AnyRecord)[PRIVATE_USE_KEY];
+        const followUp = attacker.getFlag(MODULE_ID, 'ledger').find((entry: any) => entry.attackId === matchingId);
+        expect(followUp.reservations.map((reservation: any) => reservation.kind)).toEqual(['vex']);
+        const cancelled = await runtime.cancelUse({ attackId: matchingId, sourceActorUuid: attacker.uuid } as any);
+        expect(cancelled.status).toBe('cancelled');
+        expect(attacker.effects[0].id).toBe(effectId);
+      }
       await world.globals.Hooks.callAll('updateActor', target, changed, {}, 'gm');
       await settleAsync();
       expect(owner.effects).toHaveLength(1);

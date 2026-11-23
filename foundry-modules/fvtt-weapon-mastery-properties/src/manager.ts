@@ -11,12 +11,15 @@ import {
   type WeaponRuleKind,
   type WeaponRuleParams,
 } from '@fvtt-json-generator/contracts/weapon-properties';
-import { localizeMasteryLabel, localizeWmp } from './localization.ts';
+import { formatWmp, localizeMasteryLabel, localizeWmp } from './localization.ts';
+import { HOUSE_RULE_KINDS, isNative6Dnd5eVersion } from './constants.ts';
+import { catHandlesCharacterMasteries } from './adapters/dependencies.ts';
+import { readReplacedNativeMastery, type WeaponConfigurationOptions } from './adapters/configuration.ts';
 
 export const WEAPON_MODULE_ID = 'fvtt-weapon-mastery-properties' as const;
 export const WEAPON_MANAGER_TEMPLATE = `modules/${WEAPON_MODULE_ID}/templates/weapon-manager.hbs` as const;
 
-export const WEAPON_PROPERTY_KINDS = ['none', 'deadly', 'fatal', 'criticalBleeding'] as const;
+export const WEAPON_PROPERTY_KINDS = ['none', ...HOUSE_RULE_KINDS] as const;
 export type WeaponPropertyKind = typeof WEAPON_PROPERTY_KINDS[number];
 export const WEAPON_DIE_FACES = [4, 6, 8, 10, 12] as const;
 
@@ -55,7 +58,7 @@ export interface WeaponEffectReadback {
  */
 export interface WeaponMasteryPropertiesApi {
   configuration(item: any): WeaponConfiguration | null | undefined;
-  configure(item: any, configuration: WeaponConfiguration): Promise<unknown> | unknown;
+  configure(item: any, configuration: WeaponConfiguration | null, options?: WeaponConfigurationOptions): Promise<unknown> | unknown;
   dependencies?(): WeaponDependencyState | Promise<WeaponDependencyState>;
   effects?(actor: any): readonly WeaponEffectReadback[] | Promise<readonly WeaponEffectReadback[]>;
 }
@@ -65,6 +68,7 @@ export interface WeaponItemChoice {
   name: string;
   group: string;
   source: 'actor' | 'world';
+  img?: string;
   actorUuid?: string;
   actorName?: string;
   item: any;
@@ -106,32 +110,27 @@ export function captureWeaponActors(globals: any = globalThis): any[] {
   const targets = collectionValues(globals?.game?.user?.targets)
     .map((target) => target?.actor ?? target?.document?.actor)
     .filter(Boolean);
-  const controlled = collectionValues(globals?.canvas?.tokens?.controlled)
-    .map((token) => token?.actor ?? token?.document?.actor)
-    .filter(Boolean);
-  return uniqueByUuid(targets.length ? targets : controlled);
+  return targets.length ? uniqueByUuid(targets) : controlledActors(globals);
 }
 
-/** Selected/targeted Actor weapons first, then world-level Item weapons. */
+function controlledActors(globals: any): any[] {
+  return uniqueByUuid(collectionValues(globals?.canvas?.tokens?.controlled)
+    .map((token) => token?.actor ?? token?.document?.actor)
+    .filter(Boolean));
+}
+
+/** Controlled Actor weapons first, then world-level Item weapons. */
 export function captureWeaponItems(globals: any = globalThis): WeaponItemChoice[] {
   const choices: WeaponItemChoice[] = [];
   const seen = new Set<string>();
   let syntheticIndex = 0;
-  for (const actor of captureWeaponActors(globals)) {
+  for (const actor of controlledActors(globals)) {
     for (const item of collectionValues(actor?.items)) {
       if (!isWeaponItem(item)) continue;
       const uuid = itemUuid(item, `actor-${actorUuid(actor)}-${syntheticIndex++}`);
       if (seen.has(uuid)) continue;
       seen.add(uuid);
-      choices.push({
-        uuid,
-        name: String(item?.name ?? 'Weapon'),
-        group: String(actor?.name ?? 'Actor'),
-        source: 'actor',
-        actorUuid: actorUuid(actor),
-        actorName: String(actor?.name ?? 'Actor'),
-        item,
-      });
+      choices.push(weaponChoice(item, actor, uuid, globals));
     }
   }
   for (const item of collectionValues(globals?.game?.items)) {
@@ -139,9 +138,26 @@ export function captureWeaponItems(globals: any = globalThis): WeaponItemChoice[
     const uuid = itemUuid(item, `world-${syntheticIndex++}`);
     if (seen.has(uuid)) continue;
     seen.add(uuid);
-    choices.push({ uuid, name: String(item?.name ?? 'Weapon'), group: 'World', source: 'world', item });
+    choices.push(weaponChoice(item, undefined, uuid, globals));
   }
   return choices;
+}
+
+function weaponChoice(item: any, actor: any, uuid: string, globals: any): WeaponItemChoice {
+  return {
+    uuid,
+    name: item.name,
+    img: item.img,
+    group: actor?.name ?? localizeWmp(globals, 'FVTTWMP.Manager.WorldItems', 'World items'),
+    source: actor ? 'actor' : 'world',
+    actorUuid: actor?.uuid,
+    actorName: actor?.name,
+    item,
+  };
+}
+
+export function isEditableWeapon(item: any): boolean {
+  return isWeaponItem(item) && Boolean(item.uuid) && !item.pack;
 }
 
 /**
@@ -183,7 +199,7 @@ export function configurationFromForm(
   const base = parseWeaponConfiguration(baseConfiguration);
   if (!base) throw new Error('The saved weapon configuration is invalid.');
   const enabled = booleanField(formData, 'enabled', base.enabled);
-  const masteryValue = String(field(formData, 'mastery', base.mastery ?? 'native') ?? 'native').trim();
+  const masteryValue = String(field(formData, 'mastery', base.mastery ?? 'null') ?? 'native').trim();
   const mastery = masteryValue === '' || masteryValue === 'null' ? null : masteryValue;
   const grantMastery = booleanField(formData, 'grantMastery', base.grantMastery);
   const baseProperty = base.rules.find((rule) => !isWeaponMasteryId(rule.kind));
@@ -251,10 +267,11 @@ export function normalizeDependencyState(value: unknown): WeaponDependencyState 
   return { ready, missing, errors };
 }
 
-export async function openWeaponManager(api: WeaponMasteryPropertiesApi, globals: any = globalThis): Promise<unknown> {
+export async function openWeaponManager(api: WeaponMasteryPropertiesApi, globals: any = globalThis, item?: any): Promise<unknown> {
   if (!isActiveGM(globals)) throw new Error('Weapon mastery configuration is available to GMs only.');
   const Application = createWeaponManagerApplicationClass(api, globals);
-  return new Application({ api }).render({ force: true });
+  if (item && !isEditableWeapon(item)) return;
+  return new Application({ api, item }).render({ force: true });
 }
 
 /** Create the v14 ApplicationV2 class lazily so the module remains browser-safe. */
@@ -272,14 +289,16 @@ export function createWeaponManagerApplicationClass(
     static DEFAULT_OPTIONS = {
       id: `${WEAPON_MODULE_ID}-manager`,
       tag: 'form',
+      classes: ['fvtt-wmp-editor'],
       window: {
         title: 'FVTTWMP.Manager.Title',
         contentClasses: ['standard-form'],
+        minimizable: false,
         icon: 'fa-solid fa-khanda',
       },
-      position: { width: 900, height: 760 },
+      position: { width: 550, height: 540 },
       form: { closeOnSubmit: false, handler: this.onSubmit },
-      actions: { refresh: this.refresh, loadItem: this.loadItem, copyPreset: this.copyPreset },
+      actions: { refresh: this.refresh, copyPreset: this.copyPreset },
     };
 
     static PARTS = {
@@ -289,10 +308,11 @@ export function createWeaponManagerApplicationClass(
 
     api: WeaponMasteryPropertiesApi;
     weapons: WeaponItemChoice[] = [];
+    readonly fixedItem?: any;
     actors: any[] = [];
     selectedItemUuid = '';
-    loadedItemUuid = '';
     configuration: WeaponConfiguration = defaultWeaponConfiguration();
+    hasOverride = false;
     propertyKind: WeaponPropertyKind = 'none';
     propertyDice = 1;
     propertyDie = 8;
@@ -300,62 +320,62 @@ export function createWeaponManagerApplicationClass(
     propertyMode: 'damage' | 'hpLoss' = 'damage';
     propertyDamageType = 'slashing';
     propertyEndOnHealing = true;
-    copyPresetKind: WeaponMasteryId = 'cleave';
-    copyLabel = '';
     configurationError = '';
-    readbackErrors: string[] = [];
 
-    constructor(options?: { api?: WeaponMasteryPropertiesApi } | WeaponMasteryPropertiesApi) {
+    constructor(options?: { api?: WeaponMasteryPropertiesApi; item?: any } | WeaponMasteryPropertiesApi) {
       super();
       const candidate = options && 'configuration' in options
         ? options
         : (options as { api?: WeaponMasteryPropertiesApi } | undefined)?.api;
       this.api = candidate ?? api ?? globals?.game?.modules?.get?.(WEAPON_MODULE_ID)?.api;
       if (!this.api) throw new Error('Weapon mastery and properties API is unavailable.');
+      this.fixedItem = options && 'item' in options ? options.item : undefined;
       this.refreshWeapons();
-      this.loadSelectedConfiguration();
     }
 
     async _prepareContext() {
-      this.ensureSelection();
       const dependency = await readDependencies(this.api);
-      const effectReadback = await readEffectReadback(this.api, this.actors);
-      this.readbackErrors = effectReadback.errors;
+      const effectReadback = await readEffectReadback(this.api, this.fixedItem ? [] : this.actors);
       const selected = this.selectedChoice();
-      const previewConfiguration = this.draftConfiguration();
-      const preview = selected ? buildWeaponPreview(selected.item, previewConfiguration, globals) : buildWeaponPreview({}, previewConfiguration, globals);
-      const configError = this.configurationError;
+      const preview = selected ? buildWeaponPreview(selected.item, this.configuration, globals) : undefined;
+      const canSave = isActiveGM(globals) && Boolean(selected) && dependency.ready && !this.configurationError;
+      const quick = this.hasOverride && this.configuration.enabled && this.configuration.mastery === null
+        && !this.configuration.grantMastery && this.propertyKind !== 'none'
+        && readReplacedNativeMastery(selected?.item) !== undefined;
+      const manual = this.hasOverride && this.configuration.enabled && !quick;
+      const propertyChoices = WEAPON_PROPERTY_KINDS.map((kind) => ({
+        kind,
+        label: propertyDisplayLabel(kind, globals),
+        selected: kind === this.propertyKind,
+      }));
       return {
-        items: this.weapons.map((choice) => {
-          const saved = safeConfiguration(this.api, choice.item).configuration;
-          return { ...choice, selected: choice.uuid === this.selectedItemUuid, enabled: saved.enabled };
-        }),
+        fixedItem: Boolean(this.fixedItem),
+        items: this.weapons.map((choice) => ({ ...choice, selected: choice.uuid === this.selectedItemUuid })),
         selectedItem: selected,
+        emptySelection: !selected,
+        npc: selected?.item?.actor?.type === 'npc',
+        followsCharacter: isNative6Dnd5eVersion(globals?.game?.system?.version) && selected?.item?.actor?.type === 'character',
+        catHandlesCharacterMasteries: catHandlesCharacterMasteries(globals),
+        automatic: !this.hasOverride,
+        manual,
+        quick,
+        editing: manual || quick,
+        off: this.hasOverride && !this.configuration.enabled,
+        masteryHelp: masteryHelp(this.configuration.mastery, selected?.item, this.configuration, globals),
         configuration: this.configuration,
         masteryOptions: masteryOptions(this.configuration, globals),
         officialPresets: OFFICIAL_MASTERY_PRESETS.map((rule) => ({
           kind: rule.kind,
-          ruleId: rule.ruleId,
           label: localizeMasteryLabel(globals, rule.kind as WeaponMasteryId),
-          params: rule.params,
-          selected: rule.kind === this.copyPresetKind,
         })),
-        propertyChoices: WEAPON_PROPERTY_KINDS.map((kind) => ({
-          kind,
-          label: propertyDisplayLabel(kind, globals),
-          selected: kind === this.propertyKind,
-        })),
+        propertyChoices,
+        quickProperties: propertyChoices.filter(({ kind }) => kind !== 'none')
+          .map((choice) => ({ ...choice, selected: quick && choice.selected })),
         property: {
-          kind: this.propertyKind,
-          isDice: this.propertyKind === 'deadly' || this.propertyKind === 'fatal',
-          isDeadly: this.propertyKind === 'deadly',
-          isFatal: this.propertyKind === 'fatal',
-          isBleeding: this.propertyKind === 'criticalBleeding',
+          isNone: this.propertyKind === 'none',
           dice: this.propertyDice,
-          die: this.propertyDie,
           dieOptions: WEAPON_DIE_FACES.map((die) => ({ value: die, selected: die === this.propertyDie })),
           formula: this.propertyFormula,
-          mode: this.propertyMode,
           modeDamage: this.propertyMode === 'damage',
           modeHpLoss: this.propertyMode === 'hpLoss',
           damageType: this.propertyDamageType,
@@ -364,91 +384,130 @@ export function createWeaponManagerApplicationClass(
         preview,
         dependency: dependencyContext(dependency),
         actors: effectReadback.actors,
-        readbackUnavailable: typeof this.api.effects !== 'function',
-        readbackErrors: this.readbackErrors,
-        configurationError: configError,
-        canSave: isActiveGM(globals) && Boolean(selected) && dependency.ready,
-        buttons: [{ type: 'submit', icon: 'fa-solid fa-save', label: 'FVTTWMP.Manager.Save' }],
-        copyPresetKind: this.copyPresetKind,
-        copyLabel: this.copyLabel,
+        readbackErrors: effectReadback.errors,
+        configurationError: this.configurationError,
+        canSave,
+        buttons: selected ? [{ type: 'submit', icon: 'fa-solid fa-check', label: 'FVTTWMP.Manager.Save', disabled: !canSave }] : [],
       };
+    }
+
+    _onRender(context: any, options: any): void {
+      super._onRender(context, options);
+      this.updatePreview();
+    }
+
+    _onChangeForm(formConfig: any, event: Event): void {
+      super._onChangeForm(formConfig, event);
+      const input = event.target as HTMLInputElement;
+      if (input.name === 'itemUuid' && !this.fixedItem) {
+        this.selectedItemUuid = input.value;
+        this.loadSelectedConfiguration();
+        void this.render();
+        return;
+      }
+      this.updatePreview();
+    }
+
+    updatePreview(): void {
+      const form = this.form as HTMLFormElement;
+      const choice = this.selectedChoice();
+      if (!choice) return;
+      const mode = (form.elements.namedItem('automation') as HTMLSelectElement).value;
+      const overrides = form.querySelector<HTMLFieldSetElement>('[data-weapon-overrides]')!;
+      const automaticHint = form.querySelector<HTMLElement>('[data-automatic-hint]')!;
+      const quick = isQuickProperty(mode);
+      overrides.disabled = overrides.hidden = mode !== 'manual' && !quick;
+      automaticHint.hidden = mode !== 'automatic';
+      form.querySelector<HTMLElement>('[data-quick-hint]')!.hidden = !quick;
+      if (overrides.disabled) return;
+      for (const element of form.querySelectorAll<HTMLElement>('[data-manual-settings]')) element.hidden = quick;
+      const property = form.elements.namedItem('propertyKind') as HTMLSelectElement;
+      if (quick) {
+        property.value = mode;
+        form.querySelector<HTMLDetailsElement>('[data-property-editor]')!.open = true;
+      }
+      const kind = property.value;
+      const bleedingMode = (form.elements.namedItem('propertyMode') as HTMLSelectElement).value;
+      const dice = kind === 'deadly' || kind === 'fatal';
+      const bleed = kind === 'criticalBleeding';
+      const visible: Record<string, boolean> = {
+        dice,
+        deadly: kind === 'deadly',
+        bleeding: bleed,
+        damage: bleed && bleedingMode === 'damage',
+      };
+      for (const group of form.querySelectorAll<HTMLElement>('[data-property-fields]')) {
+        group.hidden = !visible[group.dataset.propertyFields!];
+        for (const input of group.querySelectorAll<HTMLInputElement>('input, select')) input.disabled = group.hidden;
+      }
+      const { object: fields } = new globals.foundry.applications.ux.FormDataExtended(form);
+      const help = form.querySelector<HTMLElement>('[data-mastery-help]');
+      if (help) help.textContent = masteryHelp(fields.mastery, choice.item, this.configuration, globals);
+      try {
+        const draft = configurationFromForm(automationFormFields(fields), this.configuration);
+        const preview = buildWeaponPreview(choice.item, draft, globals);
+        const output = form.querySelector<HTMLElement>('[data-critical-preview]');
+        if (output) output.textContent = preview.criticalFormula;
+      } catch {
+        // Keep the last complete preview while a field is being corrected.
+      }
     }
 
     static async refresh(this: any) {
       this.refreshWeapons();
-      this.loadSelectedConfiguration();
-      await this.render({ force: true });
+      await this.render();
     }
 
-    static async loadItem(this: any, event: unknown, target: any) {
-      if (!isActiveGM(globals)) return notify(globals, 'Weapon mastery configuration is available to GMs only.');
-      const uuid = String(target?.dataset?.itemUuid ?? readElementValue(this, 'itemUuid') ?? '').trim();
-      if (!this.weapons.some((choice: WeaponItemChoice) => choice.uuid === uuid)) {
-        return notify(globals, 'The selected weapon is no longer available.');
-      }
-      this.selectedItemUuid = uuid;
-      this.loadSelectedConfiguration();
-      await this.render({ force: true });
+    static copyPreset(this: any) {
+      if (!this.form.reportValidity()) return;
+      const FormDataExtended = globals.foundry.applications.ux.FormDataExtended;
+      return this.constructor.onSubmit.call(this, undefined, this.form, new FormDataExtended(this.form), true);
     }
 
-    static async copyPreset(this: any, _event: unknown, target: any) {
-      try {
-        if (!isActiveGM(globals)) throw new Error('Weapon mastery configuration is available to GMs only.');
-        const selected = this.selectedChoice();
-        if (!selected) throw new Error('Select a weapon before copying a mastery preset.');
-        const kind = String(target?.dataset?.presetKind ?? readElementValue(this, 'copyPresetKind') ?? '') as WeaponMasteryId;
-        if (!isWeaponMasteryId(kind)) throw new Error('Select one of the eight official mastery presets.');
-        this.copyPresetKind = kind;
-        const label = String(target?.dataset?.presetLabel ?? readElementValue(this, 'copyLabel') ?? '').trim();
-        const currentSaved = safeConfiguration(this.api, selected.item);
-        if (currentSaved.error) throw new Error(currentSaved.error);
-        const current = currentSaved.configuration;
-        const copy = copyOfficialMasteryPreset(kind, label, current.rules);
-        const next = parseWeaponConfiguration({ ...current, mastery: copy.ruleId, rules: [...current.rules, copy] });
-        if (!next) throw new Error('The copied mastery could not be validated.');
-        const dependency = await readDependencies(this.api);
-        if (!dependency.ready) throw new Error(dependencyMessage(dependency));
-        await this.api.configure(selected.item, next);
-        this.selectedItemUuid = selected.uuid;
-        this.loadConfiguration(next);
-        this.copyLabel = '';
-        await this.render({ force: true });
-      } catch (error) {
-        notify(globals, error);
-      }
-    }
-
-    static async onSubmit(this: any, _event: unknown, _form: unknown, formData: any) {
+    static async onSubmit(this: any, _event: unknown, _form: unknown, formData: any, copyPreset = false) {
       try {
         if (!isActiveGM(globals)) throw new Error('Weapon mastery configuration is available to GMs only.');
         const data = formData?.object ?? formData;
         const uuid = String(field(data, 'itemUuid', this.selectedItemUuid) ?? '').trim();
-        const choice = this.weapons.find((candidate: WeaponItemChoice) => candidate.uuid === uuid);
-        if (!choice) throw new Error('Select a weapon before saving.');
+        const choice = this.selectedChoice();
+        if (!choice || uuid !== choice.uuid) throw new Error('Select a weapon before saving.');
         const dependency = await readDependencies(this.api);
         if (!dependency.ready) throw new Error(dependencyMessage(dependency));
         const baseSaved = safeConfiguration(this.api, choice.item);
         if (baseSaved.error) throw new Error(baseSaved.error);
         const base = baseSaved.configuration;
-        const next = configurationFromForm(data, base);
-        await this.api.configure(choice.item, next);
-        this.selectedItemUuid = uuid;
-        this.loadConfiguration(next);
-        await this.render({ force: true });
+        const automation = field(data, 'automation');
+        let next = automation === 'automatic' ? null
+          : configurationFromForm(automationFormFields(data), base);
+        if (copyPreset && next) {
+          const kind = field(data, 'copyPresetKind');
+          if (!isWeaponMasteryId(kind)) throw new Error('Select a mastery to copy.');
+          const label = String(field(data, 'copyLabel', '')).trim() || localizeMasteryLabel(globals, kind);
+          const copy = copyOfficialMasteryPreset(kind, label, next.rules);
+          next = { ...next, mastery: copy.ruleId, rules: [...next.rules, copy] };
+        }
+        await this.api.configure(choice.item, next, { replaceNativeMastery: isQuickProperty(automation) });
+        this.loadSelectedConfiguration();
+        await this.render();
+        globals?.ui?.notifications?.info?.(formatWmp(globals, 'FVTTWMP.Manager.Saved', 'Saved {weapon}.', { weapon: choice.name }));
       } catch (error) {
         notify(globals, error);
       }
     }
 
     refreshWeapons(): void {
-      this.weapons = captureWeaponItems(globals);
+      this.weapons = this.fixedItem
+        ? [weaponChoice(this.fixedItem, this.fixedItem.actor, this.fixedItem.uuid, globals)]
+        : captureWeaponItems(globals);
       this.actors = captureWeaponActors(globals);
       this.ensureSelection();
+      this.loadSelectedConfiguration();
     }
 
     ensureSelection(): void {
-      if (!this.weapons.some((choice) => choice.uuid === this.selectedItemUuid)) this.selectedItemUuid = this.weapons[0]?.uuid ?? '';
-      if (this.loadedItemUuid !== this.selectedItemUuid) this.loadSelectedConfiguration();
+      if (!this.weapons.some((choice) => choice.uuid === this.selectedItemUuid)) {
+        this.selectedItemUuid = this.fixedItem?.uuid ?? this.weapons.find((choice) => choice.source === 'actor')?.uuid ?? '';
+      }
     }
 
     selectedChoice(): WeaponItemChoice | undefined {
@@ -458,14 +517,15 @@ export function createWeaponManagerApplicationClass(
     loadSelectedConfiguration(): void {
       const selected = this.selectedChoice();
       if (!selected) {
-        this.loadedItemUuid = '';
+        this.configurationError = '';
+        this.hasOverride = false;
         this.loadConfiguration(defaultWeaponConfiguration());
         return;
       }
       const safe = safeConfiguration(this.api, selected.item);
       this.configurationError = safe.error ?? '';
+      this.hasOverride = safe.hasOverride;
       this.loadConfiguration(safe.configuration);
-      this.loadedItemUuid = selected.uuid;
     }
 
     loadConfiguration(configuration: WeaponConfiguration): void {
@@ -479,26 +539,19 @@ export function createWeaponManagerApplicationClass(
       this.propertyDamageType = String(property?.params.damageType ?? 'slashing');
       this.propertyEndOnHealing = property?.params.endOnHealing !== false;
     }
-
-    draftConfiguration(): WeaponConfiguration {
-      try {
-        return configurationFromForm({
-          enabled: this.configuration.enabled,
-          mastery: this.configuration.mastery ?? 'native',
-          grantMastery: this.configuration.grantMastery,
-          propertyKind: this.propertyKind,
-          propertyDice: this.propertyDice,
-          propertyDie: this.propertyDie,
-          propertyFormula: this.propertyFormula,
-          propertyMode: this.propertyMode,
-          propertyDamageType: this.propertyDamageType,
-          propertyEndOnHealing: this.propertyEndOnHealing,
-        }, this.configuration);
-      } catch {
-        return this.configuration;
-      }
-    }
   };
+}
+
+function isQuickProperty(value: unknown): value is typeof HOUSE_RULE_KINDS[number] {
+  return HOUSE_RULE_KINDS.some((kind) => kind === value);
+}
+
+function automationFormFields(data: Record<string, unknown>): Record<string, unknown> {
+  const automation = field(data, 'automation');
+  if (isQuickProperty(automation)) {
+    return { ...data, enabled: true, mastery: 'null', grantMastery: false, propertyKind: automation };
+  }
+  return automation === undefined ? data : { ...data, enabled: automation === 'manual' };
 }
 
 function createPropertyRule(
@@ -535,7 +588,7 @@ function createPropertyRule(
 }
 
 function masteryOptions(configuration: WeaponConfiguration, globals: any = globalThis): Array<{ value: string; label: string; kind?: WeaponMasteryId; custom?: boolean; selected: boolean }> {
-  const selected = configuration.mastery ?? 'native';
+  const selected = configuration.mastery ?? 'null';
   const official = OFFICIAL_MASTERY_PRESETS.map((rule) => ({
     value: rule.ruleId,
     label: masteryDisplayLabel(rule.kind as WeaponMasteryId, globals),
@@ -545,10 +598,24 @@ function masteryOptions(configuration: WeaponConfiguration, globals: any = globa
   const copied = configuration.rules
     .filter((rule) => isWeaponMasteryId(rule.kind) && !rule.ruleId.startsWith('dnd2024.'))
     .map((rule) => ({ value: rule.ruleId, label: rule.label, kind: rule.kind as WeaponMasteryId, custom: true, selected: selected === rule.ruleId }));
-  return [{ value: 'native', label: localizeWmp(globals, 'FVTTWMP.Manager.NativeOption', 'Native'), selected: selected === 'native' }, ...official, ...copied];
+  return [
+    { value: 'native', label: localizeWmp(globals, 'FVTTWMP.Manager.NativeOption', 'Use the weapon’s mastery'), selected: selected === 'native' },
+    ...official,
+    ...copied,
+    { value: 'null', label: localizeWmp(globals, 'FVTTWMP.Manager.NoMastery', 'No mastery'), selected: selected === 'null' },
+  ];
 }
 
-function propertyDisplayLabel(kind: WeaponPropertyKind, globals: any = globalThis): string {
+function masteryHelp(value: unknown, item: any, configuration: WeaponConfiguration, globals: any): string {
+  const selected = value === 'native' ? item?.system?.mastery || readReplacedNativeMastery(item) : value;
+  const rule = configuration.rules.find((entry) => entry.ruleId === selected);
+  const kind = rule?.kind ?? String(selected ?? '').replace(/^dnd2024\./, '');
+  if (isWeaponMasteryId(kind)) return localizeWmp(globals, `FVTTWMP.MasteryHelp.${kind}`, '');
+  if (value === 'native') return localizeWmp(globals, 'FVTTWMP.Manager.NoNativeMastery', 'This weapon has no mastery. Choose one from the list.');
+  return '';
+}
+
+export function propertyDisplayLabel(kind: WeaponPropertyKind, globals: any = globalThis): string {
   const key = `FVTTWMP.Properties.${kind}`;
   const fallback = kind === 'none' ? 'None' : kind === 'criticalBleeding' ? 'Critical bleeding' : `${kind[0]!.toUpperCase()}${kind.slice(1)}`;
   return localizeWmp(globals, key, fallback);
@@ -600,15 +667,15 @@ async function readEffectReadback(api: WeaponMasteryPropertiesApi, actors: any[]
   return { actors: output, errors };
 }
 
-function safeConfiguration(api: WeaponMasteryPropertiesApi, item: any): { configuration: WeaponConfiguration; error?: string } {
+function safeConfiguration(api: WeaponMasteryPropertiesApi, item: any): { configuration: WeaponConfiguration; hasOverride: boolean; error?: string } {
   try {
     const value = api.configuration(item);
-    if (value === null || value === undefined) return { configuration: defaultWeaponConfiguration() };
+    if (value === null || value === undefined) return { configuration: defaultWeaponConfiguration(), hasOverride: false };
     const parsed = parseWeaponConfiguration(value);
-    if (!parsed) return { configuration: defaultWeaponConfiguration(), error: 'Saved weapon configuration is invalid and was not loaded.' };
-    return { configuration: parsed };
+    if (!parsed) return { configuration: defaultWeaponConfiguration(), hasOverride: true, error: 'Saved weapon configuration is invalid and was not loaded.' };
+    return { configuration: parsed, hasOverride: true };
   } catch (error) {
-    return { configuration: defaultWeaponConfiguration(), error: errorMessage(error) };
+    return { configuration: defaultWeaponConfiguration(), hasOverride: true, error: errorMessage(error) };
   }
 }
 
@@ -722,11 +789,6 @@ function isDependencyIssue(value: unknown): value is WeaponDependencyIssue {
 
 function isDependencyEntry(value: unknown): value is { id: string; ready: boolean; label?: string; error?: string } {
   return Boolean(value && typeof value === 'object' && typeof (value as any).id === 'string' && typeof (value as any).ready === 'boolean');
-}
-
-function readElementValue(application: any, name: string): string | undefined {
-  const input = application?.element?.querySelector?.(`[name="${name}"]`);
-  return input && 'value' in input ? String(input.value) : undefined;
 }
 
 function dependencyMessage(state: WeaponDependencyState): string {

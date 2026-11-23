@@ -1,8 +1,8 @@
-import type { WeaponConfiguration } from '@fvtt-json-generator/contracts/weapon-properties';
 import '../e2e/fixture-macro.js';
-import { createWeaponManagerApplicationClass, openWeaponManager, type WeaponMasteryPropertiesApi } from './manager.ts';
+import { createWeaponManagerApplicationClass, isEditableWeapon, openWeaponManager, type WeaponMasteryPropertiesApi } from './manager.ts';
 import { installE2EHarness, isHarnessEnabled, openE2EHarness, registerE2EHarnessSetting } from './e2e-harness.ts';
-import { MODULE_ID, MODULE_TITLE, MODULE_VERSION } from './constants.ts';
+import { isNative6Dnd5eVersion, MODULE_ID, MODULE_TITLE, MODULE_VERSION } from './constants.ts';
+import { addItemSheetMasteryOptions } from './item-sheet.ts';
 import { WEAPON_BUILD_ID } from './build-identity.ts';
 import {
   createWeaponMasteryRuntime,
@@ -41,7 +41,7 @@ export function createWeaponMasteryPropertiesApi(
     buildId: WEAPON_BUILD_ID,
     runtime: runtimeInstance,
     configuration: (item: any) => runtimeInstance.configuration(item),
-    configure: (item: any, configuration: WeaponConfiguration) => runtimeInstance.configure(item, configuration),
+    configure: (item, configuration, options) => runtimeInstance.configure(item, configuration, options),
     dependencies: () => runtimeInstance.dependencies(),
     effects: (actor: any) => runtimeInstance.effects(actor),
     prepareUse: (subject: any, request?: WeaponUseRequest) => runtimeInstance.prepareUse(subject, request),
@@ -51,7 +51,7 @@ export function createWeaponMasteryPropertiesApi(
     commitUse: (prepared: PreparedWeaponUse, outcome?: any) => runtimeInstance.commitUse(prepared, outcome),
     cancelUse: (prepared: PreparedWeaponUse) => runtimeInstance.cancelUse(prepared),
     criticalDamage: (input: any) => runtimeInstance.criticalDamage(input),
-    openManager: () => openWeaponManager(facade, globals),
+    openManager: (item?: any) => openWeaponManager(facade, globals, item),
     openE2EHarness: () => openE2EHarness(globals),
   };
   return Object.freeze(facade);
@@ -94,6 +94,29 @@ export function initializeWeaponMasteryProperties(
     if (api) attachModuleApi(globals.game, api);
   });
   if (typeof hooks?.on === 'function') {
+    const openForItem = (item: any) => { void api?.openManager?.(item); };
+    hooks.on('dnd5e.getItemContextOptions', (item: any, entries: any[]) => {
+      if (!isActiveGM(globals) || !isEditableWeapon(item)) return;
+      entries.push({
+        name: 'FVTTWMP.Manager.EditWeapon',
+        icon: '<i class="fa-solid fa-khanda" aria-hidden="true"></i>',
+        callback: () => openForItem(item),
+      });
+    });
+    hooks.on('getHeaderControlsItemSheet5e', (sheet: any, entries: any[]) => {
+      if (!isActiveGM(globals) || !isEditableWeapon(sheet.document)) return;
+      entries.unshift({
+        action: 'wmpConfigureWeapon',
+        label: 'FVTTWMP.Manager.EditWeapon',
+        icon: 'fa-solid fa-khanda',
+        onClick: () => openForItem(sheet.document),
+      });
+    });
+    hooks.on('renderItemSheet5e', (sheet: any, html: HTMLElement) => {
+      if (!api || !isActiveGM(globals) || !isEditableWeapon(sheet.document)
+        || !isNative6Dnd5eVersion(globals.game?.system?.version)) return;
+      addItemSheetMasteryOptions(html, sheet.document, api, globals);
+    });
     hooks.on('getSceneControlButtons', (controls: Record<string, any>) => {
       if (!isActiveGM(globals)) return;
       const tokenControl = controls?.tokens;

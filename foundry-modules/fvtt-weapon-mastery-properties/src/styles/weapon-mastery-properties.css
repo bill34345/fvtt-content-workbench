@@ -1,85 +1,159 @@
-#fvtt-weapon-mastery-properties-manager .weapon-mastery-manager {
+.fvtt-wmp-editor.application {
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100dvh - 2rem);
+}
+
+.fvtt-wmp-editor .window-content {
   display: grid;
-  gap: 0.75rem;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
 }
 
-#fvtt-weapon-mastery-properties-manager .weapon-mastery-manager__toolbar {
-  display: grid;
-  grid-template-columns: auto minmax(16rem, 1fr) auto auto;
-  gap: 0.45rem;
-  align-items: center;
-}
-
-#fvtt-weapon-mastery-properties-manager .weapon-mastery-manager__dependencies,
-#fvtt-weapon-mastery-properties-manager .weapon-mastery-manager__preview,
-#fvtt-weapon-mastery-properties-manager .weapon-mastery-manager__readback article {
-  padding: 0.6rem;
-  border: 1px solid var(--color-border-light-2);
-  border-radius: 0.3rem;
-}
-
-#fvtt-weapon-mastery-properties-manager .weapon-mastery-manager__dependencies {
-  display: grid;
-  gap: 0.2rem;
-}
-
-#fvtt-weapon-mastery-properties-manager .weapon-mastery-manager__ready {
-  color: var(--color-text-light-2);
-}
-
-#fvtt-weapon-mastery-properties-manager .weapon-mastery-manager__error {
-  color: var(--color-level-error);
-  margin: 0;
-}
-
-#fvtt-weapon-mastery-properties-manager .weapon-mastery-manager__editor {
-  display: grid;
-  gap: 0.65rem;
-}
-
-#fvtt-weapon-mastery-properties-manager fieldset {
-  display: grid;
-  gap: 0.45rem;
-  margin: 0;
-}
-
-#fvtt-weapon-mastery-properties-manager .checkbox-row {
+.fvtt-wmp-editor .weapon-mastery-manager {
   display: flex;
-  gap: 0.35rem;
-  align-items: center;
+  flex-direction: column;
+  gap: 0.85rem;
+  overflow: auto;
+  padding: 1rem 1.15rem;
 }
 
-#fvtt-weapon-mastery-properties-manager .weapon-mastery-manager__preview h3,
-#fvtt-weapon-mastery-properties-manager .weapon-mastery-manager__readback h3 {
-  margin: 0 0 0.4rem;
-}
-
-#fvtt-weapon-mastery-properties-manager .weapon-mastery-manager__preview p,
-#fvtt-weapon-mastery-properties-manager .weapon-mastery-manager__readback p {
-  margin: 0.25rem 0 0;
-}
-
-#fvtt-weapon-mastery-properties-manager .weapon-mastery-manager__readback {
+.fvtt-wmp-editor :is(.wmp-picker, .wmp-field, .wmp-detail-body, .wmp-main) {
   display: grid;
-  gap: 0.45rem;
+  gap: 0.4rem;
 }
 
-#fvtt-weapon-mastery-properties-manager .weapon-mastery-manager__readback ul {
+.fvtt-wmp-editor [data-property-fields][hidden] {
+  display: none;
+}
+
+.fvtt-wmp-editor .wmp-picker-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem;
+}
+
+.fvtt-wmp-editor .wmp-weapon {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.fvtt-wmp-editor .wmp-weapon img {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border: 1px solid var(--color-border);
+  border-radius: 0.35rem;
+}
+
+.fvtt-wmp-editor h2 {
   margin: 0;
-  padding-left: 1.2rem;
+  padding: 0;
+  font-family: var(--font-primary);
+  font-size: 1.2rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
-#fvtt-weapon-mastery-properties-manager .hint {
-  color: var(--color-text-light-2);
+.fvtt-wmp-editor p {
   margin: 0;
 }
 
-#fvtt-weapon-mastery-properties-manager button {
-  width: auto;
+.fvtt-wmp-editor .wmp-main {
+  gap: 0.8rem;
 }
 
-@media (max-width: 700px) {
-  #fvtt-weapon-mastery-properties-manager .weapon-mastery-manager__toolbar {
-    grid-template-columns: 1fr;
-  }
+.fvtt-wmp-editor :is(.wmp-check, .wmp-field > label, .wmp-field > span, .wmp-picker > label) {
+  font-weight: 600;
+}
+
+.fvtt-wmp-editor .wmp-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.75rem;
+}
+
+.fvtt-wmp-editor .wmp-check input {
+  flex: none;
+  margin: 0;
+}
+
+.fvtt-wmp-editor :is(.wmp-weapon p, .wmp-hint) {
+  line-height: 1.45;
+  color: var(--color-text-secondary, currentColor);
+  font-size: 0.9em;
+}
+
+.fvtt-wmp-editor .wmp-indent {
+  padding-left: 1.65rem;
+}
+
+.fvtt-wmp-editor .wmp-details {
+  border-top: 1px solid var(--color-border);
+}
+
+.fvtt-wmp-editor .wmp-details summary {
+  cursor: pointer;
+  padding-block: 0.55rem 0.1rem;
+  font-weight: 600;
+}
+
+.fvtt-wmp-editor .wmp-detail-body {
+  padding-top: 0.5rem;
+  gap: 0.55rem;
+}
+
+.fvtt-wmp-editor .wmp-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  padding-block: 0.25rem;
+}
+
+.fvtt-wmp-editor .wmp-preview b {
+  font-variant-numeric: tabular-nums;
+}
+
+.fvtt-wmp-editor .wmp-error {
+  color: var(--color-level-error);
+}
+
+.fvtt-wmp-editor .form-footer {
+  justify-content: flex-end;
+  border-top: 1px solid var(--color-border);
+  padding: 0.65rem 1.15rem;
+}
+
+.fvtt-wmp-editor .form-footer:empty {
+  display: none;
+}
+
+.fvtt-wmp-editor .form-footer button {
+  flex: 0 1 auto;
+  min-width: 7rem;
+}
+
+.fvtt-wmp-editor :is(summary, button, input, select):focus-visible {
+  outline: 2px solid var(--color-warm-2);
+  outline-offset: 2px;
+}
+
+.fvtt-wmp-editor .wmp-overrides {
+  display: grid;
+  gap: 0.85rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fvtt-wmp-editor :is(.wmp-overrides, [data-automatic-hint], [data-quick-hint], [data-manual-settings])[hidden] {
+  display: none;
 }

@@ -10,7 +10,9 @@ The historical accepted target is Foundry **14.364** / dnd5e **5.3.3**. The merg
 
 The exact **14.368 / 6.0.6** pair has scoped single-GM acceptance for Sap reservation/cancellation before start, a real Club hit and damage with Slow, duplicate commit without a second settlement, ordinary reload, and exact owned-fixture cleanup. The manifest verified value remains 6.0.5; the complete mastery matrix, players/multiple GMs, long sessions and production remain unaccepted. Earlier PARTIAL results and the unknown original User state remain explicit limits. See the [WMP R5/R6 execution ledger](../../docs/plans/2026-10-11-fvtt-suite-refactor/EXECUTION_LEDGER.md).
 
-The scope is Cleave, Graze, Nick, Push, Sap, Slow, Topple, Vex, plus Deadly, Fatal and critical bleeding. Official rule identities remain distinct from copied custom variants. Sources, targets, stacking groups and one-use effect consumption are explicit. Existing weapons are not automatically modified.
+The scope is Cleave, Graze, Nick, Push, Sap, Slow, Topple, Vex, plus Deadly, Fatal and critical bleeding. Official rule identities remain distinct from copied custom variants. Sources, targets, stacking groups and one-use effect consumption are explicit. With dnd5e 6, unconfigured PC weapons follow the character’s native mastery choices during attacks. Explicit item settings take priority. NPCs use explicit grants. Automatic mastery leaves item data untouched. If CAT is configured to handle PC masteries, WMP defers to CAT for unconfigured PC weapons.
+
+On dnd5e 6, a GM can use **Details → Mastery → WMP house rules** on an editable weapon sheet to select **Deadly**, **Fatal**, or **Critical bleeding**. The choice saves immediately for that weapon. Select a regular mastery in the same menu to return to the native rules. To adjust the house rule's parameters, right-click the weapon in the character's inventory or use the sheet's title menu and select **Configure Mastery & Properties**. Use **Custom configuration** to combine a mastery and a critical property in WMP.
 
 ## Development
 

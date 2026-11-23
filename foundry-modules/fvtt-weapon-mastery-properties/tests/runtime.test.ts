@@ -178,6 +178,46 @@ describe('weapon mastery runtime', () => {
     });
   });
 
+  test('Deadly replaces and restores the selected weapon mastery in the configuration update', async () => {
+    const f = fixture();
+    const runtime = createWeaponMasteryRuntime({ globals: f.globals });
+    const item = weapon(f.attacker);
+    const deadlyConfig: WeaponConfiguration = {
+      schemaVersion: 1, enabled: true, mastery: null, grantMastery: false,
+      rules: [{
+        ruleId: 'homebrew.deadly', kind: 'deadly', label: 'Deadly', params: { dice: 1, die: 8 },
+        stackingGroup: 'homebrew.deadly',
+      }],
+    };
+    item.system.mastery = 'nick';
+    const updates: any[] = [];
+    item.update = async (payload: any) => { updates.push(payload); return item; };
+    item.setFlag = async () => { throw new Error('separate flag update must not occur'); };
+
+    await runtime.configure(item, deadlyConfig, { replaceNativeMastery: true });
+    expect(updates[0]).toEqual({
+      'system.mastery': '',
+      'flags.fvtt-weapon-mastery-properties.replacedNativeMastery': 'nick',
+      'flags.fvtt-weapon-mastery-properties.weapon': deadlyConfig,
+    });
+
+    item.system.mastery = '';
+    item.flags['fvtt-weapon-mastery-properties'] = { weapon: deadlyConfig, replacedNativeMastery: 'nick' };
+    await runtime.configure(item, null);
+    expect(updates[1]).toEqual({
+      'system.mastery': 'nick',
+      'flags.fvtt-weapon-mastery-properties.-=replacedNativeMastery': null,
+      'flags.fvtt-weapon-mastery-properties.-=weapon': null,
+    });
+    await runtime.configure(item, null, { nativeMastery: 'vex' });
+    expect(updates[2]).toEqual({
+      'system.mastery': 'vex',
+      'flags.fvtt-weapon-mastery-properties.-=replacedNativeMastery': null,
+      'flags.fvtt-weapon-mastery-properties.-=weapon': null,
+    });
+    expect(updates).toHaveLength(3);
+  });
+
   test('reserves every matching Vex instance and cancellation is idempotent', async () => {
     const f = fixture();
     f.attacker.effects.push(effect('vex', 'Actor.attacker', 'Actor.target', 'vex-1'), effect('vex', 'Actor.attacker', 'Actor.target', 'vex-2'));

@@ -1,128 +1,177 @@
 <section class="weapon-mastery-manager">
-  <p class="hint">{{localize "FVTTWMP.Manager.Hint"}}</p>
-
-  <section class="weapon-mastery-manager__dependencies" aria-label="{{localize 'FVTTWMP.Manager.Dependencies'}}">
-    <strong>{{localize "FVTTWMP.Manager.Dependencies"}}</strong>
-    {{#if dependency.ready}}
-      <span class="weapon-mastery-manager__ready">{{localize "FVTTWMP.Manager.DependencyReady"}}</span>
-    {{else}}
-      <span class="weapon-mastery-manager__error">{{localize "FVTTWMP.Manager.DependencyMissing"}}</span>
-      {{#each dependency.issues}}<p class="weapon-mastery-manager__error">{{this}}</p>{{/each}}
-    {{/if}}
-  </section>
-
-  <div class="weapon-mastery-manager__toolbar">
-    <label for="fvtt-wmp-item">{{localize "FVTTWMP.Manager.Item"}}</label>
-    <select id="fvtt-wmp-item" name="itemUuid" aria-label="{{localize 'FVTTWMP.Manager.Item'}}">
-      {{#each items}}
-        <option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{group}} · {{name}}{{#if enabled}} · {{localize "FVTTWMP.Manager.Enabled"}}{{/if}}</option>
-      {{/each}}
-    </select>
-    <button type="button" data-action="loadItem">{{localize "FVTTWMP.Manager.Load"}}</button>
-    <button type="button" data-action="refresh">{{localize "FVTTWMP.Manager.Refresh"}}</button>
-  </div>
-
-  {{#if items.length}}
-    <section class="weapon-mastery-manager__editor">
-      <fieldset>
-        <legend>{{localize "FVTTWMP.Manager.Configuration"}}</legend>
-        <label class="checkbox-row"><input type="checkbox" name="enabled" {{#if configuration.enabled}}checked{{/if}}> {{localize "FVTTWMP.Manager.Enabled"}}</label>
-        <label for="fvtt-wmp-mastery">{{localize "FVTTWMP.Manager.Mastery"}}</label>
-        <select id="fvtt-wmp-mastery" name="mastery">
-          {{#each masteryOptions}}
-            <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}{{#if custom}} · {{localize "FVTTWMP.Manager.Copied"}}{{/if}}</option>
+  {{#unless fixedItem}}
+    <div class="wmp-picker">
+      <label for="fvtt-wmp-item">{{localize "FVTTWMP.Manager.Item"}}</label>
+      <div class="wmp-picker-row">
+        <select id="fvtt-wmp-item" name="itemUuid">
+          <option value="" {{#if emptySelection}}selected{{/if}}>{{localize "FVTTWMP.Manager.ChooseItem"}}</option>
+          {{#each items}}
+            <option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}} · {{group}}</option>
           {{/each}}
         </select>
-        <label class="checkbox-row"><input type="checkbox" name="grantMastery" {{#if configuration.grantMastery}}checked{{/if}}> {{localize "FVTTWMP.Manager.GrantMastery"}}</label>
-      </fieldset>
+        <button type="button" data-action="refresh" data-tooltip="{{localize 'FVTTWMP.Manager.Refresh'}}" aria-label="{{localize 'FVTTWMP.Manager.Refresh'}}">
+          <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  {{/unless}}
 
-      <fieldset>
-        <legend>{{localize "FVTTWMP.Manager.Properties"}}</legend>
-        <label for="fvtt-wmp-property">{{localize "FVTTWMP.Manager.Property"}}</label>
-        <select id="fvtt-wmp-property" name="propertyKind">
-          {{#each propertyChoices}}
+  {{#unless dependency.ready}}
+    <div class="wmp-error" role="alert">
+      <strong>{{localize "FVTTWMP.Manager.DependencyMissing"}}</strong>
+      {{#each dependency.issues}}<p>{{this}}</p>{{/each}}
+    </div>
+  {{/unless}}
+
+  {{#if selectedItem}}
+    {{#if fixedItem}}<input type="hidden" name="itemUuid" value="{{selectedItem.uuid}}">{{/if}}
+
+    <div class="wmp-weapon">
+      {{#if selectedItem.img}}<img src="{{selectedItem.img}}" width="48" height="48" alt="">{{/if}}
+      <div>
+        <h2>{{selectedItem.name}}</h2>
+        <p>{{selectedItem.group}}</p>
+      </div>
+    </div>
+
+    <div class="wmp-field">
+      <label for="fvtt-wmp-automation">{{localize "FVTTWMP.Manager.Automation"}}</label>
+      <select id="fvtt-wmp-automation" name="automation">
+        <option value="automatic" {{#if automatic}}selected{{/if}}>{{#if followsCharacter}}{{localize "FVTTWMP.Manager.FollowCharacter"}}{{else}}{{localize "FVTTWMP.Manager.DefaultOff"}}{{/if}}</option>
+        <optgroup label="{{localize 'FVTTWMP.Manager.Properties'}}">
+          {{#each quickProperties}}
             <option value="{{kind}}" {{#if selected}}selected{{/if}}>{{label}}</option>
           {{/each}}
-        </select>
+        </optgroup>
+        <option value="manual" {{#if manual}}selected{{/if}}>{{localize "FVTTWMP.Manager.Manual"}}</option>
+        <option value="off" {{#if off}}selected{{/if}}>{{localize "FVTTWMP.Manager.Off"}}</option>
+      </select>
+      <p class="wmp-hint" data-automatic-hint {{#unless automatic}}hidden{{/unless}}>{{#if followsCharacter}}{{#if catHandlesCharacterMasteries}}{{localize "FVTTWMP.Manager.CatMasteriesHint"}}{{else}}{{localize "FVTTWMP.Manager.FollowHint"}}{{/if}}{{else}}{{localize "FVTTWMP.Manager.DefaultOffHint"}}{{/if}}</p>
+      <p class="wmp-hint" data-quick-hint {{#unless quick}}hidden{{/unless}}>{{localize "FVTTWMP.Manager.ReplaceMasteryHint"}}</p>
+    </div>
 
-        {{#if property.isDice}}
-          {{#if property.isDeadly}}
-            <label for="fvtt-wmp-dice">{{localize "FVTTWMP.Manager.DiceCount"}}</label>
-            <input id="fvtt-wmp-dice" name="propertyDice" type="number" min="1" max="20" step="1" value="{{property.dice}}">
-          {{/if}}
-          <label for="fvtt-wmp-die">{{localize "FVTTWMP.Manager.Die"}}</label>
-          <select id="fvtt-wmp-die" name="propertyDie">
-            {{#each property.dieOptions}}
-              <option value="{{value}}" {{#if selected}}selected{{/if}}>d{{value}}</option>
+    <fieldset class="wmp-overrides" data-weapon-overrides {{#unless editing}}disabled hidden{{/unless}}>
+      <div class="wmp-main" data-manual-settings {{#if quick}}hidden{{/if}}>
+        <div class="wmp-field">
+          <label for="fvtt-wmp-mastery">{{localize "FVTTWMP.Manager.Mastery"}}</label>
+          <select id="fvtt-wmp-mastery" name="mastery" aria-describedby="fvtt-wmp-help">
+            {{#each masteryOptions}}
+              <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}{{#if custom}} · {{localize "FVTTWMP.Manager.Copied"}}{{/if}}</option>
             {{/each}}
           </select>
-        {{/if}}
+          <p id="fvtt-wmp-help" class="wmp-hint" data-mastery-help aria-live="polite">{{masteryHelp}}</p>
+        </div>
+        <div>
+          <label class="wmp-check">
+            <input type="checkbox" name="grantMastery" aria-describedby="fvtt-wmp-grant-help" {{#if configuration.grantMastery}}checked{{/if}}>
+            {{localize "FVTTWMP.Manager.GrantMastery"}}
+          </label>
+          <p id="fvtt-wmp-grant-help" class="wmp-hint wmp-indent">{{#if npc}}{{localize "FVTTWMP.Manager.GrantNpc"}}{{else}}{{localize "FVTTWMP.Manager.GrantHint"}}{{/if}}</p>
+        </div>
+      </div>
 
-        {{#if property.isBleeding}}
-          <label for="fvtt-wmp-formula">{{localize "FVTTWMP.Manager.Formula"}}</label>
-          <input id="fvtt-wmp-formula" name="propertyFormula" type="text" maxlength="400" value="{{property.formula}}" spellcheck="false">
-          <label for="fvtt-wmp-mode">{{localize "FVTTWMP.Manager.Mode"}}</label>
-          <select id="fvtt-wmp-mode" name="propertyMode">
-            <option value="damage" {{#if property.modeDamage}}selected{{/if}}>{{localize "FVTTWMP.Manager.ModeDamage"}}</option>
-            <option value="hpLoss" {{#if property.modeHpLoss}}selected{{/if}}>{{localize "FVTTWMP.Manager.ModeHpLoss"}}</option>
-          </select>
-          {{#if property.modeDamage}}
-            <label for="fvtt-wmp-damage-type">{{localize "FVTTWMP.Manager.DamageType"}}</label>
-            <input id="fvtt-wmp-damage-type" name="propertyDamageType" type="text" maxlength="32" value="{{property.damageType}}">
-          {{/if}}
-          <label class="checkbox-row"><input type="checkbox" name="propertyEndOnHealing" {{#if property.endOnHealing}}checked{{/if}}> {{localize "FVTTWMP.Manager.EndOnHealing"}}</label>
-        {{/if}}
-      </fieldset>
+      <details class="wmp-details" data-property-editor {{#unless property.isNone}}open{{/unless}}>
+        <summary data-manual-settings {{#if quick}}hidden{{/if}}>{{localize "FVTTWMP.Manager.Properties"}}</summary>
+        <div class="wmp-detail-body">
+          <label class="wmp-field" data-manual-settings {{#if quick}}hidden{{/if}}>
+            <span>{{localize "FVTTWMP.Manager.Property"}}</span>
+            <select name="propertyKind">
+              {{#each propertyChoices}}
+                <option value="{{kind}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+              {{/each}}
+            </select>
+          </label>
+          <div class="wmp-detail-body" data-property-fields="dice" hidden>
+            <label class="wmp-field" data-property-fields="deadly">
+              <span>{{localize "FVTTWMP.Manager.DiceCount"}}</span>
+              <input name="propertyDice" type="number" min="1" max="20" step="1" value="{{property.dice}}">
+            </label>
+            <label class="wmp-field">
+              <span>{{localize "FVTTWMP.Manager.Die"}}</span>
+              <select name="propertyDie">
+                {{#each property.dieOptions}}
+                  <option value="{{value}}" {{#if selected}}selected{{/if}}>d{{value}}</option>
+                {{/each}}
+              </select>
+            </label>
+          </div>
+          <div class="wmp-detail-body" data-property-fields="bleeding" hidden>
+            <label class="wmp-field">
+              <span>{{localize "FVTTWMP.Manager.Formula"}}</span>
+              <input name="propertyFormula" type="text" maxlength="400" value="{{property.formula}}" spellcheck="false">
+            </label>
+            <label class="wmp-field">
+              <span>{{localize "FVTTWMP.Manager.Mode"}}</span>
+              <select name="propertyMode">
+                <option value="damage" {{#if property.modeDamage}}selected{{/if}}>{{localize "FVTTWMP.Manager.ModeDamage"}}</option>
+                <option value="hpLoss" {{#if property.modeHpLoss}}selected{{/if}}>{{localize "FVTTWMP.Manager.ModeHpLoss"}}</option>
+              </select>
+            </label>
+            <label class="wmp-field" data-property-fields="damage">
+              <span>{{localize "FVTTWMP.Manager.DamageType"}}</span>
+              <input name="propertyDamageType" type="text" maxlength="32" value="{{property.damageType}}">
+            </label>
+            <label class="wmp-check">
+              <input type="checkbox" name="propertyEndOnHealing" {{#if property.endOnHealing}}checked{{/if}}>
+              {{localize "FVTTWMP.Manager.EndOnHealing"}}
+            </label>
+          </div>
+          <div class="wmp-preview" aria-label="{{localize 'FVTTWMP.Manager.Preview'}}">
+            <span>{{localize "FVTTWMP.Manager.Ordinary"}} <b>{{preview.ordinaryFormula}}</b></span>
+            <span>{{localize "FVTTWMP.Manager.Critical"}} <b data-critical-preview>{{preview.criticalFormula}}</b></span>
+          </div>
+        </div>
+      </details>
 
-      <section class="weapon-mastery-manager__preview" aria-label="{{localize 'FVTTWMP.Manager.Preview'}}">
-        <h3>{{localize "FVTTWMP.Manager.Preview"}}</h3>
-        <p><strong>{{localize "FVTTWMP.Manager.Ordinary"}}</strong> {{preview.ordinary}}</p>
-        <p><strong>{{localize "FVTTWMP.Manager.Critical"}}</strong> {{preview.critical}}</p>
-      </section>
+      <details class="wmp-details" data-manual-settings {{#if quick}}hidden{{/if}}>
+        <summary>{{localize "FVTTWMP.Manager.CopyPreset"}}</summary>
+        <div class="wmp-detail-body">
+          <p class="wmp-hint">{{localize "FVTTWMP.Manager.CopyPresetHint"}}</p>
+          <label class="wmp-field">
+            <span>{{localize "FVTTWMP.Manager.Preset"}}</span>
+            <select name="copyPresetKind">
+              {{#each officialPresets}}<option value="{{kind}}">{{label}}</option>{{/each}}
+            </select>
+          </label>
+          <label class="wmp-field">
+            <span>{{localize "FVTTWMP.Manager.CopyLabel"}}</span>
+            <input name="copyLabel" type="text" maxlength="160">
+          </label>
+          <button type="button" data-action="copyPreset" {{#unless canSave}}disabled{{/unless}}>{{localize "FVTTWMP.Manager.Copy"}}</button>
+        </div>
+      </details>
+    </fieldset>
 
-      <fieldset>
-        <legend>{{localize "FVTTWMP.Manager.CopyPreset"}}</legend>
-        <p class="hint">{{localize "FVTTWMP.Manager.CopyPresetHint"}}</p>
-        <label for="fvtt-wmp-copy-kind">{{localize "FVTTWMP.Manager.Preset"}}</label>
-        <select id="fvtt-wmp-copy-kind" name="copyPresetKind">
-          {{#each officialPresets}}
-            <option value="{{kind}}" {{#if selected}}selected{{/if}}>{{label}} · {{ruleId}}</option>
-          {{/each}}
-        </select>
-        <label for="fvtt-wmp-copy-label">{{localize "FVTTWMP.Manager.CopyLabel"}}</label>
-        <input id="fvtt-wmp-copy-label" name="copyLabel" type="text" maxlength="160" value="{{copyLabel}}">
-        <button type="button" data-action="copyPreset">{{localize "FVTTWMP.Manager.Copy"}}</button>
-        <p class="hint">{{localize "FVTTWMP.Manager.Immutable"}}</p>
-      </fieldset>
-
-      {{#if configurationError}}<p class="weapon-mastery-manager__error">{{configurationError}}</p>{{/if}}
-    </section>
+    {{#if configurationError}}<p class="wmp-error" role="alert">{{configurationError}}</p>{{/if}}
   {{else}}
-    <p class="weapon-mastery-manager__empty">{{localize "FVTTWMP.Manager.NoWeapons"}}</p>
+    <div class="wmp-empty">
+      <h2>{{localize "FVTTWMP.Manager.ChooseItem"}}</h2>
+      <p>{{localize "FVTTWMP.Manager.NoWeapons"}}</p>
+    </div>
   {{/if}}
 
-  <section class="weapon-mastery-manager__readback" aria-label="{{localize 'FVTTWMP.Manager.Readback'}}">
-    <h3>{{localize "FVTTWMP.Manager.Readback"}}</h3>
-    {{#if readbackUnavailable}}
-      <p class="hint">{{localize "FVTTWMP.Manager.ReadbackUnavailable"}}</p>
-    {{else if actors.length}}
-      {{#each actors}}
-        <article>
-          <header><strong>{{name}}</strong></header>
-          {{#if effects.length}}
-            <ul>
-              {{#each effects}}
-                <li><strong>{{label}}</strong>{{#if summary}} · {{summary}}{{/if}}{{#if source}} · {{localize "FVTTWMP.Manager.Source"}}: {{source}}{{/if}}</li>
-              {{/each}}
-            </ul>
-          {{else}}
-            <p class="hint">{{localize "FVTTWMP.Manager.ReadbackEmpty"}}</p>
-          {{/if}}
-        </article>
-      {{/each}}
-    {{else}}
-      <p class="hint">{{localize "FVTTWMP.Manager.NoActors"}}</p>
+  {{#unless fixedItem}}
+    {{#if actors.length}}
+      <details class="wmp-details">
+        <summary>{{localize "FVTTWMP.Manager.Readback"}}</summary>
+        <div class="wmp-detail-body">
+          {{#each actors}}
+            <div>
+              <strong>{{name}}</strong>
+              {{#if effects.length}}
+                <ul>
+                  {{#each effects}}
+                    <li>{{label}}{{#if summary}} · {{summary}}{{/if}}{{#if source}} · {{localize "FVTTWMP.Manager.Source"}} {{source}}{{/if}}</li>
+                  {{/each}}
+                </ul>
+              {{else}}
+                <p class="wmp-hint">{{localize "FVTTWMP.Manager.ReadbackEmpty"}}</p>
+              {{/if}}
+            </div>
+          {{/each}}
+          {{#each readbackErrors}}<p class="wmp-error">{{this}}</p>{{/each}}
+        </div>
+      </details>
     {{/if}}
-    {{#each readbackErrors}}<p class="weapon-mastery-manager__error">{{this}}</p>{{/each}}
-  </section>
+  {{/unless}}
 </section>

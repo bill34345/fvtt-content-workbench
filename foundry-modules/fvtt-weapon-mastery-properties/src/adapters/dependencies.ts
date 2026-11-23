@@ -99,6 +99,14 @@ function conflictModules(globals: any): string[] {
     .map((module) => String(module?.id ?? module?.name));
 }
 
+// CAT's public world setting chooses which actors get its own mastery effects.
+export function catHandlesCharacterMasteries(globals: any = globalThis): boolean {
+  const settings = globals?.game?.settings;
+  if (moduleRecord(globals, 'cat')?.active !== true || !settings?.settings?.has?.('cat.weaponMastery')) return false;
+  const mode = settings.get('cat', 'weaponMastery');
+  return mode === 'pc' || mode === 'both';
+}
+
 export function inspectDependencies(globals: any = globalThis): DependencyReport {
   const foundryValue = globals?.game?.version ?? globals?.game?.release?.version ?? globals?.game?.foundry?.version;
   const systemVersion = globals?.game?.system?.version ?? globals?.game?.system?.data?.version;

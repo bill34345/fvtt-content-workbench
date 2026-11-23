@@ -175,9 +175,9 @@
     "note": "复核共享摘要新增横扫来源；本条33秒5采样短会话及刷新读回保持，不增加Companion/四小时/非GM接受"
   },
   "fvtt-weapon-mastery-properties": {
-    "fingerprint": "98459d3080bee5cf44a0bed2f68bd2d6aa9d05c16dfbff2dc9334e8a5478cf50",
-    "reviewedOn": "2026-11-22",
-    "note": "对照30002 cleave-final原件：父重击27、子1d12+0为4及各目标HP；独立证明匹配各自Midi卡/来源/目标，无递归且一次消费。同构建不改，线上仅文件服务"
+    "fingerprint": "1c2c7035459fd406b90ec6140bd42b81af5432ba395d8556715037124fa603c0",
+    "reviewedOn": "2026-11-23",
+    "note": "对照实机验收复核原生精通栏即时保存与恢复、按武器自动跟随及 CAT 归属；明确手册伤害时机对应 WMP"
   },
   "midi-qol": {
     "fingerprint": "adce0fa2bd245d23bd076855fe14a331544dc87bdfe5008a8ca998f2fe9610cd",
