@@ -26,8 +26,20 @@ interface NativeRollProcess {
 }
 
 interface NativeRollMessage {
-  data: Record<string, unknown>;
+  data: Record<string, unknown> & { flags?: Record<string, Record<string, unknown>> };
   rollMode?: string;
+}
+
+interface NativeRoll {
+  options: Record<string, unknown>;
+  ghost?: boolean;
+}
+
+interface DiceSoNiceRollStart {
+  roll: NativeRoll;
+  users: readonly (RequestUser | string)[] | null;
+  blind: boolean;
+  dsnRoll?: { dice: readonly unknown[] };
 }
 
 type NativeRollMethod<T> = (options: T & NativeRollProcess, dialog: object, message: NativeRollMessage) => Promise<unknown>;
@@ -52,7 +64,7 @@ interface ChatDocument {
   type: string;
   system: { ability?: string; skill?: string | null; tool?: string | null; type?: string };
   speaker: { scene: string | null; token: string | null };
-  rolls: ReadonlyArray<{ total: number | null }>;
+  rolls: ReadonlyArray<NativeRoll & { total: number | null }>;
   getFlag(scope: string, key: string): unknown;
   setFlag(scope: string, key: string, value: unknown): Promise<ChatDocument | undefined>;
 }
@@ -184,7 +196,7 @@ export function registerFoundry(): void {
 
     Hooks.on('renderTokenHUD', renderTokenHud);
     // The native dialog can change rollMode. Midi's type-specific hook runs before this final hook.
-    Hooks.on('dnd5e.postRollConfiguration', (rolls: readonly unknown[], config: NativeRollProcess, _dialog, message: NativeRollMessage) => {
+    Hooks.on('dnd5e.postRollConfiguration', (rolls: readonly NativeRoll[], config: NativeRollProcess, _dialog, message: NativeRollMessage) => {
       const privacy = config[MODULE_ID];
       if (!privacy) return;
       const { requestId, participantId } = privacy.result;
@@ -192,10 +204,27 @@ export function registerFoundry(): void {
         ui.notifications.warn(format('RollNoLongerPending'));
         return false;
       }
-      if (message.rollMode === 'blind') return;
       // Midi only applies its blind rule to public/GM mode, so self would still expose the dice to the roller.
       if (privacy.mode === 'blind' || (privacy.midiBlind && message.rollMode === 'self')) message.rollMode = 'blind';
-      else if (privacy.mode === 'gm') message.rollMode = 'gm';
+      else if (privacy.mode === 'gm' && message.rollMode !== 'blind') message.rollMode = 'gm';
+      if ((message.rollMode ?? game.settings.get('core', 'messageMode')) === 'blind'
+        || message.data.flags?.[MIDI_ID]?.obscureRoll) {
+        // Midi calls Dice So Nice with a JSON copy before the chat message exists.
+        for (const roll of rolls) roll.options[MODULE_ID] = true;
+      }
+    });
+    Hooks.on('diceSoNiceRollStart', (messageId: string | null, context: DiceSoNiceRollStart) => {
+      if (messageId || context.roll.options?.[MODULE_ID] !== true || !context.roll.ghost) return;
+      // Midi also requests a ghost animation for all players. DSN's blind flag skips only the local animation.
+      context.users = [];
+      context.blind = true;
+      // DSN still sends a socket packet for this call; keep dice and their results out of it.
+      context.dsnRoll = { dice: [] };
+    });
+    Hooks.on('diceSoNiceMessagePreProcess', (messageId: string, animation: { willTrigger3DRoll: boolean }) => {
+      if (user().isGM) return;
+      const message = game.messages.get(messageId);
+      if (message?.rolls.some(roll => roll.options?.[MODULE_ID] === true)) animation.willTrigger3DRoll = false;
     });
     Hooks.on('controlToken', () => {
       const hud = canvas.tokens?.hud;

@@ -24,8 +24,10 @@ test('players use map and chat roll requests with the native visibility and chal
     flags: Record<string, Record<string, unknown>>;
     whisper?: readonly string[];
     blind?: boolean;
+    rollOptions?: Record<string, unknown>;
   };
   let midiDisplay: 'hidden' | 'obscured' | undefined;
+  const diceAnimations: { userId: string; total: number; ghost: boolean }[] = [];
   let nativeModeSelection = 'public';
   let expectedInitialMode: 'blind' | 'gm' | undefined;
   let waitForSave = false;
@@ -45,7 +47,7 @@ test('players use map and chat roll requests with the native visibility and chal
       get isContentVisible() { return !whisper.length || whisper.includes(user.id) || (author === user && !data.blind); },
       shouldDisplayChallenge: true,
       isRoll: total !== undefined,
-      rolls: total === undefined ? [] : [{ total }],
+      rolls: total === undefined ? [] : [{ total, options: data.rollOptions ?? {} }],
       getFlag(scope: string, key: string) {
         if (scope === 'midi-qol' && !midiDisplay) throw new Error('Inactive flag scope');
         return data.flags[scope]?.[key];
@@ -63,11 +65,34 @@ test('players use map and chat roll requests with the native visibility and chal
     dispatch('createChatMessage', message);
     return message;
   }
-  function postRollConfiguration<T>(config: T, dialog: object, message: { data: ChatData; rollMode?: string }) {
-    if (dispatch('dnd5e.postRollConfiguration', [{}], config, dialog, message) === false) return undefined;
+  function showDice(roll: { options: Record<string, unknown>; dice: number[]; ghost?: boolean },
+    recipients: readonly (string | typeof gm)[] | null = null, blind = false) {
+    const context = { roll, user, users: recipients, blind, dsnRoll: undefined as { dice: number[] } | undefined };
+    dispatch('diceSoNiceRollStart', null, context);
+    const viewers = users.filter(viewer => viewer === user ? !context.blind
+      : context.users === null || context.users.some(recipient => (typeof recipient === 'string' ? recipient : recipient.id) === viewer.id));
+    for (const viewer of viewers) {
+      for (const total of (context.dsnRoll ?? context.roll).dice) {
+        diceAnimations.push({ userId: viewer.id, total, ghost: Boolean(roll.ghost) });
+      }
+    }
+  }
+  function postRollConfiguration<T>(config: T, dialog: object, message: { data: ChatData; rollMode?: string }, total?: number) {
+    const roll = { options: {}, dice: total === undefined ? [] : [total] };
+    if (dispatch('dnd5e.postRollConfiguration', [roll], config, dialog, message) === false) return undefined;
+    if (total !== undefined && midiDisplay) {
+      const displayRoll = JSON.parse(JSON.stringify(roll)) as typeof roll;
+      if (message.rollMode === 'blind' || message.data.flags['midi-qol']?.obscureRoll) {
+        showDice(displayRoll, [gm], true);
+        showDice({ ...displayRoll, ghost: true }, [player.id, spectator.id]);
+      } else {
+        showDice(displayRoll);
+      }
+    }
     return {
       whisper: message.rollMode === 'public' ? [] : message.rollMode === 'self' ? [player.id] : [gm.id],
       blind: message.rollMode === 'blind',
+      rollOptions: roll.options,
     };
   }
   function rollSkill(config: { skill: string; event?: Event }, dialog: object, message: { data: ChatData; rollMode?: string }) {
@@ -83,7 +108,7 @@ test('players use map and chat roll requests with the native visibility and chal
         else message.data.flags['midi-qol'] = { obscureRoll: true };
       }
       addMessage({
-        ...message.data, ...postRollConfiguration(config, dialog, message),
+        ...message.data, ...postRollConfiguration(config, dialog, message, 11),
         type: 'check', system: { ability: 'wis', skill: 'ins' },
       }, 11);
       return;
@@ -91,7 +116,7 @@ test('players use map and chat roll requests with the native visibility and chal
     expect(config.skill).toBe('prc');
     addMessage({ ...message.data, type: 'check', system: { ability: 'wis' } }, 3);
     addMessage({
-      ...message.data, ...postRollConfiguration(config, dialog, message),
+      ...message.data, ...postRollConfiguration(config, dialog, message, 17),
       type: 'check', system: { ability: 'int', skill: 'prc' },
     }, 17);
   }
@@ -110,7 +135,7 @@ test('players use map and chat roll requests with the native visibility and chal
     expect(message.rollMode).toBe(expectedInitialMode);
     const submit = () => {
       message.rollMode = nativeModeSelection; // The native mode picker writes the submitted value into message configuration.
-      const visibility = postRollConfiguration(config, dialog, message);
+      const visibility = postRollConfiguration(config, dialog, message, 11);
       if (!visibility) return;
       addMessage({
         ...message.data, ...visibility,
@@ -220,6 +245,15 @@ test('players use map and chat roll requests with the native visibility and chal
     expect(query('.err-player-card').textContent).toContain('Lina');
     click('.err-player-card');
     await Bun.sleep(0);
+    expect(diceAnimations.splice(0)).toEqual([
+      { userId: 'gm', total: 17, ghost: false },
+      { userId: 'player', total: 17, ghost: false },
+      { userId: 'spectator', total: 17, ghost: false },
+    ]);
+    showDice({ options: {}, dice: [9], ghost: true }, [player.id, spectator.id]);
+    expect(diceAnimations.splice(0)).toEqual([
+      { userId: 'player', total: 9, ghost: true }, { userId: 'spectator', total: 9, ghost: true },
+    ]);
     expect(query('.err-player-title').textContent).toBe('Strength Ability Check');
 
     const skillDelivery = messages.find(message => message.whisper.includes(player.id)
@@ -270,12 +304,26 @@ test('players use map and chat roll requests with the native visibility and chal
       dispatch('renderChatMessageHTML', delivery, query('#chat'));
       click('.err-player-card');
       await Bun.sleep(0);
+      if (display) expect(diceAnimations.splice(0)).toEqual([{ userId: 'gm', total: 11, ghost: false }]);
       expect(query('#chat .err-roll-result').textContent).toBe(rollerSeesTotal
         ? 'EXPLORATION_ROLL_REQUESTS.CompletedTotal 11'
         : 'EXPLORATION_ROLL_REQUESTS.Completed');
       expect(Boolean(query('#chat .err-outcome'))).toBe(rollerSeesTotal);
       expect(query('.err-player-card')).toBeNull();
       const result = messages.at(-1)!;
+      if (mode === 'blind' && !display) {
+        const rollerAnimation = { willTrigger3DRoll: true };
+        dispatch('diceSoNiceMessagePreProcess', result.id, rollerAnimation);
+        user = spectator;
+        const spectatorAnimation = { willTrigger3DRoll: true };
+        dispatch('diceSoNiceMessagePreProcess', result.id, spectatorAnimation);
+        user = gm;
+        const gmAnimation = { willTrigger3DRoll: true };
+        dispatch('diceSoNiceMessagePreProcess', result.id, gmAnimation);
+        expect([rollerAnimation, spectatorAnimation, gmAnimation].map(animation => animation.willTrigger3DRoll))
+          .toEqual([false, false, true]);
+        user = player;
+      }
       expect(result.getFlag(MODULE_ID, 'record')).toEqual({
         kind: 'result', requestId: request!.id, participantId: tokens[0]!.uuid,
       });
