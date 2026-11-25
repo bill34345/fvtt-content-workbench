@@ -170,9 +170,9 @@
     "note": "核对Core和dnd5e原生6主版本准入、旧配对及目标世界法术解析边界。"
   },
   "fvtt-exploration-roll-requests": {
-    "fingerprint": "1f62c4d7d1125208e845fafae96297b8a6c3d9097fd06375acdb8a67a41ef53a",
+    "fingerprint": "45d7c8af03f80fdd28200c627547fcc39157692a9af86763aacf35e46760af16",
     "reviewedOn": "2026-11-25",
-    "note": "核对公开骰选项、原生投骰方式和默认秘骰的 DC 显示，保留 Midi 已设置的暗投优先级。确认副屏勾人和地图补人使用同一份名单。"
+    "note": "核对地图、名册和同批勾选的身份处理。副屏若同时勾到同一角色的名册和独立棋子，以明确勾选的棋子显示确认名单；日常发起、补人和投骰步骤与已核对说明一致。"
   },
   "open-session-deck": {
     "fingerprint": "4d97c77c0e4a1c484633d122fa20e91123162829b51fdcfa70190f8ecb93585d",
