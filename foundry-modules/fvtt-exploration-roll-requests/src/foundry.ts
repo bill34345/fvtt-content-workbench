@@ -1,5 +1,5 @@
 import { RequestController } from './controller.ts';
-import type { NativeMessage, RequestedRoll, RequestPlatform, RequestRollMode, RequestUser } from './controller.ts';
+import type { NativeMessage, RequestedRoll, RequestPlatform, RequestRollMode, RequestUser, ResultRecord } from './controller.ts';
 import { RequestViews } from './views.ts';
 
 export const MODULE_ID = 'fvtt-exploration-roll-requests';
@@ -22,7 +22,7 @@ interface TokenDocument {
 
 interface NativeRollProcess {
   event?: Event;
-  [MODULE_ID]?: { mode?: RequestRollMode; midiBlind: boolean };
+  [MODULE_ID]?: { result: ResultRecord; mode?: RequestRollMode; midiBlind: boolean };
 }
 
 interface NativeRollMessage {
@@ -54,6 +54,7 @@ interface ChatDocument {
   speaker: { scene: string | null; token: string | null };
   rolls: ReadonlyArray<{ total: number | null }>;
   getFlag(scope: string, key: string): unknown;
+  setFlag(scope: string, key: string, value: unknown): Promise<ChatDocument | undefined>;
 }
 
 type TokenHUD = {
@@ -134,9 +135,14 @@ export function registerFoundry(): void {
         })), { keepId: true });
         if (created.length !== entries.length) throw new Error('Foundry did not create every request message.');
       },
+      updateRequest: async (id, record) => {
+        if (!await game.messages.get(id)?.setFlag(MODULE_ID, FLAG, record)) {
+          throw new Error('Foundry did not update the request message.');
+        }
+      },
       rollNative: async (target, roll, result, event, rollMode) => {
         const { token, actor } = target as NonNullable<ReturnType<typeof resolveTarget>>;
-        const config = { event, [MODULE_ID]: { mode: rollMode, midiBlind: midiForcesBlind(roll) } };
+        const config = { event, [MODULE_ID]: { result, mode: rollMode, midiBlind: midiForcesBlind(roll) } };
         const message: NativeRollMessage = {
           ...(rollMode ? { rollMode } : {}),
           data: {
@@ -149,7 +155,8 @@ export function registerFoundry(): void {
         else await actor.rollSavingThrow({ ability: roll.key, ...config }, {}, message);
       },
     };
-    const views = new RequestViews(document, new RequestController(platform), {
+    const controller = new RequestController(platform);
+    const views = new RequestViews(document, controller, {
       isGM: () => user().isGM,
       format,
       rollChoices: type => Object.entries(rollDefinitions(type)).map(([key, definition]) => ({
@@ -161,14 +168,12 @@ export function registerFoundry(): void {
         const prompt = type === 'ability' ? 'DND5E.AbilityPromptTitle' : 'DND5E.SavePromptTitle';
         return game.i18n.format(prompt, { ability: label });
       },
+      selectedParticipants: selectedMapParticipants,
       warn: key => ui.notifications.warn(format(key)),
     });
 
     function renderTokenHud(hud: TokenHUD, html: HTMLElement): void {
-      views.renderTokenHud(html, () => hud.object?.controlled
-        ? (canvas.tokens?.controlled ?? []).flatMap(({ document: token }) =>
-          token.actor?.rollSavingThrow ? [{ id: token.uuid, actorUuid: token.actor.uuid, name: token.name }] : [])
-        : []);
+      views.renderTokenHud(html, () => hud.object?.controlled ? selectedMapParticipants() : []);
     }
 
     function renderChat(message: ChatDocument, html: HTMLElement): void {
@@ -179,9 +184,15 @@ export function registerFoundry(): void {
 
     Hooks.on('renderTokenHUD', renderTokenHud);
     // The native dialog can change rollMode. Midi's type-specific hook runs before this final hook.
-    Hooks.on('dnd5e.postRollConfiguration', (_rolls, config: NativeRollProcess, _dialog, message: NativeRollMessage) => {
+    Hooks.on('dnd5e.postRollConfiguration', (rolls: readonly unknown[], config: NativeRollProcess, _dialog, message: NativeRollMessage) => {
       const privacy = config[MODULE_ID];
-      if (!privacy || message.rollMode === 'blind') return;
+      if (!privacy) return;
+      const { requestId, participantId } = privacy.result;
+      if (rolls.length && !controller.isRollPending(requestId, participantId)) {
+        ui.notifications.warn(format('RollNoLongerPending'));
+        return false;
+      }
+      if (message.rollMode === 'blind') return;
       // Midi only applies its blind rule to public/GM mode, so self would still expose the dice to the roller.
       if (privacy.mode === 'blind' || (privacy.midiBlind && message.rollMode === 'self')) message.rollMode = 'blind';
       else if (privacy.mode === 'gm') message.rollMode = 'gm';
@@ -209,6 +220,11 @@ export function registerFoundry(): void {
     }
     views.refresh();
   });
+}
+
+function selectedMapParticipants() {
+  return (canvas.tokens?.controlled ?? []).flatMap(({ document: token }) =>
+    token.actor?.rollSavingThrow ? [{ id: token.uuid, actorUuid: token.actor.uuid, name: token.name }] : []);
 }
 
 function rollDefinitions(type: RequestedRoll['type']): RollDefinitions {

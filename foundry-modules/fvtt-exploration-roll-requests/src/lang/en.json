@@ -23,10 +23,11 @@
     "ChallengeDC": "DC {dc}",
     "Succeeded": "Succeeded",
     "Failed": "Failed",
-    "NoRequests": "No roll requests yet.",
+    "NoRequests": "No current roll requests.",
     "SelectionUnavailable": "A selected token is unavailable. Check the selection and try again.",
     "SendError": "The roll request could not be sent.",
     "RollError": "The native roll could not be opened.",
+    "RollNoLongerPending": "This character is no longer waiting to roll for this request.",
     "ProgressCount": "{completed}/{total} rolled",
     "Completed": "Rolled",
     "CompletedTotal": "Rolled · {total}",
@@ -34,6 +35,17 @@
     "MorePending": "{count} more pending",
     "HidePlayerCard": "Hide card for {participant} · {title}",
     "Roll": "Roll",
-    "Substitute": "Roll for Character"
+    "Substitute": "Roll for Character",
+    "AddSelected": "Add Selected Tokens",
+    "RemoveParticipant": "Remove",
+    "RemoveParticipantLabel": "Remove {participant} from this request",
+    "EndRequest": "End Early",
+    "DismissRequest": "Dismiss",
+    "RequestEnded": "Ended early",
+    "RequestDismissed": "Dismissed",
+    "RollWithdrawn": "Withdrawn",
+    "NoParticipantsAdded": "Select tokens that are not already in this request and check that it is still editable.",
+    "RequestChanged": "This request has changed. Check its current progress.",
+    "RequestUpdateError": "Could not update this request."
   }
 }

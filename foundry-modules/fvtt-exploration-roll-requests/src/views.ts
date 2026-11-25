@@ -6,6 +6,7 @@ interface ViewPlatform {
   format(key: string, data?: Record<string, string | number>): string;
   rollChoices(type: RequestedRoll['type']): readonly { key: string; label: string }[];
   rollLabel(roll: RequestedRoll): string;
+  selectedParticipants(): readonly Participant[];
   warn(key: string): void;
 }
 
@@ -87,7 +88,7 @@ export class RequestViews {
       if (this.panel && !this.panel.hidden && this.progress) {
         const requests = this.controller.listRequests();
         this.progress.replaceChildren(...(requests.length
-          ? requests.map(request => this.renderProgress(request, true))
+          ? requests.map(request => this.renderProgress(request, true, true))
           : [this.element('p', '', this.platform.format('NoRequests'))]));
       }
     } else {
@@ -237,7 +238,10 @@ export class RequestViews {
   private renderChatContent(html: HTMLElement, content: HTMLElement, messageId: string): void {
     const view = this.controller.chatProgress(messageId);
     html.classList.toggle('err-chat-suppressed', !view);
-    if (!view) return;
+    if (!view) {
+      content.replaceChildren();
+      return;
+    }
     const isGM = this.platform.isGM();
     content.replaceChildren(this.renderProgress(view, isGM));
     if (isGM) {
@@ -254,13 +258,15 @@ export class RequestViews {
     content.append(indicator);
   }
 
-  private renderProgress(request: RequestProgress, isGM: boolean): HTMLElement {
+  private renderProgress(request: RequestProgress, isGM: boolean, manage = false): HTMLElement {
     const section = this.element('section', 'err-request-progress');
     const header = this.element('header', 'err-request-header');
     const label = this.platform.rollLabel(request.roll);
     const title = this.element('div', 'err-request-title');
     title.append(this.element('strong', '', request.note ?? label));
     if (request.note) title.append(this.element('small', '', label));
+    if (request.status) title.append(this.element('small', 'err-request-status',
+      this.platform.format(request.status === 'ended' ? 'RequestEnded' : 'RequestDismissed')));
     header.append(title);
     if (request.dc !== undefined) header.append(this.challengeDc(request.dc));
     if (isGM) {
@@ -270,6 +276,7 @@ export class RequestViews {
       })));
     }
     const roster = this.element('ul', 'err-roster');
+    const editable = manage && !request.status;
     for (const participant of request.participants) {
       const row = this.element('li', 'err-participant');
       row.append(this.element('span', 'err-participant-name', participant.name));
@@ -278,16 +285,54 @@ export class RequestViews {
           ? this.platform.format('Completed')
           : this.platform.format('CompletedTotal', { total: participant.total })));
         if (participant.outcome) row.append(this.outcomeLabel(participant.outcome));
-      } else {
+      } else if (!request.status) {
         if (isGM) row.append(this.element('span', 'err-pending', this.platform.format('Pending')));
         const button = this.button(this.platform.format(isGM ? 'Substitute' : 'Roll'), 'err-roll',
           event => this.openRoll(request.id, participant.id, event));
         row.append(button);
+      } else {
+        row.append(this.element('span', 'err-pending', this.platform.format('RollWithdrawn')));
+      }
+      if (editable) {
+        const remove = this.button(this.platform.format('RemoveParticipant'), 'err-remove-participant', () =>
+          this.runGmAction(() => this.controller.removeParticipant(request.id, participant.id)));
+        const removeLabel = this.platform.format('RemoveParticipantLabel', { participant: participant.name });
+        remove.title = removeLabel;
+        remove.setAttribute('aria-label', removeLabel);
+        row.append(remove);
       }
       roster.append(row);
     }
     section.append(header, roster);
+    if (manage) section.append(this.renderGmActions(request));
     return section;
+  }
+
+  private renderGmActions(request: RequestProgress): HTMLElement {
+    const actions = this.element('div', 'err-actions err-request-actions');
+    if (!request.status) {
+      actions.append(this.button(this.platform.format('AddSelected'), 'err-add-selected', () =>
+        this.runGmAction(() => this.controller.addParticipants(request.id,
+          this.platform.selectedParticipants().map(participant => participant.id)), 'NoParticipantsAdded')));
+    }
+    if (!request.status && request.participants.some(participant => !participant.completed)) {
+      actions.append(this.button(this.platform.format('EndRequest'), 'err-end-request', () =>
+        this.runGmAction(() => this.controller.endRequest(request.id))));
+    } else {
+      actions.append(this.button(this.platform.format('DismissRequest'), 'err-dismiss-request', () =>
+        this.runGmAction(() => this.controller.dismissRequest(request.id))));
+    }
+    return actions;
+  }
+
+  private async runGmAction(action: () => Promise<boolean>, unavailable = 'RequestChanged'): Promise<void> {
+    try {
+      if (!await action()) this.platform.warn(unavailable);
+    } catch (error) {
+      this.report(error, 'RequestUpdateError');
+    } finally {
+      this.refresh();
+    }
   }
 
   private challengeDc(dc: number): HTMLElement {

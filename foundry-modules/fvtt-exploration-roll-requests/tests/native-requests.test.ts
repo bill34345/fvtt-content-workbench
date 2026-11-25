@@ -13,8 +13,8 @@ test('players use map and chat roll requests with the native visibility and chal
   const player = { id: 'player', isGM: false };
   const spectator = { id: 'spectator', isGM: false };
   const users = [gm, player, spectator];
-  const hooks = new Map<string, (...args: never[]) => void>();
-  const on = (name: string, callback: (...args: never[]) => void) => hooks.set(name, callback);
+  const hooks = new Map<string, (...args: never[]) => unknown>();
+  const on = (name: string, callback: (...args: never[]) => unknown) => hooks.set(name, callback);
   const dispatch = (name: string, ...args: unknown[]) => hooks.get(name)?.(...args as never[]);
   type ChatData = {
     _id?: string;
@@ -50,6 +50,11 @@ test('players use map and chat roll requests with the native visibility and chal
         if (scope === 'midi-qol' && !midiDisplay) throw new Error('Inactive flag scope');
         return data.flags[scope]?.[key];
       },
+      async setFlag(scope: string, key: string, value: unknown) {
+        (data.flags[scope] ??= {})[key] = value;
+        dispatch('updateChatMessage', this);
+        return this;
+      },
     };
   }
   function addMessage(data: ChatData, total?: number) {
@@ -59,7 +64,7 @@ test('players use map and chat roll requests with the native visibility and chal
     return message;
   }
   function postRollConfiguration<T>(config: T, dialog: object, message: { data: ChatData; rollMode?: string }) {
-    dispatch('dnd5e.postRollConfiguration', [], config, dialog, message);
+    if (dispatch('dnd5e.postRollConfiguration', [{}], config, dialog, message) === false) return undefined;
     return {
       whisper: message.rollMode === 'public' ? [] : message.rollMode === 'self' ? [player.id] : [gm.id],
       blind: message.rollMode === 'blind',
@@ -105,8 +110,10 @@ test('players use map and chat roll requests with the native visibility and chal
     expect(message.rollMode).toBe(expectedInitialMode);
     const submit = () => {
       message.rollMode = nativeModeSelection; // The native mode picker writes the submitted value into message configuration.
+      const visibility = postRollConfiguration(config, dialog, message);
+      if (!visibility) return;
       addMessage({
-        ...message.data, ...postRollConfiguration(config, dialog, message),
+        ...message.data, ...visibility,
         type: 'save', system: { ability: config.ability },
       }, 11);
     };
@@ -138,6 +145,7 @@ test('players use map and chat roll requests with the native visibility and chal
     'DND5E.SavePromptTitle': '{ability} Saving Throw',
   };
   const canvas = { tokens: { controlled: [{ document: tokens[0]! }, { document: tokens[2]! }] } };
+  const warnings: string[] = [];
   const globals = {
     document, canvas,
     Hooks: { on, once: on },
@@ -163,7 +171,7 @@ test('players use map and chat roll requests with the native visibility and chal
         ),
       },
     },
-    ui: { notifications: { warn: (warning: string) => { throw new Error(warning); } } },
+    ui: { notifications: { warn: (warning: string) => { warnings.push(warning); } } },
     foundry: {
       utils: { randomID: () => `request-${messages.length}`, fromUuidSync: (id: string) => tokens.find(token => token.uuid === id) },
       documents: { ChatMessage: {
@@ -364,6 +372,72 @@ test('players use map and chat roll requests with the native visibility and chal
     await Bun.sleep(0);
     expect(query('#chat .err-roll-result').textContent).toBe('EXPLORATION_ROLL_REQUESTS.CompletedTotal 11');
     expect(cardText()).toEqual([firstThree[2], bell]);
+
+    const bridgeRequest = queueMessages[0]!;
+    const bridgeResult = messages.at(-1)!;
+    user = gm;
+    dispatch('renderChatMessageHTML', bridgeRequest, query('#chat'));
+    click('#chat .err-open-progress');
+    const gmRequest = (note: string) => [...document.querySelectorAll<HTMLElement>('.err-gm-panel .err-request-progress')]
+      .find(section => section.querySelector('strong')?.textContent === note);
+    const requestAction = (note: string, selector: string) =>
+      gmRequest(note)!.querySelector<HTMLButtonElement>(selector)!.click();
+    canvas.tokens.controlled = [{ document: tokens[2]! }];
+    requestAction('断桥', '.err-add-selected');
+    await Bun.sleep(0);
+    expect([...gmRequest('断桥')!.querySelectorAll('.err-participant-name')].map(name => name.textContent))
+      .toEqual(['Lina', 'Ari', 'Guide']);
+    expect(gmRequest('断桥')!.querySelectorAll('.err-roll-result')).toHaveLength(2);
+    expect(gmRequest('落石')!.querySelector('.err-participant-name')?.textContent).toBe('Lina');
+
+    requestAction('断桥', '.err-remove-participant');
+    await Bun.sleep(0);
+    expect([...gmRequest('断桥')!.querySelectorAll('.err-participant-name')].map(name => name.textContent))
+      .toEqual(['Ari', 'Guide']);
+    expect(gmRequest('断桥')!.querySelectorAll('.err-roll-result')).toHaveLength(1);
+    waitForSave = false;
+    requestAction('断桥', '.err-roll');
+    await Bun.sleep(0);
+    expect(gmRequest('断桥')!.querySelectorAll('.err-roll-result')).toHaveLength(2);
+    requestAction('断桥', '.err-dismiss-request');
+    await Bun.sleep(0);
+    expect(gmRequest('断桥')).toBeUndefined();
+    expect(query('#chat .err-request-status').textContent).toBe('EXPLORATION_ROLL_REQUESTS.RequestDismissed');
+    expect(messages.find(message => message.id === bridgeResult.id)).toBe(bridgeResult);
+    expect(bridgeResult.rolls[0]?.total).toBe(11);
+
+    const fallingRock = queueMessages.find(message => message.whisper.includes(player.id)
+      && (message.getFlag(MODULE_ID, 'record') as { note?: string }).note === '落石')!;
+    waitForSave = true;
+    user = player;
+    dispatch('canvasReady');
+    dispatch('renderChatMessageHTML', fallingRock, query('#chat'));
+    click('#chat .err-roll');
+    expect(nativeSaves).toEqual([{ token: 'lina', ability: 'wis', settle: expect.any(Function) }]);
+
+    user = gm;
+    dispatch('renderChatMessageHTML', bridgeRequest, query('#chat'));
+    click('#chat .err-open-progress');
+    requestAction('落石', '.err-end-request');
+    await Bun.sleep(0);
+    expect(gmRequest('落石')!.querySelector('.err-request-status')?.textContent).toBe('EXPLORATION_ROLL_REQUESTS.RequestEnded');
+    expect(gmRequest('落石')!.querySelector('.err-roll')).toBeNull();
+    expect(gmRequest('刺耳钟声')!.querySelector('.err-roll')).not.toBeNull();
+    user = player;
+    dispatch('canvasReady');
+    dispatch('renderChatMessageHTML', fallingRock, query('#chat'));
+    expect(query('#chat .err-roll')).toBeNull();
+    expect(cardText()).toEqual([bell]);
+
+    const countBeforeStaleSubmit = messages.length;
+    nativeSaves.shift()!.settle(true);
+    await Bun.sleep(0);
+    expect(messages).toHaveLength(countBeforeStaleSubmit);
+    expect(warnings).toEqual(['EXPLORATION_ROLL_REQUESTS.RollNoLongerPending']);
+
+    playerCards()[0]!.click();
+    expect(nativeSaves).toEqual([{ token: 'ari', ability: 'wis', settle: expect.any(Function) }]);
+    nativeSaves.shift()!.settle(false);
   } finally {
     for (const [key, descriptor] of original) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);

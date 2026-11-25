@@ -224,8 +224,13 @@
   white-space: nowrap;
 }
 
-.err-close, .err-roll, .err-actions button {
+.err-close, .err-roll, .err-remove-participant, .err-actions button {
   width: auto;
   min-height: 1.75rem;
   padding-inline: 0.5rem;
+}
+
+.err-request-actions {
+  flex-wrap: wrap;
+  margin-block-start: 0.45rem;
 }

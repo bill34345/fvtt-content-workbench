@@ -33,6 +33,7 @@ export interface RequestRecord {
   rollMode?: RequestRollMode;
   participants: readonly RequestParticipant[];
   publicDc?: number;
+  status?: 'ended' | 'dismissed';
 }
 
 export interface DeliveryRecord {
@@ -80,6 +81,7 @@ export interface RequestPlatform {
   supportsRoll(roll: RequestedRoll): boolean;
   shareChallenge(roll: RequestedRoll, options: RequestOptions): boolean;
   publish(entries: readonly PublishEntry[]): Promise<void>;
+  updateRequest(id: string, record: RequestRecord): Promise<void>;
   rollNative(target: RollTarget, roll: RequestedRoll, result: ResultRecord, event?: Event, rollMode?: RequestRollMode): Promise<void>;
 }
 
@@ -111,12 +113,14 @@ export interface RequestProgress {
   note?: string;
   dc?: number;
   participants: readonly ParticipantProgress[];
+  status?: RequestRecord['status'];
 }
 
 export const DEXTERITY_SAVE: RequestedRoll = { type: 'save', key: 'dex' };
 
 export class RequestController {
   private readonly opening = new Set<string>();
+  private readonly editing = new Set<string>();
   // Core sends shared chat and setting documents to players, including GM whispers.
   private readonly privateDcs = new Map<string, number>();
 
@@ -136,29 +140,58 @@ export class RequestController {
     const note = options.note?.trim();
     const summary = { roll, ...(note ? { note } : {}), ...(rollMode ? { rollMode } : {}) };
     const users = [...this.platform.users()];
-    const participants = [];
-    for (const id of new Set(selection)) {
-      const target = this.platform.target(id);
-      if (!target) return null;
-      participants.push({
-        ...target.participant,
-        recipients: target.gmOnly ? [] : users.filter(user => !user.isGM && target.ownedBy(user)).map(user => user.id),
-      });
-    }
+    const participants = this.resolveParticipants(new Set(selection), users);
+    if (!participants) return null;
     const requestId = this.platform.id();
     const publicDc = dc !== undefined && rollMode !== 'blind' && this.platform.shareChallenge(roll, options) ? dc : undefined;
     if (dc !== undefined && publicDc === undefined) this.privateDcs.set(requestId, dc);
-    const entries: PublishEntry[] = [{
+    await this.platform.publish([{
       id: requestId,
       record: { kind: 'request', ...summary, participants, ...(publicDc === undefined ? {} : { publicDc }) },
       recipients: users.filter(user => user.isGM).map(user => user.id),
-    }];
-    for (const { recipients, ...participant } of participants) {
-      if (!recipients.length) continue;
-      entries.push({ record: { kind: 'delivery', requestId, ...summary, participant }, recipients });
-    }
-    await this.platform.publish(entries);
+    }, ...deliveryEntries(requestId, summary, participants)]);
     return requestId;
+  }
+
+  async addParticipants(requestId: string, selection: readonly string[]): Promise<boolean> {
+    return this.changeRequest(requestId, async (request, messages) => {
+      if (request.status) return undefined;
+      const existing = new Set(request.participants.map(participant => participant.id));
+      const ids = new Set(selection.filter(id => !existing.has(id)));
+      const added = this.resolveParticipants(ids, [...this.platform.users()]);
+      if (!added?.length) return undefined;
+      const deliveries = deliveryEntries(requestId, request, added).filter(({ record, recipients }) =>
+        !messages.some(message => {
+          const previous = readRecord(message);
+          return previous?.kind === 'delivery' && previous.requestId === requestId
+            && sameParticipant(previous.participant, record.participant) && sameRecipients(message.recipients, recipients);
+        }));
+      // A delivery becomes actionable only after the request roster includes it. A retry can reuse it.
+      if (deliveries.length) await this.platform.publish(deliveries);
+      return { ...request, participants: [...request.participants, ...added] };
+    });
+  }
+
+  async removeParticipant(requestId: string, participantId: string): Promise<boolean> {
+    return this.changeRequest(requestId, request => {
+      if (request.status) return undefined;
+      const participants = request.participants.filter(participant => participant.id !== participantId);
+      return participants.length === request.participants.length ? undefined : { ...request, participants };
+    });
+  }
+
+  async endRequest(requestId: string): Promise<boolean> {
+    return this.changeRequest(requestId, (request, messages) => {
+      if (request.status || !hasPending(requestId, request, messages)) return undefined;
+      return { ...request, status: 'ended' };
+    });
+  }
+
+  async dismissRequest(requestId: string): Promise<boolean> {
+    return this.changeRequest(requestId, (request, messages) => {
+      if (!request.status && hasPending(requestId, request, messages)) return undefined;
+      return { ...request, status: 'dismissed' };
+    });
   }
 
   listRequests(): RequestProgress[] {
@@ -166,7 +199,8 @@ export class RequestController {
     const messages = [...this.platform.messages()];
     return messages.flatMap(message => {
       const record = readRecord(message);
-      return message.contentVisible && record?.kind === 'request' ? [this.gmProgress(message, record, messages)] : [];
+      return message.contentVisible && record?.kind === 'request' && record.status !== 'dismissed'
+        ? [this.gmProgress(message, record, messages)] : [];
     }).reverse();
   }
 
@@ -176,7 +210,8 @@ export class RequestController {
     const messages = [...this.platform.messages()];
     return messages.flatMap(message => {
       const record = this.playerDelivery(message, user);
-      if (!record || readResult(messages, record.requestId, record.roll, record.participant, message.recipients)) return [];
+      if (!record || !this.isActiveDelivery(messages, record, message.recipients)
+        || readResult(messages, record.requestId, record.roll, record.participant, message.recipients)) return [];
       const { requestId, roll, note, participant } = record;
       const dc = this.requestDc(messages.find(entry => entry.id === requestId));
       return [{ requestId, roll, participant, ...(note ? { note } : {}), ...(dc === undefined ? {} : { dc }) }];
@@ -196,6 +231,7 @@ export class RequestController {
     if (!record) return null;
     const { requestId, roll, note, participant } = record;
     const result = readResult(messages, requestId, roll, participant, message.recipients);
+    if (!result && !this.isActiveDelivery(messages, record, message.recipients)) return null;
     const request = messages.find(entry => entry.id === requestId);
     const dc = result && !result.contentVisible ? undefined : this.requestDc(request);
     return {
@@ -225,14 +261,9 @@ export class RequestController {
   }
 
   async offerRoll(requestId: string, participantId: string, event?: Event): Promise<boolean> {
-    const user = this.platform.user();
-    const messages = [...this.platform.messages()];
-    const context = this.rollContext(messages, user, requestId, participantId);
+    const context = this.pendingNativeRoll(requestId, participantId);
     if (!context) return false;
-    const { participant, roll, recipients, rollMode } = context;
-    if (readResult(messages, requestId, roll, participant, recipients)) return false;
-    const target = this.resolveTarget(participant);
-    if (!target || (!user.isGM && !target.ownedBy(user))) return false;
+    const { target, roll, rollMode } = context;
     const key = `${requestId}:${participantId}`;
     if (this.opening.has(key)) return false;
     this.opening.add(key);
@@ -244,6 +275,22 @@ export class RequestController {
     }
   }
 
+  isRollPending(requestId: string, participantId: string): boolean {
+    return this.pendingNativeRoll(requestId, participantId) !== undefined;
+  }
+
+  private pendingNativeRoll(requestId: string, participantId: string) {
+    const user = this.platform.user();
+    const messages = [...this.platform.messages()];
+    const context = this.rollContext(messages, user, requestId, participantId);
+    if (!context) return undefined;
+    const { participant, roll, recipients, rollMode } = context;
+    if (readResult(messages, requestId, roll, participant, recipients)) return undefined;
+    const target = this.resolveTarget(participant);
+    if (!target || (!user.isGM && !target.ownedBy(user))) return undefined;
+    return { target, roll, rollMode };
+  }
+
   private gmProgress(message: NativeMessage, record: RequestRecord, messages: readonly NativeMessage[]): RequestProgress {
     const { id } = message;
     const dc = this.requestDc(message);
@@ -251,6 +298,7 @@ export class RequestController {
       id,
       roll: record.roll,
       ...(record.note ? { note: record.note } : {}),
+      ...(record.status ? { status: record.status } : {}),
       ...(dc === undefined ? {} : { dc }),
       participants: record.participants.map(({ recipients, ...participant }) => {
         const result = readResult(messages, id, record.roll, participant, recipients);
@@ -273,14 +321,15 @@ export class RequestController {
       const message = messages.find(entry => entry.id === requestId);
       if (!message?.contentVisible) return undefined;
       const record = readRecord(message);
-      if (record?.kind !== 'request') return undefined;
+      if (record?.kind !== 'request' || record.status) return undefined;
       const participant = record.participants.find(entry => entry.id === participantId);
       if (participant) return { participant, roll: record.roll, recipients: participant.recipients, rollMode: record.rollMode };
       return undefined;
     }
     for (const message of messages) {
       const record = this.playerDelivery(message, user);
-      if (record?.requestId === requestId && record.participant.id === participantId) {
+      if (record?.requestId === requestId && record.participant.id === participantId
+        && this.isActiveDelivery(messages, record, message.recipients)) {
         return { participant: record.participant, roll: record.roll, recipients: message.recipients, rollMode: record.rollMode };
       }
     }
@@ -299,6 +348,67 @@ export class RequestController {
     const target = this.platform.target(participant.id);
     return target?.participant.actorUuid === participant.actorUuid ? target : undefined;
   }
+
+  private resolveParticipants(ids: Iterable<string>, users: readonly RequestUser[]): RequestParticipant[] | undefined {
+    const participants = [];
+    for (const id of ids) {
+      const target = this.platform.target(id);
+      if (!target) return undefined;
+      participants.push({
+        ...target.participant,
+        recipients: target.gmOnly ? [] : users.filter(user => !user.isGM && target.ownedBy(user)).map(user => user.id),
+      });
+    }
+    return participants;
+  }
+
+  private isActiveDelivery(messages: readonly NativeMessage[], delivery: DeliveryRecord, recipients: readonly string[]): boolean {
+    const message = messages.find(entry => entry.id === delivery.requestId);
+    const record = message && readRecord(message);
+    return record?.kind === 'request' && !record.status && record.participants.some(participant =>
+      sameParticipant(participant, delivery.participant) && sameRecipients(participant.recipients, recipients));
+  }
+
+  private async changeRequest(
+    requestId: string,
+    change: (record: RequestRecord, messages: readonly NativeMessage[]) =>
+      RequestRecord | undefined | Promise<RequestRecord | undefined>,
+  ): Promise<boolean> {
+    if (!this.platform.user().isGM || this.editing.has(requestId)) return false;
+    const messages = [...this.platform.messages()];
+    const message = messages.find(entry => entry.id === requestId);
+    if (!message?.contentVisible) return false;
+    const record = readRecord(message);
+    if (record?.kind !== 'request' || record.status === 'dismissed') return false;
+    this.editing.add(requestId);
+    try {
+      const changed = await change(record, messages);
+      if (!changed) return false;
+      await this.platform.updateRequest(requestId, changed);
+      return true;
+    } finally {
+      this.editing.delete(requestId);
+    }
+  }
+}
+
+function deliveryEntries(
+  requestId: string,
+  { roll, note, rollMode }: Pick<RequestRecord, 'roll' | 'note' | 'rollMode'>,
+  participants: readonly RequestParticipant[],
+): (PublishEntry & { record: DeliveryRecord })[] {
+  return participants.flatMap(({ recipients, ...participant }) => recipients.length ? [{
+    record: { kind: 'delivery', requestId, roll, ...(note ? { note } : {}), ...(rollMode ? { rollMode } : {}), participant },
+    recipients,
+  }] : []);
+}
+
+function sameParticipant(a: Participant, b: Participant): boolean {
+  return a.id === b.id && a.actorUuid === b.actorUuid;
+}
+
+function sameRecipients(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every(id => b.includes(id));
 }
 
 function participantProgress(participant: Participant, result?: NativeMessage, dc?: number): ParticipantProgress {
@@ -335,11 +445,12 @@ function readRecord(message: NativeMessage): RequestRecord | DeliveryRecord | un
   }
   const record = message.record as {
     kind?: unknown; roll?: unknown; note?: unknown; participants?: unknown; participant?: unknown;
-    requestId?: unknown; publicDc?: unknown; rollMode?: unknown;
+    requestId?: unknown; publicDc?: unknown; rollMode?: unknown; status?: unknown;
   };
   if (!isRequestedRoll(record.roll) || !isRequestRollMode(record.rollMode)
     || (record.note !== undefined && typeof record.note !== 'string')) return undefined;
   if (record.kind === 'request' && Array.isArray(record.participants)
+    && (record.status === undefined || record.status === 'ended' || record.status === 'dismissed')
     && (record.publicDc === undefined || Number.isSafeInteger(record.publicDc))
     && record.participants.every(participant => isParticipant(participant)
       && Array.isArray((participant as Partial<RequestParticipant>).recipients))) {
@@ -349,6 +460,10 @@ function readRecord(message: NativeMessage): RequestRecord | DeliveryRecord | un
     return record as DeliveryRecord;
   }
   return undefined;
+}
+
+function hasPending(requestId: string, request: RequestRecord, messages: readonly NativeMessage[]): boolean {
+  return request.participants.some(participant => !readResult(messages, requestId, request.roll, participant, participant.recipients));
 }
 
 function readResult(

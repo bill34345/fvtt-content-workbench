@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { JSDOM } from 'jsdom';
 import { RequestViews } from '../src/views.ts';
 import { RequestController } from '../src/controller.ts';
-import type { NativeMessage, PublishEntry, RequestPlatform, RequestUser, RequestedRoll, ResultRecord, RollTarget } from '../src/controller.ts';
+import type { NativeMessage, PublishEntry, RequestPlatform, RequestRecord, RequestUser, RequestedRoll, ResultRecord, RollTarget } from '../src/controller.ts';
 
 const gm: RequestUser = { id: 'gm', isGM: true };
 const alice: RequestUser = { id: 'alice', isGM: false };
@@ -18,6 +18,7 @@ class Table implements RequestPlatform {
   challengeMode: 'all' | 'player' | 'none' = 'none';
   readonly users = () => [gm, alice, bob, spectator];
   readonly chat: NativeMessage[] = [];
+  rejectNextUpdate = false;
   readonly targets = new Map([
     [lina.id, this.makeTarget(lina, alice)],
     [ari.id, this.makeTarget(ari, bob)],
@@ -34,7 +35,8 @@ class Table implements RequestPlatform {
   }));
   shareChallenge = () => this.challengeMode === 'all';
   supportsRoll = () => true;
-  id = () => 'request-1';
+  nextRequestId = 'request-1';
+  id = () => this.nextRequestId;
 
   async publish(entries: readonly PublishEntry[]) {
     for (const entry of entries) {
@@ -46,6 +48,14 @@ class Table implements RequestPlatform {
         contentVisible: true,
       });
     }
+  }
+
+  async updateRequest(id: string, record: RequestRecord) {
+    if (this.rejectNextUpdate) {
+      this.rejectNextUpdate = false;
+      throw new Error('Request update failed');
+    }
+    this.chat.find(message => message.id === id)!.record = record;
   }
 
   makeTarget(participant: RollTarget['participant'], owner?: RequestUser, gmOnly = false): RollTarget {
@@ -134,6 +144,131 @@ test('dismissal stays pending, native results count once, and GM rolls for the g
   ]);
 });
 
+test('GM adds an overlooked character to the same request after a roll without changing another request', async () => {
+  const table = new Table();
+  const controller = new RequestController(table);
+  const bridge = (await controller.createRequest([lina.id, guide.id], undefined, { dc: 13, note: 'Bridge' }))!;
+  table.nextRequestId = 'request-2';
+  const door = (await controller.createRequest([ari.id], undefined, { note: 'Side door' }))!;
+  table.currentUser = alice;
+  table.nextTotal = 17;
+  await controller.offerRoll(bridge, lina.id);
+  expect(await controller.addParticipants(bridge, [ari.id])).toBe(false);
+  table.currentUser = gm;
+  expect(await controller.addParticipants(bridge, [lina.id, ari.id, ari.id])).toBe(true);
+
+  expect(controller.listRequests()).toMatchObject([
+    { id: door, participants: [{ name: 'Ari', completed: false }] },
+    { id: bridge, dc: 13, participants: [
+      { name: 'Lina', total: 17, outcome: 'success' },
+      { name: 'Guide', completed: false },
+      { name: 'Ari', completed: false },
+    ] },
+  ]);
+  table.currentUser = bob;
+  expect(controller.listPending()).toEqual([
+    { requestId: door, roll: { type: 'save', key: 'dex' }, note: 'Side door', participant: ari },
+    { requestId: bridge, roll: { type: 'save', key: 'dex' }, note: 'Bridge', participant: ari },
+  ]);
+});
+
+test('retrying an interrupted add activates one player card after the roster update succeeds', async () => {
+  const table = new Table();
+  const controller = new RequestController(table);
+  const requestId = (await controller.createRequest([guide.id]))!;
+  table.rejectNextUpdate = true;
+  await expect(controller.addParticipants(requestId, [ari.id])).rejects.toThrow('Request update failed');
+  expect(controller.listRequests()[0]?.participants.map(({ name }) => name)).toEqual(['Guide']);
+  table.currentUser = bob;
+  expect(controller.listPending()).toEqual([]);
+  expect(await controller.offerRoll(requestId, ari.id)).toBe(false);
+
+  table.currentUser = gm;
+  expect(await controller.addParticipants(requestId, [ari.id])).toBe(true);
+  table.currentUser = bob;
+  expect(controller.listPending()).toEqual([{ requestId, participant: ari, roll: { type: 'save', key: 'dex' } }]);
+});
+
+test('GM removes a rolled character from progress while their original roll stays in chat and proxy rolls still work', async () => {
+  const table = new Table();
+  const controller = new RequestController(table);
+  const requestId = (await controller.createRequest([lina.id, ari.id]))!;
+  table.currentUser = alice;
+  table.nextTotal = 16;
+  await controller.offerRoll(requestId, lina.id);
+  const delivery = table.chat.find(message => message.recipients.includes(alice.id))!;
+  const originalRoll = table.chat.at(-1)!;
+  expect(await controller.removeParticipant(requestId, lina.id)).toBe(false);
+
+  table.currentUser = gm;
+  expect(await controller.removeParticipant(requestId, lina.id)).toBe(true);
+  expect(await controller.offerRoll(requestId, lina.id)).toBe(false);
+  expect(controller.listRequests()[0]?.participants).toEqual([{ ...ari, completed: false, total: null }]);
+  table.nextTotal = 12;
+  expect(await controller.offerRoll(requestId, ari.id)).toBe(true);
+  expect(controller.listRequests()[0]?.participants).toEqual([{ ...ari, completed: true, total: 12 }]);
+
+  table.currentUser = alice;
+  expect(controller.chatProgress(delivery.id)?.participants).toEqual([{ ...lina, completed: true, total: 16 }]);
+  expect(table.chat.find(message => message.id === originalRoll.id)).toBe(originalRoll);
+});
+
+test('a fully rolled request stays current until GM dismisses it and keeps its result history after reload', async () => {
+  const table = new Table();
+  const controller = new RequestController(table);
+  const requestId = (await controller.createRequest([lina.id], undefined, { dc: 12 }))!;
+  expect(await controller.dismissRequest(requestId)).toBe(false);
+  table.currentUser = alice;
+  table.nextTotal = 13;
+  await controller.offerRoll(requestId, lina.id);
+  expect(await controller.dismissRequest(requestId)).toBe(false);
+
+  table.currentUser = gm;
+  expect(controller.listRequests()).toMatchObject([{ id: requestId, participants: [{ completed: true, total: 13 }] }]);
+  expect(await controller.dismissRequest(requestId)).toBe(true);
+  expect(controller.listRequests()).toEqual([]);
+  expect(await controller.addParticipants(requestId, [ari.id])).toBe(false);
+
+  const refreshed = new RequestController(table);
+  expect(refreshed.listRequests()).toEqual([]);
+  expect(refreshed.chatProgress(requestId)).toMatchObject({
+    id: requestId,
+    participants: [{ completed: true, total: 13 }],
+  });
+});
+
+test('early end withdraws only the selected request’s pending rolls and keeps its settled chat result', async () => {
+  const table = new Table();
+  const controller = new RequestController(table);
+  const bridge = (await controller.createRequest([lina.id, ari.id]))!;
+  table.nextRequestId = 'request-2';
+  const door = (await controller.createRequest([ari.id]))!;
+  const [linaChat, ariChat] = table.chat.filter(message => message.id.startsWith('delivery-'));
+  table.currentUser = alice;
+  table.nextTotal = 15;
+  await controller.offerRoll(bridge, lina.id);
+  expect(await controller.endRequest(bridge)).toBe(false);
+
+  table.currentUser = gm;
+  expect(await controller.endRequest(bridge)).toBe(true);
+  expect(await controller.offerRoll(bridge, ari.id)).toBe(false);
+  expect(controller.listRequests()).toMatchObject([
+    { id: door, participants: [{ completed: false }] },
+    { id: bridge, status: 'ended', participants: [{ total: 15, completed: true }, { completed: false }] },
+  ]);
+
+  table.currentUser = bob;
+  expect(controller.chatProgress(ariChat!.id)).toBeNull();
+  expect(await controller.offerRoll(bridge, ari.id)).toBe(false);
+  expect(controller.listPending()).toMatchObject([{ requestId: door, participant: ari }]);
+  expect(await controller.offerRoll(door, ari.id)).toBe(true);
+  table.currentUser = gm;
+  expect(await controller.dismissRequest(bridge)).toBe(true);
+  expect(controller.listRequests().map(({ id }) => id)).toEqual([door]);
+  table.currentUser = alice;
+  expect(controller.chatProgress(linaChat!.id)?.participants).toEqual([{ ...lina, total: 15, completed: true }]);
+});
+
 test('GM classifies hidden DC results while public rolls and their request records carry no challenge data', async () => {
   const table = new Table();
   const controller = new RequestController(table);
@@ -191,6 +326,7 @@ test('GM challenge visibility controls the player map, request chat and native r
       })[key] ?? key,
       rollChoices: () => [{ key: 'dex', label: 'Dexterity' }],
       rollLabel: () => 'Dexterity Saving Throw',
+      selectedParticipants: () => [],
       warn: () => { throw new Error('Could not submit DC request'); },
     });
     views.renderTokenHud(document.querySelector<HTMLElement>('#token-hud')!, () => [lina]);
@@ -258,6 +394,7 @@ test('the GM confirms the HUD selection, and the player can open one native roll
     format,
     rollChoices: () => [{ key: 'dex', label: 'Dexterity' }],
     rollLabel: () => 'Dexterity Saving Throw',
+    selectedParticipants: () => [],
     warn: () => {},
   });
   const hud = document.querySelector<HTMLElement>('#token-hud')!;
