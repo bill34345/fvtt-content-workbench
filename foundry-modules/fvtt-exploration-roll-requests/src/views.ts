@@ -1,5 +1,5 @@
 import { DEXTERITY_SAVE } from './controller.ts';
-import type { ChallengeOutcome, Participant, RequestController, RequestedRoll, RequestProgress } from './controller.ts';
+import type { ChallengeOutcome, Participant, PendingRoll, RequestController, RequestedRoll, RequestProgress } from './controller.ts';
 
 interface ViewPlatform {
   isGM(): boolean;
@@ -21,7 +21,10 @@ const ROLL_MODES = [
   { mode: 'blind', label: 'BlindRollMode' },
 ] as const;
 
+const VISIBLE_PLAYER_CARDS = 3;
+
 export class RequestViews {
+  private readonly hiddenPlayerCards = new Set<string>();
   private panel?: HTMLElement;
   private confirmation?: HTMLElement;
   private progress?: HTMLElement;
@@ -179,8 +182,9 @@ export class RequestViews {
   }
 
   private renderPlayerTray(): void {
-    const pending = this.controller.listPending()[0];
-    if (!pending) {
+    const pending = this.controller.listPending()
+      .filter(({ requestId, participant }) => !this.hiddenPlayerCards.has(`${requestId}:${participant.id}`));
+    if (!pending.length) {
       this.playerTray?.remove();
       this.playerTray = undefined;
       return;
@@ -190,15 +194,44 @@ export class RequestViews {
       this.playerTray.setAttribute('aria-label', this.platform.format('Title'));
       (this.document.getElementById('ui-bottom') ?? this.document.body).prepend(this.playerTray);
     }
-    const { requestId, roll, note, participant, dc } = pending;
+    const cards: HTMLElement[] = pending.slice(0, VISIBLE_PLAYER_CARDS).map(roll => this.renderPlayerCard(roll));
+    const count = pending.length - cards.length;
+    if (count) cards.push(this.element('span', 'err-player-overflow', this.platform.format('MorePending', { count })));
+    this.playerTray.replaceChildren(...cards);
+  }
+
+  private renderPlayerCard({ requestId, roll, note, participant, dc }: PendingRoll): HTMLElement {
     const label = this.platform.rollLabel(roll);
+    const title = note ?? label;
+    const slot = this.element('div', 'err-player-slot');
     const card = this.button('', 'err-player-card', event =>
       this.openRoll(requestId, participant.id, event));
-    card.append(this.element('span', 'err-player-title', note ?? label));
-    if (note) card.append(this.element('small', '', label));
-    card.append(this.element('small', '', participant.name));
-    if (dc !== undefined) card.append(this.element('small', 'err-challenge-dc', this.platform.format('ChallengeDC', { dc })));
-    this.playerTray.replaceChildren(card);
+    card.title = note ? `${note} · ${label} · ${participant.name}` : `${label} · ${participant.name}`;
+    const die = this.element('i', 'fa-solid fa-dice-d20 err-player-die');
+    die.setAttribute('aria-hidden', 'true');
+    const copy = this.element('span', 'err-player-copy');
+    copy.append(this.element('span', 'err-player-title', title));
+    if (note) copy.append(this.element('small', 'err-player-roll', label));
+    const details = this.element('span', 'err-player-details');
+    details.append(this.element('small', 'err-player-name', participant.name));
+    if (dc !== undefined) details.append(this.challengeDc(dc));
+    copy.append(details);
+    card.append(die, copy);
+
+    const hideLabel = this.platform.format('HidePlayerCard', { participant: participant.name, title });
+    const hide = this.button('', 'err-player-hide', () => {
+      const hadFocus = this.document.activeElement === hide;
+      this.hiddenPlayerCards.add(`${requestId}:${participant.id}`);
+      this.renderPlayerTray();
+      if (hadFocus) this.playerTray?.querySelector<HTMLButtonElement>('.err-player-card')?.focus();
+    });
+    hide.setAttribute('aria-label', hideLabel);
+    hide.title = hideLabel;
+    const cross = this.element('i', 'fa-solid fa-xmark');
+    cross.setAttribute('aria-hidden', 'true');
+    hide.append(cross);
+    slot.append(card, hide);
+    return slot;
   }
 
   private renderChatContent(html: HTMLElement, content: HTMLElement, messageId: string): void {

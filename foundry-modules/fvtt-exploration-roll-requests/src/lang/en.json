@@ -31,6 +31,8 @@
     "Completed": "Rolled",
     "CompletedTotal": "Rolled · {total}",
     "Pending": "Pending",
+    "MorePending": "{count} more pending",
+    "HidePlayerCard": "Hide card for {participant} · {title}",
     "Roll": "Roll",
     "Substitute": "Roll for Character"
   }

@@ -31,6 +31,8 @@
     "Completed": "已掷",
     "CompletedTotal": "已掷 · {total}",
     "Pending": "待掷",
+    "MorePending": "还有 {count} 条",
+    "HidePlayerCard": "暂时收起 {participant} 的卡片 · {title}",
     "Roll": "投骰",
     "Substitute": "代掷"
   }

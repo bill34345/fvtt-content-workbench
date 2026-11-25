@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { JSDOM } from 'jsdom';
 import { MODULE_ID, registerFoundry } from '../src/foundry.ts';
 
-test('the map and chat preserve native roll visibility and keep hidden challenges out of shared records', async () => {
+test('players use map and chat roll requests with the native visibility and challenge rules', async () => {
   const { window } = new JSDOM(
     '<div id="ui-bottom"></div><div id="token-hud"><div class="col right"></div></div>'
     + '<li id="chat"><div class="message-content"></div></li>'
@@ -28,6 +28,8 @@ test('the map and chat preserve native roll visibility and keep hidden challenge
   let midiDisplay: 'hidden' | 'obscured' | undefined;
   let nativeModeSelection = 'public';
   let expectedInitialMode: 'blind' | 'gm' | undefined;
+  let waitForSave = false;
+  const nativeSaves: { token?: string; ability: string; settle: (submit: boolean) => void }[] = [];
   let nextId = 0;
   const messages: ReturnType<typeof chatDocument>[] = [];
   let user = gm;
@@ -101,11 +103,24 @@ test('the map and chat preserve native roll visibility and keep hidden challenge
   function rollSavingThrow(config: { ability: string }, dialog: object, message: { data: ChatData; rollMode?: string }) {
     expect(dialog).toEqual({});
     expect(message.rollMode).toBe(expectedInitialMode);
-    message.rollMode = nativeModeSelection; // The native mode picker writes the submitted value into message configuration.
-    addMessage({
-      ...message.data, ...postRollConfiguration(config, dialog, message),
-      type: 'save', system: { ability: config.ability },
-    }, 11);
+    const submit = () => {
+      message.rollMode = nativeModeSelection; // The native mode picker writes the submitted value into message configuration.
+      addMessage({
+        ...message.data, ...postRollConfiguration(config, dialog, message),
+        type: 'save', system: { ability: config.ability },
+      }, 11);
+    };
+    if (!waitForSave) return submit();
+    return new Promise<void>(resolve => {
+      nativeSaves.push({
+        token: message.data.speaker?.token,
+        ability: config.ability,
+        settle: shouldSubmit => {
+          if (shouldSubmit) submit();
+          resolve();
+        },
+      });
+    });
   }
   const tokens = Object.entries({ lina: 'Lina', ari: 'Ari', guide: 'Guide' }).map(([id, name]) => ({
     id, name, uuid: `Scene.study.Token.${id}`, documentName: 'Token',
@@ -117,6 +132,8 @@ test('the map and chat preserve native roll visibility and keep hidden challenge
   }));
   const labels: Record<string, string> = {
     'EXPLORATION_ROLL_REQUESTS.SkillRollLabel': '{skill} Check',
+    'EXPLORATION_ROLL_REQUESTS.MorePending': '还有 {count} 条',
+    'EXPLORATION_ROLL_REQUESTS.HidePlayerCard': '暂时收起 {participant} 的卡片 · {title}',
     'DND5E.AbilityPromptTitle': '{ability} Ability Check',
     'DND5E.SavePromptTitle': '{ability} Saving Throw',
   };
@@ -270,6 +287,83 @@ test('the map and chat preserve native roll visibility and keep hidden challenge
       expect(query('.err-gm-panel .err-roll-result').textContent).toBe('EXPLORATION_ROLL_REQUESTS.CompletedTotal 11');
       expect(query('.err-gm-panel .err-outcome').textContent).toBe('EXPLORATION_ROLL_REQUESTS.Failed');
     }
+
+    midiDisplay = undefined;
+    waitForSave = true;
+    const queueStart = messages.length;
+    canvas.tokens.controlled = tokens.slice(0, 2).map(token => ({ document: token }));
+    await send('save', 'dex', '断桥');
+    canvas.tokens.controlled = [{ document: tokens[0]! }];
+    await send('save', 'wis', '落石');
+    canvas.tokens.controlled = [{ document: tokens[1]! }];
+    await send('save', 'str', '地板塌陷');
+    const queueMessages = messages.slice(queueStart);
+    expect(queueMessages.filter(message => message.whisper.includes(player.id))).toHaveLength(4);
+    expect(queueMessages.some(message => message.whisper.includes(spectator.id))).toBe(false);
+    const linaBridge = queueMessages.find(message =>
+      (message.getFlag(MODULE_ID, 'record') as { participant?: { name: string } }).participant?.name === 'Lina')!;
+    user = spectator;
+    dispatch('canvasReady');
+    expect(query('.err-player-tray')).toBeNull();
+    expect(linaBridge.isContentVisible).toBe(false);
+
+    user = player;
+    dispatch('canvasReady');
+    const playerCards = () => [...document.querySelectorAll<HTMLButtonElement>('#ui-bottom .err-player-card')];
+    const cardText = () => playerCards().map(card => card.textContent);
+    const firstThree: [string, string, string] = [
+      '断桥Dexterity Saving ThrowLina', '断桥Dexterity Saving ThrowAri', '落石Wisdom Saving ThrowLina',
+    ];
+    const waiting = () => [...document.querySelectorAll('#ui-bottom .err-player-tray *')]
+      .filter(element => element.textContent === '还有 1 条');
+    expect(cardText()).toEqual(firstThree);
+    expect(waiting()).toHaveLength(1);
+    expect(waiting()[0]!.closest('button, a, [role="button"], [tabindex]')).toBeNull();
+
+    playerCards()[1]!.click();
+    expect(nativeSaves).toEqual([{ token: 'ari', ability: 'dex', settle: expect.any(Function) }]);
+    nativeSaves.shift()!.settle(false);
+    await Bun.sleep(0);
+    expect(cardText()).toEqual(firstThree);
+    expect(waiting()).toHaveLength(1);
+
+    playerCards()[1]!.click();
+    expect(nativeSaves).toEqual([{ token: 'ari', ability: 'dex', settle: expect.any(Function) }]);
+    nativeSaves.shift()!.settle(true);
+    await Bun.sleep(0);
+    expect(cardText()).toEqual([firstThree[0], firstThree[2], '地板塌陷Strength Saving ThrowAri']);
+    expect(waiting()).toHaveLength(0);
+
+    user = gm;
+    await send('save', 'wis', '刺耳钟声');
+    user = player;
+    dispatch('canvasReady');
+    expect(waiting()).toHaveLength(1);
+
+    const hideBridge = query<HTMLButtonElement>('#ui-bottom button.err-player-hide');
+    expect(hideBridge?.getAttribute('aria-label')).toBe('暂时收起 Lina 的卡片 · 断桥');
+    hideBridge.focus();
+    expect(document.activeElement).toBe(hideBridge);
+    hideBridge.click();
+    expect(nativeSaves).toHaveLength(0);
+    const bell = '刺耳钟声Wisdom Saving ThrowAri';
+    expect(cardText()).toEqual([firstThree[2], '地板塌陷Strength Saving ThrowAri', bell]);
+    expect(waiting()).toHaveLength(0);
+    expect(document.activeElement).toBe(playerCards()[0]!);
+
+    playerCards()[1]!.click();
+    expect(nativeSaves).toEqual([{ token: 'ari', ability: 'str', settle: expect.any(Function) }]);
+    nativeSaves.shift()!.settle(true);
+    await Bun.sleep(0);
+    expect(cardText()).toEqual([firstThree[2], bell]);
+
+    dispatch('renderChatMessageHTML', linaBridge, query('#chat'));
+    click('#chat .err-roll');
+    expect(nativeSaves).toEqual([{ token: 'lina', ability: 'dex', settle: expect.any(Function) }]);
+    nativeSaves.shift()!.settle(true);
+    await Bun.sleep(0);
+    expect(query('#chat .err-roll-result').textContent).toBe('EXPLORATION_ROLL_REQUESTS.CompletedTotal 11');
+    expect(cardText()).toEqual([firstThree[2], bell]);
   } finally {
     for (const [key, descriptor] of original) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
