@@ -7,12 +7,14 @@ export const MODULE_ID = 'fvtt-exploration-roll-requests';
 const I18N = 'EXPLORATION_ROLL_REQUESTS';
 const FLAG = 'record';
 const CHALLENGE_VISIBILITY = 'challengeVisibility';
+const MESSAGE_MODE = 'messageMode';
 const MIDI_ID = 'midi-qol';
 const MIDI_BLIND_CONFIG = {
   save: 'rollSavesBlind',
   skill: 'rollSkillsBlind',
   ability: 'rollChecksBlind',
 } as const;
+const SKIP_DIALOG_KEYS = ['skipDialogNormal', 'skipDialogAdvantage', 'skipDialogDisadvantage'];
 
 interface TokenDocument {
   documentName: 'Token';
@@ -98,6 +100,7 @@ declare const Hooks: {
 
 declare const game: {
   system: { id: string };
+  dnd5e: { utils: { areKeysPressed(event: Event, action: string): boolean } };
   user?: RequestUser;
   users: { contents: readonly RequestUser[] };
   messages: { contents: readonly ChatDocument[]; get(id: string): ChatDocument | undefined };
@@ -142,6 +145,7 @@ export function registerFoundry(): void {
     const format = (key: string, data?: Record<string, string | number>) =>
       data ? game.i18n.format(`${I18N}.${key}`, data) : game.i18n.localize(`${I18N}.${key}`);
     const user = () => game.user!;
+    const defaultRollIsBlind = () => game.settings.get('core', MESSAGE_MODE) === 'blind';
     const nativeTargets = new Map<string, { actorUuid: string; speaker: RollSpeaker }>();
     const platform: RequestPlatform = {
       user,
@@ -155,7 +159,9 @@ export function registerFoundry(): void {
       target: resolveTarget,
       id: () => foundry.utils.randomID(),
       supportsRoll: ({ type, key }) => Object.hasOwn(rollDefinitions(type), key),
-      shareChallenge: roll => game.settings.get('dnd5e', CHALLENGE_VISIBILITY) === 'all' && !midiForcesBlind(roll),
+      defaultRollIsBlind,
+      shareChallenge: (roll, { rollMode }) => game.settings.get('dnd5e', CHALLENGE_VISIBILITY) === 'all'
+        && (rollMode !== undefined || !defaultRollIsBlind()) && !midiForcesBlind(roll),
       publish: async entries => {
         const created = await foundry.documents.ChatMessage.implementation.createDocuments(entries.map(entry => ({
           ...(entry.id ? { _id: entry.id } : {}),
@@ -177,7 +183,8 @@ export function registerFoundry(): void {
           ...(withoutDialog ? { midiOptions: { unattended: true } } : { event }),
           [MODULE_ID]: { result, mode: rollMode, midiBlind: midiForcesBlind(roll) },
         };
-        const dialog = withoutDialog ? { configure: false } : {};
+        const skipDialogKey = event && SKIP_DIALOG_KEYS.some(key => game.dnd5e.utils.areKeysPressed(event, key));
+        const dialog = withoutDialog ? { configure: false } : skipDialogKey ? {} : { configure: true };
         const speaker = token ? foundry.documents.ChatMessage.getSpeaker({ token })
           : { actor: actor.id, token: null, scene: null, alias: actor.name };
         const message: NativeRollMessage = {
@@ -272,8 +279,14 @@ export function registerFoundry(): void {
       const result = message.getFlag(MODULE_ID, FLAG) as Partial<ResultRecord> | undefined;
       if (result?.kind !== 'result' || typeof result.requestId !== 'string' || typeof result.participantId !== 'string') return;
       const target = nativeTargets.get(rollResultKey(result.requestId, result.participantId));
-      // Midi rebuilds the speaker after rolling. Restore the confirmed identity only for our in-flight native roll of that Actor.
-      if (target && message.speakerActor?.uuid === target.actorUuid) message.updateSource({ speaker: target.speaker });
+      if (!target) return;
+      // Midi may rebuild a world Actor's speaker using an active unlinked Token.
+      const actorId = target.speaker.actor;
+      const fromWorldActor = target.speaker.token === null && actorId && target.actorUuid === `Actor.${actorId}`
+        && message.speaker.actor === actorId;
+      if (message.speakerActor?.uuid === target.actorUuid || fromWorldActor) {
+        message.updateSource({ speaker: target.speaker });
+      }
     });
     // The native dialog can change rollMode. Midi's type-specific hook runs before this final hook.
     Hooks.on('dnd5e.postRollConfiguration', (rolls: readonly NativeRoll[], config: NativeRollProcess, _dialog, message: NativeRollMessage) => {
@@ -287,7 +300,7 @@ export function registerFoundry(): void {
       // Midi only applies its blind rule to public/GM mode, so self would still expose the dice to the roller.
       if (privacy.mode === 'blind' || (privacy.midiBlind && message.rollMode === 'self')) message.rollMode = 'blind';
       else if (privacy.mode === 'gm' && message.rollMode !== 'blind') message.rollMode = 'gm';
-      if ((message.rollMode ?? game.settings.get('core', 'messageMode')) === 'blind'
+      if ((message.rollMode ?? game.settings.get('core', MESSAGE_MODE)) === 'blind'
         || message.data.flags?.[MIDI_ID]?.obscureRoll) {
         // Midi calls Dice So Nice with a JSON copy before the chat message exists.
         for (const roll of rolls) roll.options[MODULE_ID] = true;
@@ -321,6 +334,9 @@ export function registerFoundry(): void {
         if (setting.key === `dnd5e.${CHALLENGE_VISIBILITY}`) refresh();
       });
     }
+    Hooks.on('clientSettingChanged', (key: string) => {
+      if (key === `core.${MESSAGE_MODE}`) refresh();
+    });
     Hooks.on('canvasReady', refresh);
 
     for (const html of document.querySelectorAll<HTMLElement>('.chat-message[data-message-id]')) {

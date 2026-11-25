@@ -17,6 +17,7 @@
     "RollChoice": "技能或属性",
     "RollMode": "投骰可见性",
     "DefaultRollMode": "沿用本桌投骰方式",
+    "PublicRollMode": "公开骰",
     "PrivateRollMode": "私密骰（投骰者与 GM）",
     "BlindRollMode": "秘骰（仅 GM）",
     "SavingThrow": "豁免",

@@ -20,7 +20,7 @@ export interface RequestedRoll {
   key: string;
 }
 
-export type RequestRollMode = 'gm' | 'blind';
+export type RequestRollMode = 'public' | 'gm' | 'blind';
 
 interface RequestParticipant extends Participant {
   recipients: readonly string[];
@@ -79,6 +79,7 @@ export interface RequestPlatform {
   target(id: string): RollTarget | undefined;
   id(): string;
   supportsRoll(roll: RequestedRoll): boolean;
+  defaultRollIsBlind(): boolean;
   shareChallenge(roll: RequestedRoll, options: RequestOptions): boolean;
   publish(entries: readonly PublishEntry[]): Promise<void>;
   updateRequest(id: string, record: RequestRecord): Promise<void>;
@@ -159,7 +160,8 @@ export class RequestController {
       if (request.status) return undefined;
       const existing = new Set(request.participants.map(participant => participant.id));
       const ids = new Set(selection.filter(id => !existing.has(id)));
-      const added = this.resolveParticipants(ids, [...this.platform.users()]);
+      const added = this.resolveParticipants(ids, [...this.platform.users()])?.filter(candidate =>
+        !request.participants.some(current => sameRosterParticipant(current, candidate)));
       if (!added?.length) return undefined;
       const deliveries = deliveryEntries(requestId, request, added).filter(({ record, recipients }) =>
         !messages.some(message => {
@@ -214,7 +216,7 @@ export class RequestController {
       if (!record || !this.isActiveDelivery(messages, record, message.recipients)
         || readResult(messages, record.requestId, record.roll, record.participant, message.recipients)) return [];
       const { requestId, roll, note, participant } = record;
-      const dc = this.requestDc(messages.find(entry => entry.id === requestId));
+      const dc = this.requestDc(messages.find(entry => entry.id === requestId), true);
       return [{ requestId, roll, participant, ...(note ? { note } : {}), ...(dc === undefined ? {} : { dc }) }];
     });
   }
@@ -234,7 +236,7 @@ export class RequestController {
     const result = readResult(messages, requestId, roll, participant, message.recipients);
     if (!result && !this.isActiveDelivery(messages, record, message.recipients)) return null;
     const request = messages.find(entry => entry.id === requestId);
-    const dc = result && !result.contentVisible ? undefined : this.requestDc(request);
+    const dc = result?.contentVisible === false ? undefined : this.requestDc(request, !result);
     return {
       id: requestId,
       roll,
@@ -309,11 +311,12 @@ export class RequestController {
     };
   }
 
-  private requestDc(message?: NativeMessage): number | undefined {
+  private requestDc(message?: NativeMessage, pending = false): number | undefined {
     if (!message) return undefined;
     const record = readRecord(message);
     if (record?.kind !== 'request') return undefined;
     if (this.platform.user().isGM) return this.privateDcs.get(message.id) ?? record.publicDc;
+    if (pending && !record.rollMode && this.platform.defaultRollIsBlind()) return undefined;
     // Native challenge visibility follows the GM's request, not the player's response.
     return message.challengeVisible ? record.publicDc : undefined;
   }
@@ -409,6 +412,11 @@ function sameParticipant(a: Participant, b: Participant): boolean {
   return a.id === b.id && a.actorUuid === b.actorUuid;
 }
 
+function sameRosterParticipant(a: Participant, b: Participant): boolean {
+  // A roster Actor aliases its linked Token. Two explicitly selected Tokens keep their own identities.
+  return a.actorUuid === b.actorUuid && (a.id === a.actorUuid || b.id === b.actorUuid);
+}
+
 function sameRecipients(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every(id => b.includes(id));
 }
@@ -438,7 +446,7 @@ function isRequestedRoll(value: unknown): value is RequestedRoll {
 }
 
 function isRequestRollMode(value: unknown): value is RequestRollMode | undefined {
-  return value === undefined || value === 'gm' || value === 'blind';
+  return value === undefined || value === 'public' || value === 'gm' || value === 'blind';
 }
 
 function readRecord(message: NativeMessage): RequestRecord | DeliveryRecord | undefined {

@@ -30,9 +30,12 @@ test('map, Deck and player chat share requests while retaining native roll ident
   };
   let midiDisplay: 'hidden' | 'obscured' | undefined;
   const diceAnimations: { userId: string; total: number; ghost: boolean }[] = [];
-  let nativeModeSelection = 'public';
+  let nativeModeSelection: string | undefined = 'public';
+  const defaultModes = new Map<string, string>();
+  const defaultMode = () => defaultModes.get(user.id) ?? 'public';
   let challengeVisibility = 'all';
-  let expectedInitialMode: 'blind' | 'gm' | undefined;
+  let expectedInitialMode: 'blind' | 'gm' | 'public' | undefined;
+  let skipDialogKey = false;
   let waitForSave = false;
   let rewriteNativeSpeaker = false;
   const nativeSaves: { token?: string; ability: string; settle: (submit: boolean) => void }[] = [];
@@ -71,10 +74,11 @@ test('map, Deck and player chat share requests while retaining native roll ident
     if (total !== undefined && rewriteNativeSpeaker) {
       const speaker = data.speaker!;
       const actor = actors.find(candidate => candidate.id === speaker.actor)!;
+      const speakerActor = actor.type === 'npc' ? { ...actor, uuid: 'Scene.study.Token.guide.Actor.guide' } : actor;
       // Midi calls getSpeaker with the world Actor, which picks a different active linked token.
       data.speaker = { scene: 'study', token: actor.id, actor: actor.id };
       dispatch('preCreateChatMessage', {
-        isRoll: true, speakerActor: actor,
+        isRoll: true, speaker: data.speaker, speakerActor,
         getFlag: (scope: string, key: string) => data.flags[scope]?.[key],
         updateSource: (change: Pick<ChatData, 'speaker'>) => Object.assign(data, change),
       }, data, {}, user.id);
@@ -117,12 +121,12 @@ test('map, Deck and player chat share requests while retaining native roll ident
   function rollSkill(config: { skill: string; event?: Event }, dialog: object, message: { data: ChatData; rollMode?: string }) {
     expect(message.data.speaker?.token).toBe('lina');
     expect(config.event?.type).toBe('click');
-    expect(dialog).toEqual({});
+    expect(dialog).toEqual({ configure: true });
     expect(message.rollMode).toBe(expectedInitialMode);
-    message.rollMode = nativeModeSelection;
+    message.rollMode = nativeModeSelection ?? message.rollMode ?? defaultMode();
     if (config.skill === 'ins' && midiDisplay) {
       // Midi's type-specific hook runs before the generic post-configuration hook.
-      if (nativeModeSelection !== 'self') {
+      if (message.rollMode !== 'self') {
         if (midiDisplay === 'hidden') message.rollMode = 'blind';
         else message.data.flags['midi-qol'] = { obscureRoll: true };
       }
@@ -143,17 +147,18 @@ test('map, Deck and player chat share requests while retaining native roll ident
     expect(message.data.speaker?.token).toBe('ari');
     expect(config.ability).toBe('str');
     expect(config.event?.type).toBe('click');
-    expect(dialog).toEqual({});
+    expect(dialog).toEqual({ configure: true });
     addMessage({ ...message.data, type: 'check', system: { ability: 'str', skill: 'ath' } }, 4);
     addMessage({ ...message.data, type: 'check', system: { ability: 'str', tool: 'thief' } }, 6);
     addMessage({ ...message.data, type: 'check', system: { ability: 'str', type: 'initiative' } }, 9);
     addMessage({ ...message.data, type: 'check', system: { ability: 'str' } }, 12);
   }
   function rollSavingThrow(config: { ability: string }, dialog: object, message: { data: ChatData; rollMode?: string }) {
-    expect(dialog).toEqual(rewriteNativeSpeaker && user === gm ? { configure: false } : {});
+    expect(dialog).toEqual(rewriteNativeSpeaker && user === gm
+      ? { configure: false } : skipDialogKey ? {} : { configure: true });
     expect(message.rollMode).toBe(expectedInitialMode);
     const submit = () => {
-      message.rollMode = nativeModeSelection; // The native mode picker writes the submitted value into message configuration.
+      message.rollMode = nativeModeSelection ?? message.rollMode ?? defaultMode();
       const visibility = postRollConfiguration(config, dialog, message, 11);
       if (!visibility) return;
       addMessage({
@@ -201,6 +206,7 @@ test('map, Deck and player chat share requests while retaining native roll ident
     } },
     game: {
       system: { id: 'dnd5e' },
+      dnd5e: { utils: { areKeysPressed: (event: MouseEvent, key: string) => event.shiftKey && key === 'skipDialogNormal' } },
       get user() { return user; },
       users: { contents: users },
       messages: { contents: messages, get: (id: string) => messages.find(message => message.id === id) },
@@ -209,7 +215,7 @@ test('map, Deck and player chat share requests while retaining native roll ident
           active: true, api: { configSettings: () => ({ rollSkillsBlind: ['ins'] }) },
         } : undefined,
       },
-      settings: { get: (scope: string) => scope === 'dnd5e' ? challengeVisibility : 'public' },
+      settings: { get: (scope: string) => scope === 'dnd5e' ? challengeVisibility : defaultMode() },
       i18n: {
         localize: (label: string) => label,
         format: (key: string, data: Record<string, string>) => Object.entries(data).reduce(
@@ -245,6 +251,9 @@ test('map, Deck and player chat share requests while retaining native roll ident
       click('.err-hud-button');
       expect([...query<HTMLSelectElement>('.err-roll-type').options].map(option => option.value)).toEqual([
         'save', 'skill', 'ability',
+      ]);
+      expect([...query<HTMLSelectElement>('.err-roll-mode').options].map(option => option.value)).toEqual([
+        '', 'public', 'gm', 'blind',
       ]);
       choose('.err-roll-type', type);
       choose('.err-roll-key', key);
@@ -307,6 +316,7 @@ test('map, Deck and player chat share requests while retaining native roll ident
       [undefined, 'blind', 'public', false],
       [undefined, 'gm', 'public', true],
       ['hidden', undefined, 'public', false],
+      ['hidden', 'public', 'public', false],
       ['hidden', 'gm', 'public', false],
       ['hidden', 'gm', 'self', false],
       ['obscured', undefined, 'public', false],
@@ -369,6 +379,71 @@ test('map, Deck and player chat share requests while retaining native roll ident
     }
 
     midiDisplay = undefined;
+    nativeModeSelection = undefined;
+    defaultModes.set(gm.id, 'blind');
+    defaultModes.set(player.id, 'blind');
+    const blindStart = messages.length;
+    await send('save', 'dex', 'GM 原生默认秘骰', undefined, 15);
+    const [blindRequest, blindDelivery] = messages.slice(blindStart);
+    expect(blindRequest!.getFlag(MODULE_ID, 'record')).not.toHaveProperty('publicDc');
+    user = player;
+    dispatch('canvasReady');
+    dispatch('renderChatMessageHTML', blindDelivery, query('#chat'));
+    expect(query('.err-player-card .err-challenge-dc, #chat .err-challenge-dc')).toBeNull();
+    click('.err-player-card');
+    await Bun.sleep(0);
+    expect(messages.at(-1)?.blind).toBe(true);
+    expect(query('#chat .err-roll-result').textContent).toBe('EXPLORATION_ROLL_REQUESTS.Completed');
+    user = gm;
+    dispatch('canvasReady');
+    renderHud();
+    click('.err-hud-button');
+    expect(query('.err-gm-panel .err-outcome').textContent).toBe('EXPLORATION_ROLL_REQUESTS.Failed');
+
+    defaultModes.set(gm.id, 'public');
+    const playerBlindStart = messages.length;
+    await send('save', 'dex', '玩家原生默认秘骰', undefined, 15);
+    const [playerBlindRequest, playerBlindDelivery] = messages.slice(playerBlindStart);
+    expect(playerBlindRequest!.getFlag(MODULE_ID, 'record')).toHaveProperty('publicDc', 15);
+    user = player;
+    defaultModes.set(player.id, 'public');
+    dispatch('canvasReady');
+    dispatch('renderChatMessageHTML', playerBlindDelivery, query('#chat'));
+    expect(query('#chat .err-challenge-dc')).not.toBeNull();
+    defaultModes.set(player.id, 'blind');
+    dispatch('clientSettingChanged', 'core.messageMode', 'blind');
+    expect(query('.err-player-card .err-challenge-dc, #chat .err-challenge-dc')).toBeNull();
+    click('.err-player-card');
+    await Bun.sleep(0);
+    expect(messages.at(-1)?.blind).toBe(true);
+    expect(query('#chat .err-challenge-dc, #chat .err-outcome')).toBeNull();
+
+    user = gm;
+    defaultModes.set(gm.id, 'blind');
+    expectedInitialMode = 'public';
+    const publicStart = messages.length;
+    await send('save', 'dex', '主动选公开骰', 'public', 10);
+    const [publicRequest, publicDelivery] = messages.slice(publicStart);
+    expect(publicRequest!.getFlag(MODULE_ID, 'record')).toHaveProperty('publicDc', 10);
+    user = player;
+    dispatch('canvasReady');
+    dispatch('renderChatMessageHTML', publicDelivery, query('#chat'));
+    expect(query('.err-player-card .err-challenge-dc')).not.toBeNull();
+    skipDialogKey = true;
+    query('.err-player-card').dispatchEvent(new window.MouseEvent('click', { shiftKey: true }));
+    await Bun.sleep(0);
+    skipDialogKey = false;
+    expect(query('#chat .err-outcome')?.textContent).toBe('EXPLORATION_ROLL_REQUESTS.Succeeded');
+    user = spectator;
+    const publicResult = messages.at(-1)!;
+    expect(publicResult.isContentVisible).toBe(true);
+    dispatch('renderChatMessageHTML', publicResult, query('#result'));
+    expect(query('#result .err-outcome')?.textContent).toBe('EXPLORATION_ROLL_REQUESTS.Succeeded');
+    user = gm;
+    expectedInitialMode = undefined;
+    nativeModeSelection = 'public';
+    defaultModes.clear();
+
     waitForSave = true;
     const queueStart = messages.length;
     canvas.tokens.controlled = tokens.slice(0, 2).map(token => ({ document: token }));
@@ -613,6 +688,18 @@ test('map, Deck and player chat share requests while retaining native roll ident
     dispatch('renderChatMessageHTML', bridgeRequest, query('#chat'));
     click('#chat .err-open-progress');
     expect(gmRequest('副屏洞悉')?.querySelector('.err-outcome')?.textContent).toBe('EXPLORATION_ROLL_REQUESTS.Succeeded');
+
+    deckSelection = ['Actor.guide'];
+    host.querySelector<HTMLButtonElement>('.err-request-selected')!.click();
+    host.querySelector<HTMLInputElement>('.err-note-input')!.value = '仅名册向导';
+    host.querySelector<HTMLButtonElement>('.err-send')!.click();
+    await Bun.sleep(0);
+    popupAction('仅名册向导', '.err-roll');
+    await Bun.sleep(0);
+    expect(messages.at(-1)?.speaker).toMatchObject({ token: null, actor: 'guide' });
+    expect(popupRequest('仅名册向导')?.querySelector('.err-roll-result')?.textContent)
+      .toBe('EXPLORATION_ROLL_REQUESTS.CompletedTotal 11');
+
     detach();
     expect(host.children).toHaveLength(0);
   } finally {

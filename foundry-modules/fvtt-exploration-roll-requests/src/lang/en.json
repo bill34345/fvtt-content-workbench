@@ -17,6 +17,7 @@
     "RollChoice": "Skill or Ability",
     "RollMode": "Roll Visibility",
     "DefaultRollMode": "Table Default",
+    "PublicRollMode": "Public Roll",
     "PrivateRollMode": "Private Roll (Roller and GM)",
     "BlindRollMode": "Blind Roll (GM Only)",
     "SavingThrow": "Saving Throw",

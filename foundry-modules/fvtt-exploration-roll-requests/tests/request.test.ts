@@ -34,6 +34,7 @@ class Table implements RequestPlatform {
       || this.challengeMode === 'all' || (this.challengeMode === 'player' && !message.author?.isGM),
   }));
   shareChallenge = () => this.challengeMode === 'all';
+  defaultRollIsBlind = () => false;
   supportsRoll = () => true;
   nextRequestId = 'request-1';
   id = () => this.nextRequestId;
@@ -187,6 +188,43 @@ test('retrying an interrupted add activates one player card after the roster upd
   expect(await controller.addParticipants(requestId, [ari.id])).toBe(true);
   table.currentUser = bob;
   expect(controller.listPending()).toEqual([{ requestId, participant: ari, roll: { type: 'save', key: 'dex' } }]);
+});
+
+test('map and Deck additions retain the original participant when they refer to the same linked Actor', async () => {
+  const directLina = { ...lina, id: lina.actorUuid };
+  const otherGuide = {
+    id: 'Scene.bridge.Token.other-guide',
+    actorUuid: 'Scene.bridge.Token.other-guide.Actor.guide',
+    name: 'Other guide',
+  };
+  const otherLina = { ...lina, id: 'Scene.bridge.Token.other-lina' };
+  for (const [current, alias] of [[lina, directLina], [directLina, lina]] as const) {
+    const table = new Table();
+    table.targets.set(directLina.id, table.makeTarget(directLina, alice));
+    table.targets.set(otherLina.id, table.makeTarget(otherLina, alice));
+    table.targets.set(otherGuide.id, table.makeTarget(otherGuide, undefined, true));
+    const controller = new RequestController(table);
+    const requestId = (await controller.createRequest([current.id, guide.id]))!;
+    const originalMessages = [...table.chat];
+    table.currentUser = alice;
+    table.nextTotal = 17;
+    await controller.offerRoll(requestId, current.id);
+    const result = table.chat.at(-1)!;
+    table.currentUser = gm;
+    expect(await controller.addParticipants(requestId, [alias.id, otherGuide.id])).toBe(true);
+    expect(controller.listRequests()).toMatchObject([{
+      id: requestId,
+      participants: [{ id: current.id, total: 17 }, { id: guide.id }, { id: otherGuide.id }],
+    }]);
+    expect(table.chat).toEqual([...originalMessages, result]);
+    table.currentUser = alice;
+    expect(controller.listPending()).toEqual([]);
+    if (current === lina) {
+      table.currentUser = gm;
+      expect(await controller.addParticipants(requestId, [otherLina.id])).toBe(true);
+      expect(controller.listRequests()[0]!.participants.at(-1)?.id).toBe(otherLina.id);
+    }
+  }
 });
 
 test('GM removes a rolled character from progress while their original roll stays in chat and proxy rolls still work', async () => {
@@ -380,6 +418,7 @@ test('GM challenge visibility controls the player map, request chat and native r
 
 test('the GM confirms the HUD selection, and the player can open one native roll from map or chat', async () => {
   const table = new Table();
+  const warnings: string[] = [];
   const controller = new RequestController(table);
   const { document } = new JSDOM(
     '<div id="token-hud"><div class="col right"></div></div><ul><li><div class="message-content"></div></li></ul>',
@@ -395,7 +434,7 @@ test('the GM confirms the HUD selection, and the player can open one native roll
     rollChoices: () => [{ key: 'dex', label: 'Dexterity' }],
     rollLabel: () => 'Dexterity Saving Throw',
     selectedParticipants: () => [],
-    warn: () => {},
+    warn: message => warnings.push(message),
   });
   const hud = document.querySelector<HTMLElement>('#token-hud')!;
   const playerChat = document.querySelector<HTMLElement>('li')!;
@@ -439,4 +478,12 @@ test('the GM confirms the HUD selection, and the player can open one native roll
   actions[0]!.click();
   await Bun.sleep(0);
   expect(table.dialogs.map(dialog => dialog.participant.name)).toEqual(['Lina', 'Ari']);
+  expect(warnings).toEqual([]);
+
+  table.targets.set(ari.id, table.makeTarget(ari, alice));
+  actions[0]!.click();
+  await Bun.sleep(0);
+  expect(warnings).toEqual(['RollNoLongerPending']);
+  expect(playerChat.querySelector('.err-roll')).toBeNull();
+  expect(table.dialogs).toHaveLength(2);
 });

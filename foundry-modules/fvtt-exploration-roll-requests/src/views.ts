@@ -19,6 +19,7 @@ const ROLL_TYPES = [
 
 const ROLL_MODES = [
   { mode: undefined, label: 'DefaultRollMode' },
+  { mode: 'public', label: 'PublicRollMode' },
   { mode: 'gm', label: 'PrivateRollMode' },
   { mode: 'blind', label: 'BlindRollMode' },
 ] as const;
@@ -395,8 +396,10 @@ export class RequestViews {
   private async openRoll(requestId: string, participantId: string, event: Event, withoutDialog = false): Promise<void> {
     this.platform.clearNotice?.();
     try {
-      if (!await this.controller.offerRoll(requestId, participantId, event, withoutDialog) && this.embedded) {
+      if (!await this.controller.offerRoll(requestId, participantId, event, withoutDialog)
+        && !this.controller.isRollPending(requestId, participantId)) {
         this.platform.warn('RollNoLongerPending');
+        this.refresh();
       }
     } catch (error) {
       this.report(error, 'RollError');
