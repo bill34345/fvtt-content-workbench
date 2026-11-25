@@ -60,9 +60,9 @@
     "note": "核对通用工具、实例身份与本机维护的分工。当前按 30001 开发、30004 ServerMirror 核对，实际安装和启停使用对应环境的已验工具。"
   },
   "verification-development": {
-    "fingerprint": "0b3b66a13ca1462d53127cae6b46f32654b191583b7f7c9e77760c2d013cc7f4",
-    "reviewedOn": "2026-11-23",
-    "note": "核对新增 Boss 战提醒构建、测试与模块类型检查入口，并按实际投影更新手册数量。现有验证层级及操作说明仍适用。"
+    "fingerprint": "fffcd36c72062064b658039a8575b20127ad484ad93d2adabb04cd17294304fe",
+    "reviewedOn": "2026-11-25",
+    "note": "检定请求新增模块级测试、构建和类型检查入口，并接入已有 Foundry 模组类型检查。核对根 package.json 的实际命令，现有验证流程与命令照常使用。"
   },
   "human-encounter-intake": {
     "fingerprint": "fd982d87eb2626cffd58df8ed757b60dc557c595be683e9dc6d3d9293eb8f04e",
@@ -169,10 +169,15 @@
     "reviewedOn": "2026-11-13",
     "note": "核对Core和dnd5e原生6主版本准入、旧配对及目标世界法术解析边界。"
   },
+  "fvtt-exploration-roll-requests": {
+    "fingerprint": "d9406509d1600b9f6cc8b560db82e563c88d2c61f46c282e5a138dfd23baae52",
+    "reviewedOn": "2026-11-25",
+    "note": "对照棋子右键、玩家卡片、原生投骰、请求进度和副屏的现有界面与模块 README。写入三种检定、卡片补位、名单纠正、回看和隐藏挑战的当页保留范围。"
+  },
   "open-session-deck": {
-    "fingerprint": "5564912eceff1b9e9e5b4caeef15bd407b6c67442c41ddb5c43863cfd417014d",
-    "reviewedOn": "2026-11-17",
-    "note": "核对现有 Deck GM 操作和原生 6 版本准入，保留历史玩法范围。"
+    "fingerprint": "4d97c77c0e4a1c484633d122fa20e91123162829b51fdcfa70190f8ecb93585d",
+    "reviewedOn": "2026-11-25",
+    "note": "核对副屏现有名单、可选检定请求入口及共享进度。弹窗直接代掷沿用原生修正，由原 GM 会话完成。核对模块随包帮助及中英文 README。"
   },
   "session-monitor": {
     "fingerprint": "202457acb342f7b9c528033d3f03f09087bf068c2c56b216ac7a30cbd8591318",
@@ -195,8 +200,8 @@
     "note": "核对战斗补丁和历史 DAE 的独立入口，以及主项目保留的 Classpack 与联调夹具。"
   },
   "fvtt-suite-console": {
-    "fingerprint": "897170cf6ada7335cf8e00e8baa89b56b5a5dd7f3e2b0cb8df8b294d712d2195",
-    "reviewedOn": "2026-11-23",
-    "note": "新增 Boss 战提醒用户条目与 delivery 映射。已核 Foundry 投影 29 条，完整离线手册 40 条，入口与访问权限未变化。"
+    "fingerprint": "b91fd43e5e5249a1abadb56e93ca8b2f64bf3908627c73941ee5e9cd06d61000",
+    "reviewedOn": "2026-11-25",
+    "note": "将检定请求收入离线及 Foundry 用户目录。核对交付映射沿用原有筛选规则，目录未列死条目数。"
   }
 }
