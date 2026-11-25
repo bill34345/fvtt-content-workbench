@@ -28,6 +28,7 @@ export interface RequestRecord {
   kind: 'request';
   roll: RequestedRoll;
   participants: readonly RequestParticipant[];
+  publicDc?: number;
 }
 
 export interface DeliveryRecord {
@@ -47,6 +48,7 @@ export interface NativeMessage {
   id: string;
   author?: RequestUser;
   contentVisible: boolean;
+  challengeVisible?: boolean;
   recipients: readonly string[];
   record: unknown;
   roll?: {
@@ -69,6 +71,7 @@ export interface RequestPlatform {
   messages(): Iterable<NativeMessage>;
   target(id: string): RollTarget | undefined;
   id(): string;
+  shareChallenge(roll: RequestedRoll, options: RequestOptions): boolean;
   publish(entries: readonly PublishEntry[]): Promise<void>;
   rollNative(target: RollTarget, roll: RequestedRoll, result: ResultRecord, event?: Event): Promise<void>;
 }
@@ -77,27 +80,46 @@ export interface PendingRoll {
   requestId: string;
   roll: RequestedRoll;
   participant: Participant;
+  dc?: number;
+}
+
+export interface RequestOptions {
+  dc?: number;
+}
+
+export type ChallengeOutcome = 'success' | 'failure';
+
+interface ParticipantProgress extends Participant {
+  completed: boolean;
+  total: number | null;
+  outcome?: ChallengeOutcome;
 }
 
 export interface RequestProgress {
   id: string;
   roll: RequestedRoll;
-  participants: ReadonlyArray<Participant & { completed: boolean; total: number | null }>;
+  dc?: number;
+  participants: readonly ParticipantProgress[];
 }
 
 export const DEXTERITY_SAVE: RequestedRoll = { type: 'save', key: 'dex' };
 
 export class RequestController {
   private readonly opening = new Set<string>();
+  // Core sends shared chat and setting documents to players, including GM whispers.
+  private readonly privateDcs = new Map<string, number>();
 
   constructor(private readonly platform: RequestPlatform) {}
 
   async createRequest(
     selection: readonly string[],
     roll: RequestedRoll = DEXTERITY_SAVE,
+    options: RequestOptions = {},
   ): Promise<string | null> {
     const user = this.platform.user();
     if (!user.isGM || !selection.length || !isRequestedRoll(roll)) return null;
+    const { dc } = options;
+    if (dc !== undefined && !Number.isSafeInteger(dc)) return null;
     const users = [...this.platform.users()];
     const participants = [];
     for (const id of new Set(selection)) {
@@ -109,9 +131,11 @@ export class RequestController {
       });
     }
     const requestId = this.platform.id();
+    const publicDc = dc !== undefined && this.platform.shareChallenge(roll, options) ? dc : undefined;
+    if (dc !== undefined && publicDc === undefined) this.privateDcs.set(requestId, dc);
     const entries: PublishEntry[] = [{
       id: requestId,
-      record: { kind: 'request', roll, participants },
+      record: { kind: 'request', roll, participants, ...(publicDc === undefined ? {} : { publicDc }) },
       recipients: users.filter(user => user.isGM).map(user => user.id),
     }];
     for (const { recipients, ...participant } of participants) {
@@ -127,7 +151,7 @@ export class RequestController {
     const messages = [...this.platform.messages()];
     return messages.flatMap(message => {
       const record = readRecord(message);
-      return record?.kind === 'request' ? [this.gmProgress(message.id, record, messages)] : [];
+      return message.contentVisible && record?.kind === 'request' ? [this.gmProgress(message, record, messages)] : [];
     }).reverse();
   }
 
@@ -139,7 +163,8 @@ export class RequestController {
       const record = this.playerDelivery(message, user);
       if (!record || readResult(messages, record.requestId, record.roll, record.participant, message.recipients)) return [];
       const { requestId, roll, participant } = record;
-      return [{ requestId, roll, participant }];
+      const dc = this.requestDc(messages.find(entry => entry.id === requestId));
+      return [{ requestId, roll, participant, ...(dc === undefined ? {} : { dc }) }];
     });
   }
 
@@ -150,13 +175,37 @@ export class RequestController {
     const user = this.platform.user();
     if (user.isGM) {
       const record = readRecord(message);
-      return record?.kind === 'request' ? this.gmProgress(message.id, record, messages) : null;
+      return message.contentVisible && record?.kind === 'request' ? this.gmProgress(message, record, messages) : null;
     }
     const record = this.playerDelivery(message, user);
     if (!record) return null;
     const { requestId, roll, participant } = record;
-    const completed = Boolean(readResult(messages, requestId, roll, participant, message.recipients));
-    return { id: requestId, roll, participants: [{ ...participant, completed, total: null }] };
+    const result = readResult(messages, requestId, roll, participant, message.recipients);
+    const request = messages.find(entry => entry.id === requestId);
+    const dc = result && !result.contentVisible ? undefined : this.requestDc(request);
+    return {
+      id: requestId,
+      roll,
+      ...(dc === undefined ? {} : { dc }),
+      participants: [participantProgress(participant, result, dc)],
+    };
+  }
+
+  chatRollChallenge(messageId: string): { dc: number; outcome: ChallengeOutcome } | null {
+    const messages = [...this.platform.messages()];
+    const message = messages.find(entry => entry.id === messageId);
+    if (!message?.contentVisible || !message.record || typeof message.record !== 'object') return null;
+    const result = message.record as Partial<ResultRecord>;
+    if (result.kind !== 'result' || typeof result.requestId !== 'string') return null;
+    const request = messages.find(entry => entry.id === result.requestId);
+    const record = request && readRecord(request);
+    if (record?.kind !== 'request') return null;
+    const dc = this.requestDc(request);
+    const participant = record.participants.find(entry => entry.id === result.participantId);
+    if (dc === undefined || !participant
+      || readResult(messages, result.requestId, record.roll, participant, participant.recipients)?.id !== messageId) return null;
+    const total = message.roll?.readTotal() ?? null;
+    return total === null ? null : { dc, outcome: challengeOutcome(total, dc) };
   }
 
   async offerRoll(requestId: string, participantId: string, event?: Event): Promise<boolean> {
@@ -179,22 +228,34 @@ export class RequestController {
     }
   }
 
-  private gmProgress(id: string, record: RequestRecord, messages: readonly NativeMessage[]): RequestProgress {
+  private gmProgress(message: NativeMessage, record: RequestRecord, messages: readonly NativeMessage[]): RequestProgress {
+    const { id } = message;
+    const dc = this.requestDc(message);
     return {
       id,
       roll: record.roll,
+      ...(dc === undefined ? {} : { dc }),
       participants: record.participants.map(({ recipients, ...participant }) => {
         const result = readResult(messages, id, record.roll, participant, recipients);
-        const total = result?.contentVisible ? result.roll?.readTotal() ?? null : null;
-        return { ...participant, completed: Boolean(result), total };
+        return participantProgress(participant, result, dc);
       }),
     };
+  }
+
+  private requestDc(message?: NativeMessage): number | undefined {
+    if (!message) return undefined;
+    const record = readRecord(message);
+    if (record?.kind !== 'request') return undefined;
+    if (this.platform.user().isGM) return this.privateDcs.get(message.id) ?? record.publicDc;
+    // Native challenge visibility follows the GM's request, not the player's response.
+    return message.challengeVisible ? record.publicDc : undefined;
   }
 
   private rollContext(messages: readonly NativeMessage[], user: RequestUser, requestId: string, participantId: string) {
     if (user.isGM) {
       const message = messages.find(entry => entry.id === requestId);
-      const record = message && readRecord(message);
+      if (!message?.contentVisible) return undefined;
+      const record = readRecord(message);
       if (record?.kind !== 'request') return undefined;
       const participant = record.participants.find(entry => entry.id === participantId);
       if (participant) return { participant, roll: record.roll, recipients: participant.recipients };
@@ -211,7 +272,7 @@ export class RequestController {
 
   private playerDelivery(message: NativeMessage, user: RequestUser): DeliveryRecord | undefined {
     const record = readRecord(message);
-    if (record?.kind !== 'delivery' || !message.recipients.includes(user.id)) return undefined;
+    if (!message.contentVisible || record?.kind !== 'delivery' || !message.recipients.includes(user.id)) return undefined;
     const target = this.resolveTarget(record.participant);
     if (target && !target.gmOnly && target.ownedBy(user)) return record;
     return undefined;
@@ -221,6 +282,16 @@ export class RequestController {
     const target = this.platform.target(participant.id);
     return target?.participant.actorUuid === participant.actorUuid ? target : undefined;
   }
+}
+
+function participantProgress(participant: Participant, result?: NativeMessage, dc?: number): ParticipantProgress {
+  const total = result?.contentVisible ? result.roll?.readTotal() ?? null : null;
+  if (total === null || dc === undefined) return { ...participant, completed: Boolean(result), total };
+  return { ...participant, completed: true, total, outcome: challengeOutcome(total, dc) };
+}
+
+function challengeOutcome(total: number, dc: number): ChallengeOutcome {
+  return total >= dc ? 'success' : 'failure';
 }
 
 function isParticipant(value: unknown): value is Participant {
@@ -237,12 +308,15 @@ function isRequestedRoll(value: unknown): value is RequestedRoll {
 }
 
 function readRecord(message: NativeMessage): RequestRecord | DeliveryRecord | undefined {
-  if (!message.author?.isGM || !message.contentVisible || !message.record || typeof message.record !== 'object') {
+  if (!message.author?.isGM || !message.record || typeof message.record !== 'object') {
     return undefined;
   }
-  const record = message.record as { kind?: string; roll?: unknown; participants?: unknown; participant?: unknown; requestId?: unknown };
+  const record = message.record as {
+    kind?: unknown; roll?: unknown; participants?: unknown; participant?: unknown; requestId?: unknown; publicDc?: unknown;
+  };
   if (!isRequestedRoll(record.roll)) return undefined;
   if (record.kind === 'request' && Array.isArray(record.participants)
+    && (record.publicDc === undefined || Number.isSafeInteger(record.publicDc))
     && record.participants.every(participant => isParticipant(participant)
       && Array.isArray((participant as Partial<RequestParticipant>).recipients))) {
     return record as RequestRecord;

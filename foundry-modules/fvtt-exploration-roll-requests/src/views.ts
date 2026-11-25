@@ -1,5 +1,5 @@
 import { DEXTERITY_SAVE } from './controller.ts';
-import type { Participant, RequestController, RequestedRoll, RequestProgress } from './controller.ts';
+import type { ChallengeOutcome, Participant, RequestController, RequestedRoll, RequestProgress } from './controller.ts';
 
 interface ViewPlatform {
   isGM(): boolean;
@@ -57,6 +57,13 @@ export class RequestViews {
     this.renderChatContent(html, content, messageId);
   }
 
+  renderResultMessage(html: HTMLElement, messageId: string): void {
+    const content = html.querySelector<HTMLElement>('.message-content');
+    if (!content) return;
+    html.dataset.errResultMessage = messageId;
+    this.renderResultChallenge(content, messageId);
+  }
+
   refresh(): void {
     if (this.platform.isGM()) {
       this.playerTray?.remove();
@@ -76,6 +83,11 @@ export class RequestViews {
       const content = html.querySelector<HTMLElement>('.message-content');
       if (id && content) this.renderChatContent(html, content, id);
     }
+    for (const html of this.document.querySelectorAll<HTMLElement>('[data-err-result-message]')) {
+      const id = html.dataset.errResultMessage;
+      const content = html.querySelector<HTMLElement>('.message-content');
+      if (id && content) this.renderResultChallenge(content, id);
+    }
   }
 
   private showConfirmation(selection: readonly Participant[]): void {
@@ -84,10 +96,24 @@ export class RequestViews {
     const ids = selection.map(participant => participant.id);
     const roster = this.element('ul', 'err-confirm-list');
     roster.append(...selection.map(participant => this.element('li', '', participant.name)));
+    const dcLabel = this.element('label', 'err-dc-label', this.platform.format('OptionalDC'));
+    const dcInput = this.element('input', 'err-dc-input');
+    dcInput.type = 'number';
+    dcInput.step = '1';
+    dcLabel.append(dcInput);
     const send = this.button(this.platform.format('Send'), 'err-send', async () => {
+      if (!dcInput.checkValidity()) {
+        dcInput.reportValidity();
+        return;
+      }
+      const dc = dcInput.valueAsNumber;
+      if (dcInput.value && !Number.isSafeInteger(dc)) {
+        this.platform.warn('InvalidDC');
+        return;
+      }
       send.disabled = true;
       try {
-        const id = await this.controller.createRequest(ids);
+        const id = await this.controller.createRequest(ids, DEXTERITY_SAVE, dcInput.value ? { dc } : {});
         if (!id) {
           this.platform.warn('SelectionUnavailable');
           return;
@@ -104,7 +130,7 @@ export class RequestViews {
     const actions = this.element('div', 'err-actions');
     actions.append(send, cancel);
     confirmation.replaceChildren(
-      this.element('h3', '', this.platform.rollLabel(DEXTERITY_SAVE)), roster, actions,
+      this.element('h3', '', this.platform.rollLabel(DEXTERITY_SAVE)), roster, dcLabel, actions,
     );
   }
 
@@ -120,10 +146,11 @@ export class RequestViews {
       this.playerTray.setAttribute('aria-label', this.platform.format('Title'));
       (this.document.getElementById('ui-bottom') ?? this.document.body).prepend(this.playerTray);
     }
-    const { requestId, roll, participant } = pending;
+    const { requestId, roll, participant, dc } = pending;
     const card = this.button(this.platform.rollLabel(roll), 'err-player-card', event =>
       this.openRoll(requestId, participant.id, event));
     card.append(this.element('small', '', participant.name));
+    if (dc !== undefined) card.append(this.element('small', 'err-challenge-dc', this.platform.format('ChallengeDC', { dc })));
     this.playerTray.replaceChildren(card);
   }
 
@@ -138,10 +165,20 @@ export class RequestViews {
     }
   }
 
+  private renderResultChallenge(content: HTMLElement, messageId: string): void {
+    content.querySelector('.err-native-challenge')?.remove();
+    const challenge = this.controller.chatRollChallenge(messageId);
+    if (!challenge) return;
+    const indicator = this.element('div', 'err-native-challenge');
+    indicator.append(this.challengeDc(challenge.dc), this.outcomeLabel(challenge.outcome));
+    content.append(indicator);
+  }
+
   private renderProgress(request: RequestProgress, isGM: boolean): HTMLElement {
     const section = this.element('section', 'err-request-progress');
     const header = this.element('header', 'err-request-header');
     header.append(this.element('strong', '', this.platform.rollLabel(request.roll)));
+    if (request.dc !== undefined) header.append(this.challengeDc(request.dc));
     if (isGM) {
       header.append(this.element('span', 'err-count', this.platform.format('ProgressCount', {
         completed: request.participants.filter(participant => participant.completed).length,
@@ -156,6 +193,7 @@ export class RequestViews {
         row.append(this.element('span', 'err-roll-result', participant.total === null
           ? this.platform.format('Completed')
           : this.platform.format('CompletedTotal', { total: participant.total })));
+        if (participant.outcome) row.append(this.outcomeLabel(participant.outcome));
       } else {
         if (isGM) row.append(this.element('span', 'err-pending', this.platform.format('Pending')));
         const button = this.button(this.platform.format(isGM ? 'Substitute' : 'Roll'), 'err-roll',
@@ -166,6 +204,14 @@ export class RequestViews {
     }
     section.append(header, roster);
     return section;
+  }
+
+  private challengeDc(dc: number): HTMLElement {
+    return this.element('span', 'err-challenge-dc', this.platform.format('ChallengeDC', { dc }));
+  }
+
+  private outcomeLabel(outcome: ChallengeOutcome): HTMLElement {
+    return this.element('span', 'err-outcome', this.platform.format(outcome === 'success' ? 'Succeeded' : 'Failed'));
   }
 
   private async openRoll(requestId: string, participantId: string, event: Event): Promise<void> {

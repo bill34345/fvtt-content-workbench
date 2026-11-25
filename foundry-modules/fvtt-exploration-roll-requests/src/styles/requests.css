@@ -62,6 +62,17 @@
   gap: 0.55rem;
 }
 
+.err-dc-label, .err-native-challenge {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-block: 0.35rem;
+}
+
+.err-dc-input {
+  width: 5rem;
+}
+
 .err-gm-header, .err-request-header {
   justify-content: space-between;
 }
@@ -92,7 +103,7 @@
   overflow-wrap: anywhere;
 }
 
-.err-count, .err-pending, .err-roll-result {
+.err-count, .err-pending, .err-roll-result, .err-challenge-dc, .err-outcome {
   white-space: nowrap;
 }
 

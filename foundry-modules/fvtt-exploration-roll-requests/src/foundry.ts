@@ -5,6 +5,7 @@ import { RequestViews } from './views.ts';
 export const MODULE_ID = 'fvtt-exploration-roll-requests';
 const I18N = 'EXPLORATION_ROLL_REQUESTS';
 const FLAG = 'record';
+const CHALLENGE_VISIBILITY = 'challengeVisibility';
 
 interface TokenDocument {
   documentName: 'Token';
@@ -28,6 +29,7 @@ interface ChatDocument {
   id: string;
   isRoll: boolean;
   isContentVisible: boolean;
+  shouldDisplayChallenge: boolean;
   author: RequestUser | null;
   whisper: readonly string[];
   type: string;
@@ -53,6 +55,7 @@ declare const game: {
   user?: RequestUser;
   users: { contents: readonly RequestUser[] };
   messages: { contents: readonly ChatDocument[]; get(id: string): ChatDocument | undefined };
+  settings: { get(scope: string, key: string): unknown };
   i18n: {
     localize(key: string): string;
     format(key: string, data: Record<string, string | number>): string;
@@ -101,6 +104,7 @@ export function registerFoundry(): void {
       },
       target: resolveTarget,
       id: () => foundry.utils.randomID(),
+      shareChallenge: () => game.settings.get('dnd5e', CHALLENGE_VISIBILITY) === 'all',
       publish: async entries => {
         const created = await foundry.documents.ChatMessage.implementation.createDocuments(entries.map(entry => ({
           ...(entry.id ? { _id: entry.id } : {}),
@@ -139,6 +143,7 @@ export function registerFoundry(): void {
     function renderChat(message: ChatDocument, html: HTMLElement): void {
       const record = message.getFlag(MODULE_ID, FLAG) as { kind?: string } | undefined;
       if (record?.kind === 'request' || record?.kind === 'delivery') views.renderChatMessage(html, message.id);
+      if (record?.kind === 'result') views.renderResultMessage(html, message.id);
     }
 
     Hooks.on('renderTokenHUD', renderTokenHud);
@@ -150,6 +155,11 @@ export function registerFoundry(): void {
     for (const hook of ['createChatMessage', 'updateChatMessage', 'deleteChatMessage']) {
       Hooks.on(hook, (message: ChatDocument) => {
         if (message.getFlag(MODULE_ID, FLAG)) views.refresh();
+      });
+    }
+    for (const hook of ['createSetting', 'updateSetting', 'deleteSetting']) {
+      Hooks.on(hook, (setting: { key: string }) => {
+        if (setting.key === `dnd5e.${CHALLENGE_VISIBILITY}`) views.refresh();
       });
     }
     Hooks.on('canvasReady', () => views.refresh());
@@ -194,6 +204,7 @@ function nativeMessage(message: ChatDocument, record: unknown): NativeMessage {
     author: message.author ?? undefined,
     recipients: message.whisper,
     contentVisible: message.isContentVisible,
+    challengeVisible: message.shouldDisplayChallenge,
     record,
     roll,
   };

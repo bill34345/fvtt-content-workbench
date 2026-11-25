@@ -15,6 +15,7 @@ const guide = { id: 'Scene.bridge.Token.guide', actorUuid: 'Scene.bridge.Token.g
 
 class Table implements RequestPlatform {
   currentUser = gm;
+  challengeMode: 'all' | 'player' | 'none' = 'none';
   readonly users = () => [gm, alice, bob, spectator];
   readonly chat: NativeMessage[] = [];
   readonly targets = new Map([
@@ -28,7 +29,10 @@ class Table implements RequestPlatform {
   messages = () => this.chat.map(message => ({
     ...message,
     contentVisible: !message.recipients.length || message.author?.id === this.currentUser.id || message.recipients.includes(this.currentUser.id),
+    challengeVisible: this.currentUser.isGM || message.author?.id === this.currentUser.id
+      || this.challengeMode === 'all' || (this.challengeMode === 'player' && !message.author?.isGM),
   }));
+  shareChallenge = () => this.challengeMode === 'all';
   id = () => 'request-1';
 
   async publish(entries: readonly PublishEntry[]) {
@@ -127,6 +131,113 @@ test('dismissal stays pending, native results count once, and GM rolls for the g
     { ...ari, completed: true, total: 5 },
     { ...guide, completed: true, total: 12 },
   ]);
+});
+
+test('GM classifies hidden DC results while public rolls and their request records carry no challenge data', async () => {
+  const table = new Table();
+  const controller = new RequestController(table);
+  const id = (await controller.createRequest([lina.id, ari.id], undefined, { dc: 13 }))!;
+
+  table.currentUser = alice;
+  table.nextTotal = 13;
+  await controller.offerRoll(id, lina.id);
+  table.currentUser = bob;
+  table.nextTotal = 12;
+  await controller.offerRoll(id, ari.id);
+
+  const delivery = table.chat.find(message => message.recipients.includes(bob.id))!;
+  expect(controller.chatProgress(delivery.id)).toEqual({
+    id, roll: { type: 'save', key: 'dex' },
+    participants: [{ ...ari, completed: true, total: 12 }],
+  });
+  const messages = table.messages();
+  expect(messages.filter(message => message.roll).map(message => message.roll!.readTotal())).toEqual([13, 12]);
+  expect(messages.map(message => message.record)).toEqual([
+    { kind: 'request', roll: { type: 'save', key: 'dex' }, participants: [
+      { ...lina, recipients: [alice.id] },
+      { ...ari, recipients: [bob.id] },
+    ] },
+    { kind: 'delivery', requestId: id, roll: { type: 'save', key: 'dex' }, participant: lina },
+    { kind: 'delivery', requestId: id, roll: { type: 'save', key: 'dex' }, participant: ari },
+    { kind: 'result', requestId: id, participantId: lina.id },
+    { kind: 'result', requestId: id, participantId: ari.id },
+  ]);
+  table.currentUser = gm;
+  expect(controller.listRequests()[0]).toMatchObject({
+    dc: 13,
+    participants: [
+      { total: 13, outcome: 'success' },
+      { total: 12, outcome: 'failure' },
+    ],
+  });
+});
+
+test('GM challenge visibility controls the player map, request chat and native result', async () => {
+  for (const mode of ['all', 'player', 'none'] as const) {
+    const table = new Table();
+    table.challengeMode = mode;
+    const controller = new RequestController(table);
+    const { document } = new JSDOM(
+      '<div id="ui-bottom"></div><div id="token-hud"><div class="col right"></div></div>'
+      + '<li id="request"><div class="message-content"></div></li>'
+      + '<li id="result"><div class="message-content"><span class="dice-total">12</span></div></li>',
+    ).window;
+    const views = new RequestViews(document, controller, {
+      isGM: () => table.currentUser.isGM,
+      format: (key, data) => ({
+        ChallengeDC: `DC ${data?.dc}`, Failed: 'Failed', Succeeded: 'Succeeded',
+        CompletedTotal: `Rolled · ${data?.total}`,
+      })[key] ?? key,
+      rollLabel: () => 'Dexterity Saving Throw',
+      warn: () => { throw new Error('Could not submit DC request'); },
+    });
+    views.renderTokenHud(document.querySelector<HTMLElement>('#token-hud')!, () => [lina]);
+    document.querySelector<HTMLButtonElement>('.err-hud-button')!.click();
+    document.querySelector<HTMLInputElement>('.err-dc-input')!.value = '13';
+    document.querySelector<HTMLButtonElement>('.err-send')!.click();
+    await Bun.sleep(0);
+    expect(document.querySelector('.err-gm-panel')?.textContent).toContain('DC 13');
+
+    table.currentUser = alice;
+    views.refresh();
+    const request = document.querySelector<HTMLElement>('#request')!;
+    const delivery = table.chat.find(message => message.recipients.includes(alice.id))!;
+    views.renderChatMessage(request, delivery.id);
+    const card = document.querySelector('.err-player-card')!;
+    expect(card.textContent?.includes('DC 13')).toBe(mode === 'all');
+    expect(request.textContent?.includes('DC 13')).toBe(mode === 'all');
+
+    table.nextTotal = 12;
+    await controller.offerRoll(table.id(), lina.id);
+    const native = table.chat.at(-1)!;
+    const result = document.querySelector<HTMLElement>('#result')!;
+    views.renderResultMessage(result, native.id);
+    views.refresh();
+    expect(request.textContent).toContain('Rolled · 12');
+    expect(result.querySelector('.dice-total')?.textContent).toBe('12');
+    expect(request.querySelector('.err-outcome')?.textContent ?? null).toBe(mode === 'all' ? 'Failed' : null);
+    expect(result.querySelector('.err-outcome')?.textContent ?? null).toBe(mode === 'all' ? 'Failed' : null);
+    expect(result.textContent?.includes('DC 13')).toBe(mode === 'all');
+
+    if (mode === 'all') {
+      table.challengeMode = 'none';
+      views.refresh();
+      expect(request.querySelector('.err-outcome')).toBeNull();
+      expect(result.querySelector('.err-native-challenge')).toBeNull();
+
+      table.challengeMode = 'all';
+      table.chat[table.chat.length - 1] = {
+        ...native,
+        author: gm,
+        recipients: [gm.id],
+        roll: { ...native.roll!, readTotal: () => { throw new Error('Private total read by ordinary player'); } },
+      };
+      views.refresh();
+      expect(request.textContent).toContain('Completed');
+      expect(request.querySelector('.err-challenge-dc, .err-outcome')).toBeNull();
+      expect(result.querySelector('.err-native-challenge')).toBeNull();
+    }
+  }
 });
 
 test('the GM confirms the HUD selection, and the player can open one native roll from map or chat', async () => {
