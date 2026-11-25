@@ -1,6 +1,12 @@
 {
   "EXPLORATION_ROLL_REQUESTS": {
     "Title": "Roll Requests",
+    "RequestSelected": "Request Roll for Selected Characters",
+    "SelectDeckParticipants": "Check at least one character in Party or Encounter.",
+    "DeckSelectionUnavailable": "A selected character is unavailable. Check the selection and try again.",
+    "AddDeckSelected": "Add Checked Characters to Request",
+    "NoDeckParticipantsAdded": "Check a character who is not yet in this request, and confirm the request is still editable.",
+    "DirectSubstitute": "Roll for Character Now",
     "RequestCount": "Request Roll · {count}",
     "RequestMessage": "Exploration roll request",
     "Close": "Close",

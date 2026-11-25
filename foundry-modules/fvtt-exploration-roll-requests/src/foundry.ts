@@ -1,6 +1,7 @@
 import { RequestController } from './controller.ts';
 import type { NativeMessage, RequestedRoll, RequestPlatform, RequestRollMode, RequestUser, ResultRecord } from './controller.ts';
 import { RequestViews } from './views.ts';
+import type { ViewPlatform } from './views.ts';
 
 export const MODULE_ID = 'fvtt-exploration-roll-requests';
 const I18N = 'EXPLORATION_ROLL_REQUESTS';
@@ -46,11 +47,24 @@ type NativeRollMethod<T> = (options: T & NativeRollProcess, dialog: object, mess
 
 interface NativeActor {
   uuid: string;
+  id: string;
+  name: string;
   type: string;
   testUserPermission(user: RequestUser, permission: 'OWNER'): boolean;
   rollSavingThrow: NativeRollMethod<{ ability: string }>;
   rollAbilityCheck: NativeRollMethod<{ ability: string }>;
   rollSkill: NativeRollMethod<{ skill: string }>;
+}
+
+interface RollSpeaker {
+  scene: string | null;
+  token: string | null;
+  actor: string | null;
+  alias?: string;
+}
+
+interface RequestModuleApi {
+  mountGmPanel(host: HTMLElement, selectedIds: () => readonly string[]): (() => void) | undefined;
 }
 
 interface ChatDocument {
@@ -63,9 +77,11 @@ interface ChatDocument {
   flags: Record<string, Record<string, unknown>>;
   type: string;
   system: { ability?: string; skill?: string | null; tool?: string | null; type?: string };
-  speaker: { scene: string | null; token: string | null };
+  speaker: RollSpeaker;
+  speakerActor: NativeActor | null;
   rolls: ReadonlyArray<NativeRoll & { total: number | null }>;
   getFlag(scope: string, key: string): unknown;
+  updateSource(changes: { speaker: RollSpeaker }): void;
   setFlag(scope: string, key: string, value: unknown): Promise<ChatDocument | undefined>;
 }
 
@@ -86,7 +102,7 @@ declare const game: {
   users: { contents: readonly RequestUser[] };
   messages: { contents: readonly ChatDocument[]; get(id: string): ChatDocument | undefined };
   settings: { get(scope: string, key: string): unknown };
-  modules: { get(id: string): { active: boolean; api?: { configSettings?(): Record<string, unknown> } } | undefined };
+  modules: { get(id: string): { active: boolean; api?: Partial<RequestModuleApi> & { configSettings?(): Record<string, unknown> } } | undefined };
   i18n: {
     localize(key: string): string;
     format(key: string, data: Record<string, string | number>): string;
@@ -104,10 +120,11 @@ declare const foundry: {
   utils: {
     randomID(): string;
     fromUuidSync(uuid: string): { documentName: string } | null;
+    getRoute?(path: string): string;
   };
   documents: {
     ChatMessage: {
-      getSpeaker(options: { token: TokenDocument }): Record<string, unknown>;
+      getSpeaker(options: { token: TokenDocument }): RollSpeaker;
       implementation: {
         createDocuments(data: ReadonlyArray<Record<string, unknown>>, options: { keepId: true }): Promise<ChatDocument[]>;
       };
@@ -125,6 +142,7 @@ export function registerFoundry(): void {
     const format = (key: string, data?: Record<string, string | number>) =>
       data ? game.i18n.format(`${I18N}.${key}`, data) : game.i18n.localize(`${I18N}.${key}`);
     const user = () => game.user!;
+    const nativeTargets = new Map<string, { actorUuid: string; speaker: RollSpeaker }>();
     const platform: RequestPlatform = {
       user,
       users: () => game.users.contents,
@@ -152,23 +170,36 @@ export function registerFoundry(): void {
           throw new Error('Foundry did not update the request message.');
         }
       },
-      rollNative: async (target, roll, result, event, rollMode) => {
+      rollNative: async (target, roll, result, event, rollMode, withoutDialog) => {
         const { token, actor } = target as NonNullable<ReturnType<typeof resolveTarget>>;
-        const config = { event, [MODULE_ID]: { result, mode: rollMode, midiBlind: midiForcesBlind(roll) } };
+        // Midi can use event modifiers to reopen configuration and can prompt for optional bonuses after rolling.
+        const config = {
+          ...(withoutDialog ? { midiOptions: { unattended: true } } : { event }),
+          [MODULE_ID]: { result, mode: rollMode, midiBlind: midiForcesBlind(roll) },
+        };
+        const dialog = withoutDialog ? { configure: false } : {};
+        const speaker = token ? foundry.documents.ChatMessage.getSpeaker({ token })
+          : { actor: actor.id, token: null, scene: null, alias: actor.name };
         const message: NativeRollMessage = {
           ...(rollMode ? { rollMode } : {}),
           data: {
-            speaker: foundry.documents.ChatMessage.getSpeaker({ token }),
+            speaker,
             flags: { [MODULE_ID]: { [FLAG]: result } },
           },
         };
-        if (roll.type === 'skill') await actor.rollSkill({ skill: roll.key, ...config }, {}, message);
-        else if (roll.type === 'ability') await actor.rollAbilityCheck({ ability: roll.key, ...config }, {}, message);
-        else await actor.rollSavingThrow({ ability: roll.key, ...config }, {}, message);
+        const key = rollResultKey(result.requestId, result.participantId);
+        nativeTargets.set(key, { actorUuid: actor.uuid, speaker });
+        try {
+          if (roll.type === 'skill') await actor.rollSkill({ skill: roll.key, ...config }, dialog, message);
+          else if (roll.type === 'ability') await actor.rollAbilityCheck({ ability: roll.key, ...config }, dialog, message);
+          else await actor.rollSavingThrow({ ability: roll.key, ...config }, dialog, message);
+        } finally {
+          nativeTargets.delete(key);
+        }
       },
     };
     const controller = new RequestController(platform);
-    const views = new RequestViews(document, controller, {
+    const viewPlatform: ViewPlatform = {
       isGM: () => user().isGM,
       format,
       rollChoices: type => Object.entries(rollDefinitions(type)).map(([key, definition]) => ({
@@ -182,7 +213,48 @@ export function registerFoundry(): void {
       },
       selectedParticipants: selectedMapParticipants,
       warn: key => ui.notifications.warn(format(key)),
-    });
+    };
+    const views = new RequestViews(document, controller, viewPlatform);
+    const embeddedViews = new Set<RequestViews>();
+    const module = game.modules.get(MODULE_ID);
+    if (module?.active && user().isGM) {
+      module.api = Object.freeze({
+        mountGmPanel(host: HTMLElement, selectedIds: () => readonly string[]) {
+          if (!module.active || !user().isGM) return undefined;
+          const owner = host.ownerDocument;
+          if (owner !== document) addRequestStylesheet(owner);
+          const status = owner.createElement('div');
+          status.className = 'err-deck-status';
+          status.setAttribute('role', 'status');
+          let mounted = true;
+          const embedded = new RequestViews(owner, controller, {
+            ...viewPlatform,
+            isGM: () => mounted && module.active && user().isGM,
+            selectedParticipants: () => {
+              const ids = [...new Set(selectedIds())];
+              const targets = ids.map(resolveTarget);
+              if (targets.some(target => !target)) return undefined;
+              return targets.flatMap(target => target ? [target.participant] : []);
+            },
+            warn: key => { status.textContent = format(key); },
+            clearNotice: () => { status.textContent = ''; },
+          }, true, owner !== document);
+          host.append(status);
+          embedded.mountGm(host);
+          embeddedViews.add(embedded);
+          return () => {
+            mounted = false;
+            embeddedViews.delete(embedded);
+            host.replaceChildren();
+          };
+        },
+      });
+    }
+
+    function refresh(): void {
+      views.refresh();
+      for (const embedded of embeddedViews) embedded.refresh();
+    }
 
     function renderTokenHud(hud: TokenHUD, html: HTMLElement): void {
       views.renderTokenHud(html, () => hud.object?.controlled ? selectedMapParticipants() : []);
@@ -195,6 +267,14 @@ export function registerFoundry(): void {
     }
 
     Hooks.on('renderTokenHUD', renderTokenHud);
+    Hooks.on('preCreateChatMessage', (message: ChatDocument, _data, _options, userId: string) => {
+      if (!message.isRoll || userId !== user().id) return;
+      const result = message.getFlag(MODULE_ID, FLAG) as Partial<ResultRecord> | undefined;
+      if (result?.kind !== 'result' || typeof result.requestId !== 'string' || typeof result.participantId !== 'string') return;
+      const target = nativeTargets.get(rollResultKey(result.requestId, result.participantId));
+      // Midi rebuilds the speaker after rolling. Restore the confirmed identity only for our in-flight native roll of that Actor.
+      if (target && message.speakerActor?.uuid === target.actorUuid) message.updateSource({ speaker: target.speaker });
+    });
     // The native dialog can change rollMode. Midi's type-specific hook runs before this final hook.
     Hooks.on('dnd5e.postRollConfiguration', (rolls: readonly NativeRoll[], config: NativeRollProcess, _dialog, message: NativeRollMessage) => {
       const privacy = config[MODULE_ID];
@@ -233,15 +313,15 @@ export function registerFoundry(): void {
     Hooks.on('renderChatMessageHTML', renderChat);
     for (const hook of ['createChatMessage', 'updateChatMessage', 'deleteChatMessage']) {
       Hooks.on(hook, (message: ChatDocument) => {
-        if (message.getFlag(MODULE_ID, FLAG)) views.refresh();
+        if (message.getFlag(MODULE_ID, FLAG)) refresh();
       });
     }
     for (const hook of ['createSetting', 'updateSetting', 'deleteSetting']) {
       Hooks.on(hook, (setting: { key: string }) => {
-        if (setting.key === `dnd5e.${CHALLENGE_VISIBILITY}`) views.refresh();
+        if (setting.key === `dnd5e.${CHALLENGE_VISIBILITY}`) refresh();
       });
     }
-    Hooks.on('canvasReady', () => views.refresh());
+    Hooks.on('canvasReady', refresh);
 
     for (const html of document.querySelectorAll<HTMLElement>('.chat-message[data-message-id]')) {
       const message = game.messages.get(html.dataset.messageId ?? '');
@@ -249,6 +329,20 @@ export function registerFoundry(): void {
     }
     views.refresh();
   });
+}
+
+function rollResultKey(requestId: string, participantId: string): string {
+  return `${requestId}:${participantId}`;
+}
+
+function addRequestStylesheet(owner: Document): void {
+  const path = `modules/${MODULE_ID}/styles/requests.css`;
+  const href = new URL(foundry.utils.getRoute?.(path) ?? path, document.baseURI).href;
+  if ([...owner.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].some(link => link.href === href)) return;
+  const link = owner.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = href;
+  owner.head.append(link);
 }
 
 function selectedMapParticipants() {
@@ -268,26 +362,27 @@ function midiForcesBlind(roll: RequestedRoll): boolean {
 
 function resolveTarget(id: string) {
   const doc = foundry.utils.fromUuidSync(id);
-  if (doc?.documentName !== 'Token') return undefined;
-  const token = doc as TokenDocument;
-  const actor = token.actor;
+  const token = doc?.documentName === 'Token' ? doc as TokenDocument : undefined;
+  const actor = token?.actor ?? (doc?.documentName === 'Actor' ? doc as unknown as NativeActor : undefined);
   if (!actor?.rollSavingThrow) return undefined;
+  if (!token && id !== `Actor.${actor.id}`) return undefined;
   return {
     token,
     actor,
-    participant: { id: token.uuid, actorUuid: actor.uuid, name: token.name },
+    participant: { id, actorUuid: actor.uuid, name: token?.name ?? actor.name },
     gmOnly: actor.type === 'npc',
     ownedBy: (user: RequestUser) => actor.testUserPermission(user, 'OWNER'),
   };
 }
 
 function nativeMessage(message: ChatDocument, record: unknown): NativeMessage {
-  const { scene, token } = message.speaker;
+  const { scene, token, actor } = message.speaker;
+  const participantId = token && scene ? `Scene.${scene}.Token.${token}` : !token && actor ? `Actor.${actor}` : undefined;
   const midiPrivacy = message.flags[MIDI_ID];
   const rollIdentity = message.isRoll ? nativeRollIdentity(message) : undefined;
-  const roll = rollIdentity && scene && token ? {
+  const roll = rollIdentity && participantId ? {
     ...rollIdentity,
-    participantId: `Scene.${scene}.Token.${token}`,
+    participantId,
     readTotal: () => {
       const total = message.rolls[0]?.total;
       return typeof total === 'number' && Number.isFinite(total) ? total : null;

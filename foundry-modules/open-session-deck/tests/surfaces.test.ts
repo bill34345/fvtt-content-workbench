@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { bindDeckRoot, updatePortraitImages, PanelSurface, PopoutSurface, type DeckSurfaceHandlers } from '../src/surfaces.ts';
 import { POPOUT_DOCUMENT_PATH, POPOUT_NAME } from '../src/constants.ts';
-import type { DeckSnapshot } from '../src/types.ts';
+import type { DeckActorCard, DeckSnapshot } from '../src/types.ts';
 import { JSDOM } from 'jsdom';
 
 const originalGlobals = {
@@ -151,6 +151,64 @@ describe('PanelSurface', () => {
 });
 
 describe('PopoutSurface', () => {
+  test('keeps the optional roll request panel in the GM popout with the Deck’s checked token and roster targets', async () => {
+    const opener = new JSDOM('', { url: 'http://foundry.test/game' });
+    const popup = new JSDOM('', { url: `http://foundry.test/${POPOUT_DOCUMENT_PATH}` });
+    Object.defineProperty(popup.window.document, 'readyState', { value: 'complete' });
+    const popupWindow = popup.window as unknown as Window;
+    Object.defineProperty(popupWindow, 'closed', { value: false });
+    popupWindow.focus = () => {};
+    installWindowFixture();
+    const game = (globalThis as any).game;
+    game.user = { isGM: true };
+    let readSelection: (() => readonly string[]) | undefined;
+    let detached = 0;
+    const module = { active: false, api: {
+      mountGmPanel(host: HTMLElement, getSelection: () => readonly string[]) {
+        readSelection = getSelection;
+        host.append(host.ownerDocument.createElement('details'));
+        return () => { detached++; };
+      },
+    } };
+    game.modules = { get: (id: string) => id === 'fvtt-exploration-roll-requests' ? module : undefined };
+    Object.assign(globalThis, { document: opener.window.document, window: { open: () => popupWindow } });
+    (globalThis as any).foundry.applications.handlebars.renderTemplate = async () => `<section data-osd-deck>
+      <div data-osd-roll-requests></div>
+      <input type="checkbox" data-osd-select-target data-osd-scope="party" value="actor:Actor.hero">
+      <input type="checkbox" data-osd-select-target data-osd-scope="encounter" value="combatant:linked">
+    </section>`;
+    const hero = { uuid: 'Actor.hero', name: 'Hero', type: 'character', hp: { value: 10 }, commands: {} } as DeckActorCard;
+    const encounter = { ...hero, uuid: 'Actor.ally', combatantId: 'linked', tokenUuid: 'Scene.scene.Token.linked' };
+    const initial = snapshot();
+    const value = { ...initial, party: [hero], encounter: { ...initial.encounter, combatants: [encounter] } };
+    const surface = new PopoutSurface(value, handlers());
+    await surface.open();
+    const query = <T extends Element>(selector: string) => popupWindow.document.querySelector<T>(selector)!;
+    expect(query('[data-osd-roll-requests] details')).toBeNull();
+    query<HTMLInputElement>('[value="actor:Actor.hero"]').click();
+    query<HTMLInputElement>('[value="combatant:linked"]').click();
+    expect(query<HTMLInputElement>('[value="actor:Actor.hero"]').checked).toBeTrue();
+    module.active = true;
+    game.user.isGM = false;
+    surface.render(value);
+    await Bun.sleep(0);
+    expect(query('[data-osd-roll-requests] details')).toBeNull();
+    game.user.isGM = true;
+    surface.render(value);
+    await Bun.sleep(0);
+    expect(query('[data-osd-roll-requests] details')?.ownerDocument === popupWindow.document).toBeTrue();
+    expect(readSelection?.()).toEqual(['Actor.hero', 'Scene.scene.Token.linked']);
+    const panel = query<HTMLDetailsElement>('[data-osd-roll-requests] details');
+    panel.open = true;
+    surface.render(value);
+    await Bun.sleep(0);
+    expect(query('[data-osd-roll-requests] details')).toBe(panel);
+    expect(panel.open).toBeTrue();
+    await surface.close();
+    expect(detached).toBe(1);
+    opener.window.close();
+  });
+
   test('resolves the native initiative icon against the GM page before rendering the HTTP popout', async () => {
     installWindowFixture();
     const contexts: any[] = [];

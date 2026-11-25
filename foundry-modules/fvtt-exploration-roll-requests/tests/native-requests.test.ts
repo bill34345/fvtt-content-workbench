@@ -2,13 +2,15 @@ import { expect, test } from 'bun:test';
 import { JSDOM } from 'jsdom';
 import { MODULE_ID, registerFoundry } from '../src/foundry.ts';
 
-test('players use map and chat roll requests with the native visibility and challenge rules', async () => {
+test('map, Deck and player chat share requests while retaining native roll identity and visibility', async () => {
   const { window } = new JSDOM(
     '<div id="ui-bottom"></div><div id="token-hud"><div class="col right"></div></div>'
     + '<li id="chat"><div class="message-content"></div></li>'
     + '<li id="result"><div class="message-content"></div></li>',
+    { url: 'https://foundry.test/prefix/game' },
   );
   const { document } = window;
+  const popup = new JSDOM('<main></main>', { url: 'https://foundry.test/prefix/modules/deck/templates/popout.html' });
   const gm = { id: 'gm', isGM: true };
   const player = { id: 'player', isGM: false };
   const spectator = { id: 'spectator', isGM: false };
@@ -20,7 +22,7 @@ test('players use map and chat roll requests with the native visibility and chal
     _id?: string;
     type?: string;
     system?: { ability?: string; skill?: string; tool?: string; type?: string };
-    speaker?: { scene: string; token: string };
+    speaker?: { scene: string | null; token: string | null; actor?: string };
     flags: Record<string, Record<string, unknown>>;
     whisper?: readonly string[];
     blind?: boolean;
@@ -29,12 +31,18 @@ test('players use map and chat roll requests with the native visibility and chal
   let midiDisplay: 'hidden' | 'obscured' | undefined;
   const diceAnimations: { userId: string; total: number; ghost: boolean }[] = [];
   let nativeModeSelection = 'public';
+  let challengeVisibility = 'all';
   let expectedInitialMode: 'blind' | 'gm' | undefined;
   let waitForSave = false;
+  let rewriteNativeSpeaker = false;
   const nativeSaves: { token?: string; ability: string; settle: (submit: boolean) => void }[] = [];
   let nextId = 0;
   const messages: ReturnType<typeof chatDocument>[] = [];
   let user = gm;
+  const requestModule: {
+    active: boolean;
+    api?: { mountGmPanel(host: HTMLElement, selection: () => readonly string[]): (() => void) | undefined };
+  } = { active: true };
   function chatDocument(data: ChatData, total?: number) {
     const author = user;
     const whisper = data.whisper ?? [];
@@ -45,7 +53,7 @@ test('players use map and chat roll requests with the native visibility and chal
       whisper,
       speaker: data.speaker ?? { scene: null, token: null },
       get isContentVisible() { return !whisper.length || whisper.includes(user.id) || (author === user && !data.blind); },
-      shouldDisplayChallenge: true,
+      get shouldDisplayChallenge() { return user.isGM || challengeVisibility === 'all'; },
       isRoll: total !== undefined,
       rolls: total === undefined ? [] : [{ total, options: data.rollOptions ?? {} }],
       getFlag(scope: string, key: string) {
@@ -60,6 +68,17 @@ test('players use map and chat roll requests with the native visibility and chal
     };
   }
   function addMessage(data: ChatData, total?: number) {
+    if (total !== undefined && rewriteNativeSpeaker) {
+      const speaker = data.speaker!;
+      const actor = actors.find(candidate => candidate.id === speaker.actor)!;
+      // Midi calls getSpeaker with the world Actor, which picks a different active linked token.
+      data.speaker = { scene: 'study', token: actor.id, actor: actor.id };
+      dispatch('preCreateChatMessage', {
+        isRoll: true, speakerActor: actor,
+        getFlag: (scope: string, key: string) => data.flags[scope]?.[key],
+        updateSource: (change: Pick<ChatData, 'speaker'>) => Object.assign(data, change),
+      }, data, {}, user.id);
+    }
     const message = chatDocument(data, total);
     messages.push(message);
     dispatch('createChatMessage', message);
@@ -131,7 +150,7 @@ test('players use map and chat roll requests with the native visibility and chal
     addMessage({ ...message.data, type: 'check', system: { ability: 'str' } }, 12);
   }
   function rollSavingThrow(config: { ability: string }, dialog: object, message: { data: ChatData; rollMode?: string }) {
-    expect(dialog).toEqual({});
+    expect(dialog).toEqual(rewriteNativeSpeaker && user === gm ? { configure: false } : {});
     expect(message.rollMode).toBe(expectedInitialMode);
     const submit = () => {
       message.rollMode = nativeModeSelection; // The native mode picker writes the submitted value into message configuration.
@@ -145,7 +164,7 @@ test('players use map and chat roll requests with the native visibility and chal
     if (!waitForSave) return submit();
     return new Promise<void>(resolve => {
       nativeSaves.push({
-        token: message.data.speaker?.token,
+        token: message.data.speaker?.token ?? undefined,
         ability: config.ability,
         settle: shouldSubmit => {
           if (shouldSubmit) submit();
@@ -157,11 +176,13 @@ test('players use map and chat roll requests with the native visibility and chal
   const tokens = Object.entries({ lina: 'Lina', ari: 'Ari', guide: 'Guide' }).map(([id, name]) => ({
     id, name, uuid: `Scene.study.Token.${id}`, documentName: 'Token',
     actor: {
-      uuid: `Actor.${id}`, type: id === 'guide' ? 'npc' : 'character',
+      uuid: `Actor.${id}`, id, name, documentName: 'Actor', type: id === 'guide' ? 'npc' : 'character',
       testUserPermission: (owner: typeof player) => owner === player,
       rollSkill, rollAbilityCheck, rollSavingThrow,
     },
   }));
+  const actors = tokens.map(token => token.actor);
+  const linked = { ...tokens[0]!, id: 'lina-side', uuid: 'Scene.study.Token.lina-side', name: 'Lina by the side door' };
   const labels: Record<string, string> = {
     'EXPLORATION_ROLL_REQUESTS.SkillRollLabel': '{skill} Check',
     'EXPLORATION_ROLL_REQUESTS.MorePending': '还有 {count} 条',
@@ -184,11 +205,11 @@ test('players use map and chat roll requests with the native visibility and chal
       users: { contents: users },
       messages: { contents: messages, get: (id: string) => messages.find(message => message.id === id) },
       modules: {
-        get: (id: string) => id === 'midi-qol' && midiDisplay ? {
+        get: (id: string) => id === MODULE_ID ? requestModule : id === 'midi-qol' && midiDisplay ? {
           active: true, api: { configSettings: () => ({ rollSkillsBlind: ['ins'] }) },
         } : undefined,
       },
-      settings: { get: () => 'all' },
+      settings: { get: (scope: string) => scope === 'dnd5e' ? challengeVisibility : 'public' },
       i18n: {
         localize: (label: string) => label,
         format: (key: string, data: Record<string, string>) => Object.entries(data).reduce(
@@ -198,9 +219,12 @@ test('players use map and chat roll requests with the native visibility and chal
     },
     ui: { notifications: { warn: (warning: string) => { warnings.push(warning); } } },
     foundry: {
-      utils: { randomID: () => `request-${messages.length}`, fromUuidSync: (id: string) => tokens.find(token => token.uuid === id) },
+      utils: {
+        randomID: () => `request-${messages.length}`,
+        fromUuidSync: (id: string) => [...tokens, linked, ...actors].find(target => target.uuid === id),
+      },
       documents: { ChatMessage: {
-        getSpeaker: ({ token }: { token: typeof tokens[number] }) => ({ scene: 'study', token: token.id }),
+        getSpeaker: ({ token }: { token: typeof tokens[number] }) => ({ scene: 'study', token: token.id, actor: token.actor.id }),
         implementation: { createDocuments: async (entries: ChatData[]) => entries.map(entry => addMessage(entry)) },
       } },
     },
@@ -486,11 +510,117 @@ test('players use map and chat roll requests with the native visibility and chal
     playerCards()[0]!.click();
     expect(nativeSaves).toEqual([{ token: 'ari', ability: 'wis', settle: expect.any(Function) }]);
     nativeSaves.shift()!.settle(false);
+    await Bun.sleep(0);
+
+    const host = popup.window.document.querySelector('main')!;
+    expect(requestModule.api?.mountGmPanel(host, () => [])).toBeUndefined();
+    expect(host.children).toHaveLength(0);
+    user = gm;
+    dispatch('renderChatMessageHTML', bridgeRequest, query('#chat'));
+    click('#chat .err-open-progress');
+    let deckSelection = [tokens[2]!.uuid];
+    const detach = requestModule.api!.mountGmPanel(host, () => deckSelection)!;
+    const popupRequest = (note: string) => [...host.querySelectorAll<HTMLElement>('.err-request-progress')]
+      .find(section => section.querySelector('strong')?.textContent === note);
+    expect(popupRequest('刺耳钟声')?.ownerDocument).toBe(host.ownerDocument);
+    expect(popup.window.document.querySelector<HTMLLinkElement>('link[rel="stylesheet"]')?.href)
+      .toBe(`https://foundry.test/prefix/modules/${MODULE_ID}/styles/requests.css`);
+    host.querySelector<HTMLButtonElement>('.err-request-selected')!.click();
+    expect(host.querySelector('.err-confirm-list li')?.textContent).toBe('Guide');
+    host.querySelector<HTMLInputElement>('.err-note-input')!.value = '副屏请求';
+    host.querySelector<HTMLButtonElement>('.err-send')!.click();
+    await Bun.sleep(0);
+    expect(popupRequest('副屏请求')?.dataset.errRequestId).toBe(gmRequest('副屏请求')?.dataset.errRequestId);
+    expect(gmRequest('副屏请求')?.querySelector('.err-participant-name')?.textContent).toBe('Guide');
+    const popupAction = (note: string, selector: string) =>
+      popupRequest(note)!.querySelector<HTMLButtonElement>(selector)!.click();
+    deckSelection = [tokens[1]!.uuid];
+    popupAction('副屏请求', '.err-add-selected');
+    await Bun.sleep(0);
+    expect([...gmRequest('副屏请求')!.querySelectorAll('.err-participant-name')].map(li => li.textContent)).toEqual(['Guide', 'Ari']);
+    requestAction('副屏请求', '.err-remove-participant');
+    await Bun.sleep(0);
+    expect(popupRequest('副屏请求')?.querySelector('.err-participant-name')?.textContent).toBe('Ari');
+    popupAction('副屏请求', '.err-end-request');
+    await Bun.sleep(0);
+    expect(gmRequest('副屏请求')?.querySelector('.err-request-status')?.textContent).toBe('EXPLORATION_ROLL_REQUESTS.RequestEnded');
+    requestAction('副屏请求', '.err-dismiss-request');
+    await Bun.sleep(0);
+    expect(popupRequest('副屏请求')).toBeUndefined();
+
+    challengeVisibility = 'none';
+    deckSelection = ['Actor.ari', linked.uuid];
+    host.querySelector<HTMLButtonElement>('.err-request-selected')!.click();
+    expect([...host.querySelectorAll('.err-confirm-list li')].map(li => li.textContent))
+      .toEqual(['Ari', 'Lina by the side door']);
+    host.querySelector<HTMLInputElement>('.err-note-input')!.value = '关联棋子与队伍角色';
+    host.querySelector<HTMLInputElement>('.err-dc-input')!.value = '12';
+    host.querySelector<HTMLButtonElement>('.err-send')!.click();
+    await Bun.sleep(0);
+    const linkedRequestId = popupRequest('关联棋子与队伍角色')!.dataset.errRequestId;
+    const rosterDelivery = messages.find(message => {
+      const record = message.getFlag(MODULE_ID, 'record') as { requestId?: string; participant?: { id: string } };
+      return record.requestId === linkedRequestId && record.participant?.id === 'Actor.ari';
+    })!;
+    expect(rosterDelivery.whisper).toEqual([player.id]);
+    user = player;
+    rewriteNativeSpeaker = true;
+    dispatch('renderChatMessageHTML', rosterDelivery, query('#chat'));
+    click('#chat .err-roll');
+    expect(nativeSaves).toEqual([{ token: undefined, ability: 'dex', settle: expect.any(Function) }]);
+    nativeSaves.shift()!.settle(true);
+    await Bun.sleep(0);
+    expect(messages.at(-1)?.speaker).toMatchObject({ token: null, actor: 'ari' });
+    expect(query('#chat .err-roll-result')?.textContent).toBe('EXPLORATION_ROLL_REQUESTS.CompletedTotal 11');
+    expect(query('#chat .err-outcome, #chat .err-challenge-dc')).toBeNull();
+
+    user = gm;
+    waitForSave = false;
+    dispatch('canvasReady');
+    dispatch('renderChatMessageHTML', bridgeRequest, query('#chat'));
+    click('#chat .err-open-progress');
+    popupRequest('关联棋子与队伍角色')!.querySelector<HTMLButtonElement>('.err-roll')!.click();
+    await Bun.sleep(0);
+    expect(messages.at(-1)?.speaker).toMatchObject({ token: 'lina-side', actor: 'lina' });
+    expect(gmRequest('关联棋子与队伍角色')?.querySelectorAll('.err-roll-result')).toHaveLength(2);
+    expect(popupRequest('关联棋子与队伍角色')?.querySelectorAll('.err-roll-result')).toHaveLength(2);
+    expect(popupRequest('关联棋子与队伍角色')?.querySelector('.err-outcome')?.textContent).toBe('EXPLORATION_ROLL_REQUESTS.Failed');
+
+    midiDisplay = 'hidden';
+    challengeVisibility = 'all';
+    deckSelection = [tokens[0]!.uuid];
+    host.querySelector<HTMLButtonElement>('.err-request-selected')!.click();
+    const typeSelect = host.querySelector<HTMLSelectElement>('.err-roll-type')!;
+    typeSelect.value = 'skill';
+    typeSelect.dispatchEvent(new popup.window.Event('change', { bubbles: true }));
+    host.querySelector<HTMLSelectElement>('.err-roll-key')!.value = 'ins';
+    host.querySelector<HTMLInputElement>('.err-note-input')!.value = '副屏洞悉';
+    host.querySelector<HTMLInputElement>('.err-dc-input')!.value = '10';
+    host.querySelector<HTMLButtonElement>('.err-send')!.click();
+    await Bun.sleep(0);
+    const insight = messages.find(message => message.whisper.includes(player.id)
+      && (message.getFlag(MODULE_ID, 'record') as { note?: string }).note === '副屏洞悉')!;
+    user = player;
+    dispatch('canvasReady');
+    dispatch('renderChatMessageHTML', insight, query('#chat'));
+    click('#chat .err-roll');
+    await Bun.sleep(0);
+    expect(query('#chat .err-roll-result')?.textContent).toBe('EXPLORATION_ROLL_REQUESTS.Completed');
+    expect(query('#chat .err-outcome, #chat .err-challenge-dc')).toBeNull();
+    user = gm;
+    dispatch('canvasReady');
+    expect(popupRequest('副屏洞悉')?.querySelector('.err-roll-result')?.textContent).toBe('EXPLORATION_ROLL_REQUESTS.CompletedTotal 11');
+    dispatch('renderChatMessageHTML', bridgeRequest, query('#chat'));
+    click('#chat .err-open-progress');
+    expect(gmRequest('副屏洞悉')?.querySelector('.err-outcome')?.textContent).toBe('EXPLORATION_ROLL_REQUESTS.Succeeded');
+    detach();
+    expect(host.children).toHaveLength(0);
   } finally {
     for (const [key, descriptor] of original) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
       else Reflect.deleteProperty(globalThis, key);
     }
     window.close();
+    popup.window.close();
   }
 });

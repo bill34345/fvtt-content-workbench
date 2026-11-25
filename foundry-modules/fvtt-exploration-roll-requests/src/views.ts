@@ -1,13 +1,14 @@
 import { DEXTERITY_SAVE } from './controller.ts';
 import type { ChallengeOutcome, Participant, PendingRoll, RequestController, RequestedRoll, RequestProgress } from './controller.ts';
 
-interface ViewPlatform {
+export interface ViewPlatform {
   isGM(): boolean;
   format(key: string, data?: Record<string, string | number>): string;
   rollChoices(type: RequestedRoll['type']): readonly { key: string; label: string }[];
   rollLabel(roll: RequestedRoll): string;
-  selectedParticipants(): readonly Participant[];
+  selectedParticipants(): readonly Participant[] | undefined;
   warn(key: string): void;
+  clearNotice?(): void;
 }
 
 const ROLL_TYPES = [
@@ -35,7 +36,27 @@ export class RequestViews {
     private readonly document: Document,
     private readonly controller: RequestController,
     private readonly platform: ViewPlatform,
+    private readonly embedded = false,
+    private readonly proxyWithoutDialog = false,
   ) {}
+
+  mountGm(host: HTMLElement): void {
+    if (!this.platform.isGM()) return;
+    const panel = this.element('details', 'err-deck-panel');
+    this.panel = panel;
+    const launch = this.button(this.platform.format('RequestSelected'), 'err-request-selected', () => {
+      if (!this.platform.isGM()) return;
+      this.platform.clearNotice?.();
+      const selection = this.platform.selectedParticipants();
+      if (!selection) this.platform.warn('DeckSelectionUnavailable');
+      else if (selection.length) this.showConfirmation(selection);
+      else this.platform.warn('SelectDeckParticipants');
+    });
+    panel.append(this.element('summary', '', this.platform.format('Title')), launch);
+    this.appendGmContent();
+    host.append(panel);
+    this.refresh();
+  }
 
   renderTokenHud(html: HTMLElement, selection: () => readonly Participant[]): void {
     html.querySelector('.err-hud-button')?.remove();
@@ -58,9 +79,8 @@ export class RequestViews {
       const header = this.element('header', 'err-gm-header');
       const close = this.button(this.platform.format('Close'), 'err-close', () => { this.panel!.hidden = true; });
       header.append(this.element('h2', '', title), close);
-      this.confirmation = this.element('div', 'err-confirmation');
-      this.progress = this.element('div', 'err-progress');
-      this.panel.append(header, this.confirmation, this.progress);
+      this.panel.append(header);
+      this.appendGmContent();
       this.document.body.append(this.panel);
     }
     this.panel.hidden = false;
@@ -82,15 +102,14 @@ export class RequestViews {
   }
 
   refresh(): void {
+    if (this.embedded) {
+      this.refreshGm();
+      return;
+    }
     if (this.platform.isGM()) {
       this.playerTray?.remove();
       this.playerTray = undefined;
-      if (this.panel && !this.panel.hidden && this.progress) {
-        const requests = this.controller.listRequests();
-        this.progress.replaceChildren(...(requests.length
-          ? requests.map(request => this.renderProgress(request, true, true))
-          : [this.element('p', '', this.platform.format('NoRequests'))]));
-      }
+      this.refreshGm();
     } else {
       if (this.panel) this.panel.hidden = true;
       this.renderPlayerTray();
@@ -107,8 +126,25 @@ export class RequestViews {
     }
   }
 
+  private appendGmContent(): void {
+    this.confirmation = this.element('div', 'err-confirmation');
+    this.progress = this.element('div', 'err-progress');
+    this.panel!.append(this.confirmation, this.progress);
+  }
+
+  private refreshGm(): void {
+    if (!this.panel || !this.progress) return;
+    if (this.embedded) this.panel.hidden = !this.platform.isGM();
+    if (this.panel.hidden || !this.platform.isGM()) return;
+    const requests = this.controller.listRequests();
+    this.progress.replaceChildren(...(requests.length
+      ? requests.map(request => this.renderProgress(request, true, true))
+      : [this.element('p', '', this.platform.format('NoRequests'))]));
+  }
+
   private showConfirmation(selection: readonly Participant[]): void {
-    this.showGm();
+    if (!this.platform.isGM()) return;
+    if (!this.embedded) this.showGm();
     const confirmation = this.confirmation!;
     const ids = selection.map(participant => participant.id);
     const roster = this.element('ul', 'err-confirm-list');
@@ -146,6 +182,8 @@ export class RequestViews {
     modeSelect.append(...ROLL_MODES.map(({ mode, label }) => this.option(mode ?? '', this.platform.format(label))));
     modeLabel.append(modeSelect);
     const send = this.button(this.platform.format('Send'), 'err-send', async () => {
+      if (!this.platform.isGM()) return;
+      this.platform.clearNotice?.();
       if (!dcInput.checkValidity()) {
         dcInput.reportValidity();
         return;
@@ -163,7 +201,7 @@ export class RequestViews {
           ...(dcInput.value ? { dc } : {}),
         });
         if (!id) {
-          this.platform.warn('SelectionUnavailable');
+          this.platform.warn(this.embedded ? 'DeckSelectionUnavailable' : 'SelectionUnavailable');
           return;
         }
         if (confirmation.contains(send)) confirmation.replaceChildren();
@@ -260,6 +298,7 @@ export class RequestViews {
 
   private renderProgress(request: RequestProgress, isGM: boolean, manage = false): HTMLElement {
     const section = this.element('section', 'err-request-progress');
+    section.dataset.errRequestId = request.id;
     const header = this.element('header', 'err-request-header');
     const label = this.platform.rollLabel(request.roll);
     const title = this.element('div', 'err-request-title');
@@ -287,8 +326,12 @@ export class RequestViews {
         if (participant.outcome) row.append(this.outcomeLabel(participant.outcome));
       } else if (!request.status) {
         if (isGM) row.append(this.element('span', 'err-pending', this.platform.format('Pending')));
-        const button = this.button(this.platform.format(isGM ? 'Substitute' : 'Roll'), 'err-roll',
-          event => this.openRoll(request.id, participant.id, event));
+        const proxyLabel = this.proxyWithoutDialog ? 'DirectSubstitute' : 'Substitute';
+        const button = this.button(this.platform.format(isGM ? proxyLabel : 'Roll'), 'err-roll',
+          event => {
+            if (isGM && !this.platform.isGM()) return;
+            return this.openRoll(request.id, participant.id, event, this.proxyWithoutDialog);
+          });
         row.append(button);
       } else {
         row.append(this.element('span', 'err-pending', this.platform.format('RollWithdrawn')));
@@ -311,9 +354,13 @@ export class RequestViews {
   private renderGmActions(request: RequestProgress): HTMLElement {
     const actions = this.element('div', 'err-actions err-request-actions');
     if (!request.status) {
-      actions.append(this.button(this.platform.format('AddSelected'), 'err-add-selected', () =>
-        this.runGmAction(() => this.controller.addParticipants(request.id,
-          this.platform.selectedParticipants().map(participant => participant.id)), 'NoParticipantsAdded')));
+      actions.append(this.button(this.platform.format(this.embedded ? 'AddDeckSelected' : 'AddSelected'), 'err-add-selected', () => {
+        if (!this.platform.isGM()) return;
+        const selection = this.platform.selectedParticipants();
+        if (!selection) return this.platform.warn('DeckSelectionUnavailable');
+        return this.runGmAction(() => this.controller.addParticipants(request.id, selection.map(participant => participant.id)),
+          this.embedded ? 'NoDeckParticipantsAdded' : 'NoParticipantsAdded');
+      }));
     }
     if (!request.status && request.participants.some(participant => !participant.completed)) {
       actions.append(this.button(this.platform.format('EndRequest'), 'err-end-request', () =>
@@ -326,6 +373,8 @@ export class RequestViews {
   }
 
   private async runGmAction(action: () => Promise<boolean>, unavailable = 'RequestChanged'): Promise<void> {
+    if (!this.platform.isGM()) return;
+    this.platform.clearNotice?.();
     try {
       if (!await action()) this.platform.warn(unavailable);
     } catch (error) {
@@ -343,9 +392,12 @@ export class RequestViews {
     return this.element('span', 'err-outcome', this.platform.format(outcome === 'success' ? 'Succeeded' : 'Failed'));
   }
 
-  private async openRoll(requestId: string, participantId: string, event: Event): Promise<void> {
+  private async openRoll(requestId: string, participantId: string, event: Event, withoutDialog = false): Promise<void> {
+    this.platform.clearNotice?.();
     try {
-      await this.controller.offerRoll(requestId, participantId, event);
+      if (!await this.controller.offerRoll(requestId, participantId, event, withoutDialog) && this.embedded) {
+        this.platform.warn('RollNoLongerPending');
+      }
     } catch (error) {
       this.report(error, 'RollError');
     }

@@ -69,6 +69,12 @@ Actor value and condition operations apply once per Actor UUID, so selecting the
 
 The selected-target strip never wraps. Targets that do not fit are collected behind a +N overflow control, where the complete selected list can be inspected and individual targets removed. The count, Clear and Undo remain available. Changing the current acting creature, including changes made in Foundry's native Combat Tracker, clears all checked targets. Ordinary HP or status refreshes preserve them. This interaction is shared by the main panel and popout.
 
+## Roll requests
+
+On Core 14.370 with dnd5e 6.1.1, enable the optional Exploration Roll Requests module. Check the characters in Party or Encounter, expand **Roll Requests** at the top of Deck, and click **Request Roll for Selected Characters**. Confirm the roster, choose a skill, ability check, or saving throw, and optionally set a note, DC, or roll visibility before clicking **Send Request**. Selected encounter tokens keep their token identity. Roster-only characters are tracked by Actor.
+
+The Deck panel, browser popout, and map show the same current requests. You can add or remove participants, end a request early, or dismiss it. **Roll for Character Now** in the popout immediately uses the character's native modifiers and the request's visibility. Players open their usual dnd5e roll dialog from the request card or chat.
+
 ## Development
 
 The inline current HP input sets an absolute value and preserves separate temporary HP. Damage and healing buttons continue to use native calculations. New undo behavior has scoped runtime acceptance on14.368/6.0.6, including ending concentration and undoing across the panel and popout. Other versions and the complete multi-GM matrix remain untested.

@@ -1,6 +1,12 @@
 {
   "EXPLORATION_ROLL_REQUESTS": {
     "Title": "检定请求",
+    "RequestSelected": "向所选角色请求检定",
+    "SelectDeckParticipants": "请在队伍或遭遇中勾选至少一名角色。",
+    "DeckSelectionUnavailable": "有选中的角色已不可用。请核对名单后再发送。",
+    "AddDeckSelected": "将已勾选角色加入本轮",
+    "NoDeckParticipantsAdded": "请勾选尚未加入本轮的角色，并确认本轮仍可编辑。",
+    "DirectSubstitute": "直接代掷",
     "RequestCount": "请求检定 · {count} 人",
     "RequestMessage": "探索检定请求",
     "Close": "关闭",

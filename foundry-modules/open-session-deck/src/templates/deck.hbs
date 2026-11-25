@@ -30,6 +30,7 @@
   {{#if error}}<div class="osd-banner osd-error" role="alert">{{error}}</div>{{/if}}
   {{#if partyFolder.missing}}<div class="osd-banner osd-error" role="alert">{{localize "OSD.Errors.PartyFolderMissing"}}</div>{{/if}}
   <nav class="osd-tabs" aria-label="{{localize 'OSD.Tabs.Label'}}"><button type="button" class="{{#if partyTabActive}}active{{/if}}" data-osd-action="party-tab">{{localize "OSD.Party.Title"}} {{party.length}}</button><button type="button" class="{{#if encounterTabActive}}active{{/if}}" data-osd-action="encounter-tab">{{localize "OSD.Encounter.Title"}} {{encounter.combatants.length}}</button></nav>
+  <div data-osd-roll-requests hidden></div>
   <div class="osd-columns" data-active-tab="{{activeTab}}">
     <section class="osd-column osd-party-column" aria-labelledby="osd-party-title">
       <div class="osd-section-heading"><h2 id="osd-party-title"><i class="fa-solid fa-users" aria-hidden="true"></i>{{localize "OSD.Party.Title"}} · {{party.length}}{{localize "OSD.Ledger.Members"}}</h2><button type="button" class="osd-quiet-button" data-osd-select-all-party title="{{localize 'OSD.Batch.SelectAll'}}"><i class="fa-solid fa-sliders" aria-hidden="true"></i>{{localize "OSD.Actions.Batch"}}</button></div>

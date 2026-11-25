@@ -5,6 +5,7 @@ import { DeckColumnLayout } from './column-layout.ts';
 import { DeckRosterView } from './roster-view.ts';
 import { partySelectionKey } from './operation-selection.ts';
 import { DeckListEllipsis } from './list-ellipsis.ts';
+import { DeckRollRequestPanel } from './roll-requests.ts';
 import type { DeckActorCard, DeckCommand, DeckSnapshot } from './types.ts';
 
 export interface DeckSurfaceHandlers {
@@ -67,6 +68,7 @@ export class PanelSurface {
   #busy = new Set<string>();
   #layout = new DeckColumnLayout();
   #roster = new DeckRosterView();
+  #requests = new DeckRollRequestPanel();
   #ellipsis = new DeckListEllipsis();
 
   constructor(initial: DeckSnapshot, private readonly handlers: DeckSurfaceHandlers) {
@@ -78,7 +80,10 @@ export class PanelSurface {
   get opened(): boolean { return Boolean(this.#app?.rendered); }
 
   async open(): Promise<void> { await this.#app.render({ force: true }); }
-  async close(): Promise<void> { this.#layout.dispose(); this.#roster.dispose(); this.#ellipsis.dispose(); if (this.opened) await this.#app.close(); }
+  async close(): Promise<void> {
+    this.#layout.dispose(); this.#roster.dispose(); this.#ellipsis.dispose(); this.#requests.dispose();
+    if (this.opened) await this.#app.close();
+  }
 
   render(snapshot: DeckSnapshot): void {
     this.#snapshot = snapshot;
@@ -117,12 +122,13 @@ export class PanelSurface {
         bindDeckRoot(this.element, surface.handlers);
         surface.#layout.bind(this.element);
         surface.#roster.bind(this.element, surface.#snapshot, (commands) => surface.handlers.executeBatch(commands), surface.handlers.portraitThumbnail?.bind(surface.handlers));
+        surface.#requests.bind(this.element, () => surface.#roster.selection.selected.map(({ card }) => card.tokenUuid ?? card.uuid));
         surface.#ellipsis.bind(this.element);
         applyBusyWithin(this.element, surface.#busy);
       }
 
       async _onClose(options: unknown): Promise<void> {
-        surface.#layout.dispose(); surface.#roster.dispose(); surface.#ellipsis.dispose();
+        surface.#layout.dispose(); surface.#roster.dispose(); surface.#ellipsis.dispose(); surface.#requests.dispose();
         await super._onClose(options);
       }
     })();
@@ -138,6 +144,7 @@ export class PopoutSurface {
   #busy = new Set<string>();
   #layout = new DeckColumnLayout();
   #roster = new DeckRosterView();
+  #requests = new DeckRollRequestPanel();
 
   constructor(initial: DeckSnapshot, private readonly handlers: DeckSurfaceHandlers) { this.#snapshot = initial; this.#roster.update(initial); }
 
@@ -175,13 +182,13 @@ export class PopoutSurface {
       popup.document.body.className = ['open-session-deck', 'osd-popout-body', ...themeClasses].join(' ');
       popup.document.body.innerHTML = '<main id="open-session-deck-popout" class="osd-popout-root" aria-live="polite"></main>';
       popup.addEventListener('beforeunload', () => {
-        if (this.#window === popup) { this.#layout.dispose(); this.#roster.dispose(); this.#ellipsis.dispose(); this.#window = null; }
+        if (this.#window === popup) { this.#disposeViews(); this.#window = null; }
       }, { once: true });
       await this.#render();
       popup.focus();
       return true;
     } catch (error) {
-      this.#layout.dispose(); this.#roster.dispose(); this.#ellipsis.dispose();
+      this.#disposeViews();
       this.#window = null;
       try { popup.close(); } catch { /* same-origin access was lost */ }
       throw error;
@@ -189,7 +196,7 @@ export class PopoutSurface {
   }
 
   focus(): boolean { if (!this.opened) return false; this.#window!.focus(); return true; }
-  async close(): Promise<void> { this.#layout.dispose(); this.#roster.dispose(); this.#ellipsis.dispose(); if (this.opened) this.#window!.close(); this.#window = null; }
+  async close(): Promise<void> { this.#disposeViews(); if (this.opened) this.#window!.close(); this.#window = null; }
 
   render(snapshot: DeckSnapshot): void {
     this.#snapshot = snapshot;
@@ -218,6 +225,7 @@ export class PopoutSurface {
     bindDeckRoot(root, this.handlers);
     this.#layout.bind(root);
     this.#roster.bind(root, this.#snapshot, (commands) => this.handlers.executeBatch(commands), this.handlers.portraitThumbnail?.bind(this.handlers));
+    this.#requests.bind(root, () => this.#roster.selection.selected.map(({ card }) => card.tokenUuid ?? card.uuid));
     this.#ellipsis.bind(root);
     applyBusyWithin(root, this.#busy);
   }
@@ -226,12 +234,16 @@ export class PopoutSurface {
     if (!this.opened) return null;
     try { return this.#window!.document.getElementById('open-session-deck-popout'); }
     catch {
-      this.#layout.dispose(); this.#roster.dispose(); this.#ellipsis.dispose();
+      this.#disposeViews();
       this.#window = null;
       ui.notifications?.warn?.(game.i18n.localize('OSD.Notifications.PopoutDetached'));
       runDeckUiAction(() => this.handlers.openPanel());
       return null;
     }
+  }
+
+  #disposeViews(): void {
+    this.#layout.dispose(); this.#roster.dispose(); this.#ellipsis.dispose(); this.#requests.dispose();
   }
 }
 

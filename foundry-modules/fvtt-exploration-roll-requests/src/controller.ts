@@ -82,7 +82,8 @@ export interface RequestPlatform {
   shareChallenge(roll: RequestedRoll, options: RequestOptions): boolean;
   publish(entries: readonly PublishEntry[]): Promise<void>;
   updateRequest(id: string, record: RequestRecord): Promise<void>;
-  rollNative(target: RollTarget, roll: RequestedRoll, result: ResultRecord, event?: Event, rollMode?: RequestRollMode): Promise<void>;
+  rollNative(target: RollTarget, roll: RequestedRoll, result: ResultRecord, event?: Event, rollMode?: RequestRollMode,
+    withoutDialog?: boolean): Promise<void>;
 }
 
 export interface PendingRoll {
@@ -260,7 +261,8 @@ export class RequestController {
     return total === null ? null : { dc, outcome: challengeOutcome(total, dc) };
   }
 
-  async offerRoll(requestId: string, participantId: string, event?: Event): Promise<boolean> {
+  async offerRoll(requestId: string, participantId: string, event?: Event, withoutDialog = false): Promise<boolean> {
+    if (withoutDialog && !this.platform.user().isGM) return false;
     const context = this.pendingNativeRoll(requestId, participantId);
     if (!context) return false;
     const { target, roll, rollMode } = context;
@@ -268,7 +270,7 @@ export class RequestController {
     if (this.opening.has(key)) return false;
     this.opening.add(key);
     try {
-      await this.platform.rollNative(target, roll, { kind: 'result', requestId, participantId }, event, rollMode);
+      await this.platform.rollNative(target, roll, { kind: 'result', requestId, participantId }, event, rollMode, withoutDialog);
       return true;
     } finally {
       this.opening.delete(key);
