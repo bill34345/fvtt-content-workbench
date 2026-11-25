@@ -364,7 +364,7 @@ export class RequestController {
         recipients: target.gmOnly ? [] : users.filter(user => !user.isGM && target.ownedBy(user)).map(user => user.id),
       });
     }
-    return participants;
+    return preferSelectedTokens(participants);
   }
 
   private isActiveDelivery(messages: readonly NativeMessage[], delivery: DeliveryRecord, recipients: readonly string[]): boolean {
@@ -415,6 +415,11 @@ function sameParticipant(a: Participant, b: Participant): boolean {
 function sameRosterParticipant(a: Participant, b: Participant): boolean {
   // A roster Actor aliases its linked Token. Two explicitly selected Tokens keep their own identities.
   return a.actorUuid === b.actorUuid && (a.id === a.actorUuid || b.id === b.actorUuid);
+}
+
+export function preferSelectedTokens<T extends Participant>(participants: readonly T[]): T[] {
+  const tokenActors = new Set(participants.filter(({ id, actorUuid }) => id !== actorUuid).map(({ actorUuid }) => actorUuid));
+  return participants.filter(({ id, actorUuid }) => id !== actorUuid || !tokenActors.has(actorUuid));
 }
 
 function sameRecipients(a: readonly string[], b: readonly string[]): boolean {

@@ -227,6 +227,20 @@ test('map and Deck additions retain the original participant when they refer to 
   }
 });
 
+test('adding the roster Actor and two of its linked Tokens together adds the two Tokens', async () => {
+  const table = new Table();
+  const directLina = { ...lina, id: lina.actorUuid };
+  const otherLina = { ...lina, id: 'Scene.bridge.Token.other-lina' };
+  table.targets.set(directLina.id, table.makeTarget(directLina, alice));
+  table.targets.set(otherLina.id, table.makeTarget(otherLina, alice));
+  const controller = new RequestController(table);
+  const requestId = (await controller.createRequest([guide.id]))!;
+  expect(await controller.addParticipants(requestId, [directLina.id, lina.id, otherLina.id])).toBe(true);
+  expect(controller.listRequests()[0]!.participants.map(({ id }) => id)).toEqual([guide.id, lina.id, otherLina.id]);
+  table.currentUser = alice;
+  expect(controller.listPending().map(({ participant }) => participant.id)).toEqual([lina.id, otherLina.id]);
+});
+
 test('GM removes a rolled character from progress while their original roll stays in chat and proxy rolls still work', async () => {
   const table = new Table();
   const controller = new RequestController(table);

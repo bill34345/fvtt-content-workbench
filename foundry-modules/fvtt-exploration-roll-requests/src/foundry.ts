@@ -1,4 +1,4 @@
-import { RequestController } from './controller.ts';
+import { preferSelectedTokens, RequestController } from './controller.ts';
 import type { NativeMessage, RequestedRoll, RequestPlatform, RequestRollMode, RequestUser, ResultRecord } from './controller.ts';
 import { RequestViews } from './views.ts';
 import type { ViewPlatform } from './views.ts';
@@ -241,7 +241,7 @@ export function registerFoundry(): void {
               const ids = [...new Set(selectedIds())];
               const targets = ids.map(resolveTarget);
               if (targets.some(target => !target)) return undefined;
-              return targets.flatMap(target => target ? [target.participant] : []);
+              return preferSelectedTokens(targets.flatMap(target => target ? [target.participant] : []));
             },
             warn: key => { status.textContent = format(key); },
             clearNotice: () => { status.textContent = ''; },

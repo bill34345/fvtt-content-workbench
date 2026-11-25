@@ -700,6 +700,20 @@ test('map, Deck and player chat share requests while retaining native roll ident
     expect(popupRequest('仅名册向导')?.querySelector('.err-roll-result')?.textContent)
       .toBe('EXPLORATION_ROLL_REQUESTS.CompletedTotal 11');
 
+    deckSelection = ['Actor.lina', tokens[0]!.uuid, linked.uuid];
+    host.querySelector<HTMLButtonElement>('.err-request-selected')!.click();
+    expect([...host.querySelectorAll('.err-confirm-list li')].map(row => row.textContent))
+      .toEqual(['Lina', 'Lina by the side door']);
+    host.querySelector<HTMLInputElement>('.err-note-input')!.value = '同一角色的两枚棋子';
+    const tokenBatchStart = messages.length;
+    host.querySelector<HTMLButtonElement>('.err-send')!.click();
+    await Bun.sleep(0);
+    const [tokenBatchRequest, ...tokenBatchDeliveries] = messages.slice(tokenBatchStart);
+    expect(tokenBatchRequest!.getFlag(MODULE_ID, 'record')).toMatchObject({
+      participants: [{ id: tokens[0]!.uuid }, { id: linked.uuid }],
+    });
+    expect(tokenBatchDeliveries).toHaveLength(2);
+
     detach();
     expect(host.children).toHaveLength(0);
   } finally {
