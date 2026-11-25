@@ -4,9 +4,16 @@ import type { ChallengeOutcome, Participant, RequestController, RequestedRoll, R
 interface ViewPlatform {
   isGM(): boolean;
   format(key: string, data?: Record<string, string | number>): string;
+  rollChoices(type: RequestedRoll['type']): readonly { key: string; label: string }[];
   rollLabel(roll: RequestedRoll): string;
   warn(key: string): void;
 }
+
+const ROLL_TYPES = [
+  { type: 'save', label: 'SavingThrow' },
+  { type: 'skill', label: 'SkillCheck' },
+  { type: 'ability', label: 'AbilityCheck' },
+] as const;
 
 export class RequestViews {
   private panel?: HTMLElement;
@@ -96,6 +103,29 @@ export class RequestViews {
     const ids = selection.map(participant => participant.id);
     const roster = this.element('ul', 'err-confirm-list');
     roster.append(...selection.map(participant => this.element('li', '', participant.name)));
+    const typeLabel = this.element('label', 'err-roll-field', this.platform.format('RollType'));
+    const typeSelect = this.element('select', 'err-roll-type');
+    typeSelect.append(...ROLL_TYPES.map(({ type, label }) => this.option(type, this.platform.format(label))));
+    typeLabel.append(typeSelect);
+    const keyLabel = this.element('label', 'err-roll-field', this.platform.format('RollChoice'));
+    const keySelect = this.element('select', 'err-roll-key');
+    keyLabel.append(keySelect);
+    let rollType: RequestedRoll['type'] = DEXTERITY_SAVE.type;
+    const updateChoices = () => {
+      keySelect.replaceChildren(...this.platform.rollChoices(rollType).map(({ key, label }) => this.option(key, label)));
+      if (rollType === DEXTERITY_SAVE.type) keySelect.value = DEXTERITY_SAVE.key;
+    };
+    typeSelect.addEventListener('change', () => {
+      const selected = ROLL_TYPES[typeSelect.selectedIndex];
+      if (!selected) return;
+      rollType = selected.type;
+      updateChoices();
+    });
+    updateChoices();
+    const noteLabel = this.element('label', 'err-roll-field', this.platform.format('OptionalNote'));
+    const noteInput = this.element('input', 'err-note-input');
+    noteInput.type = 'text';
+    noteLabel.append(noteInput);
     const dcLabel = this.element('label', 'err-dc-label', this.platform.format('OptionalDC'));
     const dcInput = this.element('input', 'err-dc-input');
     dcInput.type = 'number';
@@ -113,7 +143,10 @@ export class RequestViews {
       }
       send.disabled = true;
       try {
-        const id = await this.controller.createRequest(ids, DEXTERITY_SAVE, dcInput.value ? { dc } : {});
+        const id = await this.controller.createRequest(ids, { type: rollType, key: keySelect.value }, {
+          note: noteInput.value,
+          ...(dcInput.value ? { dc } : {}),
+        });
         if (!id) {
           this.platform.warn('SelectionUnavailable');
           return;
@@ -130,7 +163,7 @@ export class RequestViews {
     const actions = this.element('div', 'err-actions');
     actions.append(send, cancel);
     confirmation.replaceChildren(
-      this.element('h3', '', this.platform.rollLabel(DEXTERITY_SAVE)), roster, dcLabel, actions,
+      roster, typeLabel, keyLabel, noteLabel, dcLabel, actions,
     );
   }
 
@@ -146,9 +179,12 @@ export class RequestViews {
       this.playerTray.setAttribute('aria-label', this.platform.format('Title'));
       (this.document.getElementById('ui-bottom') ?? this.document.body).prepend(this.playerTray);
     }
-    const { requestId, roll, participant, dc } = pending;
-    const card = this.button(this.platform.rollLabel(roll), 'err-player-card', event =>
+    const { requestId, roll, note, participant, dc } = pending;
+    const label = this.platform.rollLabel(roll);
+    const card = this.button('', 'err-player-card', event =>
       this.openRoll(requestId, participant.id, event));
+    card.append(this.element('span', 'err-player-title', note ?? label));
+    if (note) card.append(this.element('small', '', label));
     card.append(this.element('small', '', participant.name));
     if (dc !== undefined) card.append(this.element('small', 'err-challenge-dc', this.platform.format('ChallengeDC', { dc })));
     this.playerTray.replaceChildren(card);
@@ -177,7 +213,11 @@ export class RequestViews {
   private renderProgress(request: RequestProgress, isGM: boolean): HTMLElement {
     const section = this.element('section', 'err-request-progress');
     const header = this.element('header', 'err-request-header');
-    header.append(this.element('strong', '', this.platform.rollLabel(request.roll)));
+    const label = this.platform.rollLabel(request.roll);
+    const title = this.element('div', 'err-request-title');
+    title.append(this.element('strong', '', request.note ?? label));
+    if (request.note) title.append(this.element('small', '', label));
+    header.append(title);
     if (request.dc !== undefined) header.append(this.challengeDc(request.dc));
     if (isGM) {
       header.append(this.element('span', 'err-count', this.platform.format('ProgressCount', {
@@ -225,6 +265,12 @@ export class RequestViews {
   private report(error: unknown, key: string): void {
     console.error('fvtt-exploration-roll-requests', error);
     this.platform.warn(key);
+  }
+
+  private option(value: string, label: string): HTMLOptionElement {
+    const option = this.element('option', '', label);
+    option.value = value;
+    return option;
   }
 
   private button(label: string, className: string, action: (event: MouseEvent) => void | Promise<void>): HTMLButtonElement {

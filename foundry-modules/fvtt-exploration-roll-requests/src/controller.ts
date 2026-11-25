@@ -16,8 +16,8 @@ export interface RollTarget {
 }
 
 export interface RequestedRoll {
-  type: 'save';
-  key: 'dex';
+  type: 'save' | 'skill' | 'ability';
+  key: string;
 }
 
 interface RequestParticipant extends Participant {
@@ -27,6 +27,7 @@ interface RequestParticipant extends Participant {
 export interface RequestRecord {
   kind: 'request';
   roll: RequestedRoll;
+  note?: string;
   participants: readonly RequestParticipant[];
   publicDc?: number;
 }
@@ -35,6 +36,7 @@ export interface DeliveryRecord {
   kind: 'delivery';
   requestId: string;
   roll: RequestedRoll;
+  note?: string;
   participant: Participant;
 }
 
@@ -52,7 +54,7 @@ export interface NativeMessage {
   recipients: readonly string[];
   record: unknown;
   roll?: {
-    type: string;
+    type: RequestedRoll['type'];
     key: string;
     participantId: string;
     readTotal(): number | null;
@@ -71,6 +73,7 @@ export interface RequestPlatform {
   messages(): Iterable<NativeMessage>;
   target(id: string): RollTarget | undefined;
   id(): string;
+  supportsRoll(roll: RequestedRoll): boolean;
   shareChallenge(roll: RequestedRoll, options: RequestOptions): boolean;
   publish(entries: readonly PublishEntry[]): Promise<void>;
   rollNative(target: RollTarget, roll: RequestedRoll, result: ResultRecord, event?: Event): Promise<void>;
@@ -79,12 +82,14 @@ export interface RequestPlatform {
 export interface PendingRoll {
   requestId: string;
   roll: RequestedRoll;
+  note?: string;
   participant: Participant;
   dc?: number;
 }
 
 export interface RequestOptions {
   dc?: number;
+  note?: string;
 }
 
 export type ChallengeOutcome = 'success' | 'failure';
@@ -98,6 +103,7 @@ interface ParticipantProgress extends Participant {
 export interface RequestProgress {
   id: string;
   roll: RequestedRoll;
+  note?: string;
   dc?: number;
   participants: readonly ParticipantProgress[];
 }
@@ -117,9 +123,12 @@ export class RequestController {
     options: RequestOptions = {},
   ): Promise<string | null> {
     const user = this.platform.user();
-    if (!user.isGM || !selection.length || !isRequestedRoll(roll)) return null;
+    if (!user.isGM || !selection.length || !isRequestedRoll(roll) || !this.platform.supportsRoll(roll)) return null;
     const { dc } = options;
     if (dc !== undefined && !Number.isSafeInteger(dc)) return null;
+    if (options.note !== undefined && typeof options.note !== 'string') return null;
+    const note = options.note?.trim();
+    const summary = { roll, ...(note ? { note } : {}) };
     const users = [...this.platform.users()];
     const participants = [];
     for (const id of new Set(selection)) {
@@ -135,12 +144,12 @@ export class RequestController {
     if (dc !== undefined && publicDc === undefined) this.privateDcs.set(requestId, dc);
     const entries: PublishEntry[] = [{
       id: requestId,
-      record: { kind: 'request', roll, participants, ...(publicDc === undefined ? {} : { publicDc }) },
+      record: { kind: 'request', ...summary, participants, ...(publicDc === undefined ? {} : { publicDc }) },
       recipients: users.filter(user => user.isGM).map(user => user.id),
     }];
     for (const { recipients, ...participant } of participants) {
       if (!recipients.length) continue;
-      entries.push({ record: { kind: 'delivery', requestId, roll, participant }, recipients });
+      entries.push({ record: { kind: 'delivery', requestId, ...summary, participant }, recipients });
     }
     await this.platform.publish(entries);
     return requestId;
@@ -162,9 +171,9 @@ export class RequestController {
     return messages.flatMap(message => {
       const record = this.playerDelivery(message, user);
       if (!record || readResult(messages, record.requestId, record.roll, record.participant, message.recipients)) return [];
-      const { requestId, roll, participant } = record;
+      const { requestId, roll, note, participant } = record;
       const dc = this.requestDc(messages.find(entry => entry.id === requestId));
-      return [{ requestId, roll, participant, ...(dc === undefined ? {} : { dc }) }];
+      return [{ requestId, roll, participant, ...(note ? { note } : {}), ...(dc === undefined ? {} : { dc }) }];
     });
   }
 
@@ -179,13 +188,14 @@ export class RequestController {
     }
     const record = this.playerDelivery(message, user);
     if (!record) return null;
-    const { requestId, roll, participant } = record;
+    const { requestId, roll, note, participant } = record;
     const result = readResult(messages, requestId, roll, participant, message.recipients);
     const request = messages.find(entry => entry.id === requestId);
     const dc = result && !result.contentVisible ? undefined : this.requestDc(request);
     return {
       id: requestId,
       roll,
+      ...(note ? { note } : {}),
       ...(dc === undefined ? {} : { dc }),
       participants: [participantProgress(participant, result, dc)],
     };
@@ -234,6 +244,7 @@ export class RequestController {
     return {
       id,
       roll: record.roll,
+      ...(record.note ? { note: record.note } : {}),
       ...(dc === undefined ? {} : { dc }),
       participants: record.participants.map(({ recipients, ...participant }) => {
         const result = readResult(messages, id, record.roll, participant, recipients);
@@ -304,7 +315,8 @@ function isParticipant(value: unknown): value is Participant {
 function isRequestedRoll(value: unknown): value is RequestedRoll {
   if (!value || typeof value !== 'object') return false;
   const roll = value as Partial<RequestedRoll>;
-  return roll.type === 'save' && roll.key === 'dex';
+  return (roll.type === 'save' || roll.type === 'skill' || roll.type === 'ability')
+    && typeof roll.key === 'string' && roll.key.length > 0;
 }
 
 function readRecord(message: NativeMessage): RequestRecord | DeliveryRecord | undefined {
@@ -312,9 +324,10 @@ function readRecord(message: NativeMessage): RequestRecord | DeliveryRecord | un
     return undefined;
   }
   const record = message.record as {
-    kind?: unknown; roll?: unknown; participants?: unknown; participant?: unknown; requestId?: unknown; publicDc?: unknown;
+    kind?: unknown; roll?: unknown; note?: unknown; participants?: unknown; participant?: unknown;
+    requestId?: unknown; publicDc?: unknown;
   };
-  if (!isRequestedRoll(record.roll)) return undefined;
+  if (!isRequestedRoll(record.roll) || (record.note !== undefined && typeof record.note !== 'string')) return undefined;
   if (record.kind === 'request' && Array.isArray(record.participants)
     && (record.publicDc === undefined || Number.isSafeInteger(record.publicDc))
     && record.participants.every(participant => isParticipant(participant)

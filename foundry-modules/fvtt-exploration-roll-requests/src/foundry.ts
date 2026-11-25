@@ -1,5 +1,5 @@
 import { RequestController } from './controller.ts';
-import type { NativeMessage, RequestPlatform, RequestUser } from './controller.ts';
+import type { NativeMessage, RequestedRoll, RequestPlatform, RequestUser } from './controller.ts';
 import { RequestViews } from './views.ts';
 
 export const MODULE_ID = 'fvtt-exploration-roll-requests';
@@ -14,15 +14,19 @@ interface TokenDocument {
   actor: NativeActor | null;
 }
 
+type NativeRollMethod<T> = (
+  options: T & { event?: Event },
+  dialog: object,
+  message: { data: Record<string, unknown> },
+) => Promise<unknown>;
+
 interface NativeActor {
   uuid: string;
   type: string;
   testUserPermission(user: RequestUser, permission: 'OWNER'): boolean;
-  rollSavingThrow(
-    options: { ability: string; event?: Event },
-    dialog: object,
-    message: { data: Record<string, unknown> },
-  ): Promise<unknown>;
+  rollSavingThrow: NativeRollMethod<{ ability: string }>;
+  rollAbilityCheck: NativeRollMethod<{ ability: string }>;
+  rollSkill: NativeRollMethod<{ skill: string }>;
 }
 
 interface ChatDocument {
@@ -33,7 +37,7 @@ interface ChatDocument {
   author: RequestUser | null;
   whisper: readonly string[];
   type: string;
-  system: { ability?: string };
+  system: { ability?: string; skill?: string | null; tool?: string | null; type?: string };
   speaker: { scene: string | null; token: string | null };
   rolls: ReadonlyArray<{ total: number | null }>;
   getFlag(scope: string, key: string): unknown;
@@ -84,7 +88,8 @@ declare const foundry: {
   };
 };
 
-declare const CONFIG: { DND5E: { abilities: Record<string, { label: string }> } };
+type RollDefinitions = Record<string, { label: string }>;
+declare const CONFIG: { DND5E: { abilities: RollDefinitions; skills: RollDefinitions } };
 declare const ui: { notifications: { warn(message: string): void } };
 
 export function registerFoundry(): void {
@@ -104,6 +109,7 @@ export function registerFoundry(): void {
       },
       target: resolveTarget,
       id: () => foundry.utils.randomID(),
+      supportsRoll: ({ type, key }) => Object.hasOwn(rollDefinitions(type), key),
       shareChallenge: () => game.settings.get('dnd5e', CHALLENGE_VISIBILITY) === 'all',
       publish: async entries => {
         const created = await foundry.documents.ChatMessage.implementation.createDocuments(entries.map(entry => ({
@@ -116,20 +122,29 @@ export function registerFoundry(): void {
       },
       rollNative: async (target, roll, result, event) => {
         const { token, actor } = target as NonNullable<ReturnType<typeof resolveTarget>>;
-        await actor.rollSavingThrow({ ability: roll.key, event }, {}, {
+        const message = {
           data: {
             speaker: foundry.documents.ChatMessage.getSpeaker({ token }),
             flags: { [MODULE_ID]: { [FLAG]: result } },
           },
-        });
+        };
+        if (roll.type === 'skill') await actor.rollSkill({ skill: roll.key, event }, {}, message);
+        else if (roll.type === 'ability') await actor.rollAbilityCheck({ ability: roll.key, event }, {}, message);
+        else await actor.rollSavingThrow({ ability: roll.key, event }, {}, message);
       },
     };
     const views = new RequestViews(document, new RequestController(platform), {
       isGM: () => user().isGM,
       format,
-      rollLabel: roll => game.i18n.format('DND5E.SavePromptTitle', {
-        ability: game.i18n.localize(CONFIG.DND5E.abilities[roll.key]?.label ?? roll.key),
-      }),
+      rollChoices: type => Object.entries(rollDefinitions(type)).map(([key, definition]) => ({
+        key, label: game.i18n.localize(definition.label),
+      })),
+      rollLabel: ({ type, key }) => {
+        const label = game.i18n.localize(rollDefinitions(type)[key]?.label ?? key);
+        if (type === 'skill') return format('SkillRollLabel', { skill: label });
+        const prompt = type === 'ability' ? 'DND5E.AbilityPromptTitle' : 'DND5E.SavePromptTitle';
+        return game.i18n.format(prompt, { ability: label });
+      },
       warn: key => ui.notifications.warn(format(key)),
     });
 
@@ -172,6 +187,10 @@ export function registerFoundry(): void {
   });
 }
 
+function rollDefinitions(type: RequestedRoll['type']): RollDefinitions {
+  return type === 'skill' ? CONFIG.DND5E.skills : CONFIG.DND5E.abilities;
+}
+
 function resolveTarget(id: string) {
   const doc = foundry.utils.fromUuidSync(id);
   if (doc?.documentName !== 'Token') return undefined;
@@ -189,10 +208,9 @@ function resolveTarget(id: string) {
 
 function nativeMessage(message: ChatDocument, record: unknown): NativeMessage {
   const { scene, token } = message.speaker;
-  const key = message.system.ability;
-  const roll = message.isRoll && key && scene && token ? {
-    type: message.type,
-    key,
+  const rollIdentity = message.isRoll ? nativeRollIdentity(message) : undefined;
+  const roll = rollIdentity && scene && token ? {
+    ...rollIdentity,
     participantId: `Scene.${scene}.Token.${token}`,
     readTotal: () => {
       const total = message.rolls[0]?.total;
@@ -208,4 +226,14 @@ function nativeMessage(message: ChatDocument, record: unknown): NativeMessage {
     record,
     roll,
   };
+}
+
+function nativeRollIdentity(message: ChatDocument): RequestedRoll | undefined {
+  const { ability, skill, tool } = message.system;
+  if (message.type === 'save' && ability) return { type: 'save', key: ability };
+  if (message.type !== 'check' || tool || message.system.type === 'initiative') return undefined;
+  // dnd5e skill checks carry both the skill and its chosen ability.
+  if (skill) return { type: 'skill', key: skill };
+  if (ability) return { type: 'ability', key: ability };
+  return undefined;
 }

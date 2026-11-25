@@ -33,6 +33,7 @@ class Table implements RequestPlatform {
       || this.challengeMode === 'all' || (this.challengeMode === 'player' && !message.author?.isGM),
   }));
   shareChallenge = () => this.challengeMode === 'all';
+  supportsRoll = () => true;
   id = () => 'request-1';
 
   async publish(entries: readonly PublishEntry[]) {
@@ -188,6 +189,7 @@ test('GM challenge visibility controls the player map, request chat and native r
         ChallengeDC: `DC ${data?.dc}`, Failed: 'Failed', Succeeded: 'Succeeded',
         CompletedTotal: `Rolled · ${data?.total}`,
       })[key] ?? key,
+      rollChoices: () => [{ key: 'dex', label: 'Dexterity' }],
       rollLabel: () => 'Dexterity Saving Throw',
       warn: () => { throw new Error('Could not submit DC request'); },
     });
@@ -254,6 +256,7 @@ test('the GM confirms the HUD selection, and the player can open one native roll
   const views = new RequestViews(document, controller, {
     isGM: () => table.currentUser.isGM,
     format,
+    rollChoices: () => [{ key: 'dex', label: 'Dexterity' }],
     rollLabel: () => 'Dexterity Saving Throw',
     warn: () => {},
   });

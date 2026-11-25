@@ -35,6 +35,14 @@
   opacity: 0.85;
 }
 
+.err-player-title, .err-request-title {
+  overflow-wrap: anywhere;
+}
+
+.err-request-title {
+  display: grid;
+}
+
 .err-gm-panel {
   position: fixed;
   inset-block-start: 5.5rem;
@@ -62,11 +70,19 @@
   gap: 0.55rem;
 }
 
-.err-dc-label, .err-native-challenge {
+.err-dc-label, .err-native-challenge, .err-roll-field {
   display: flex;
   align-items: center;
   gap: 0.55rem;
   margin-block: 0.35rem;
+}
+
+.err-roll-field {
+  justify-content: space-between;
+}
+
+.err-roll-field input, .err-roll-field select {
+  width: 62%;
 }
 
 .err-dc-input {
@@ -77,7 +93,7 @@
   justify-content: space-between;
 }
 
-.err-gm-header h2, .err-confirmation h3 {
+.err-gm-header h2 {
   margin: 0;
   font-size: 1.05rem;
 }
