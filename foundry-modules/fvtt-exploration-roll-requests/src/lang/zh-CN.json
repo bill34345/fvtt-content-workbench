@@ -1,0 +1,21 @@
+{
+  "EXPLORATION_ROLL_REQUESTS": {
+    "Title": "检定请求",
+    "RequestCount": "请求检定 · {count} 人",
+    "RequestMessage": "探索检定请求",
+    "Close": "关闭",
+    "OpenProgress": "打开检定进度",
+    "Send": "发送请求",
+    "Cancel": "取消",
+    "NoRequests": "还没有检定请求。",
+    "SelectionUnavailable": "有选中的棋子已不可用。请核对名单后再发送。",
+    "SendError": "发送检定请求失败。",
+    "RollError": "无法打开原生投骰。",
+    "ProgressCount": "{completed}/{total} 人已掷",
+    "Completed": "已掷",
+    "CompletedTotal": "已掷 · {total}",
+    "Pending": "待掷",
+    "Roll": "投骰",
+    "Substitute": "代掷"
+  }
+}

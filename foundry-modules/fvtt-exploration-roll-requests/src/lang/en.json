@@ -1,0 +1,21 @@
+{
+  "EXPLORATION_ROLL_REQUESTS": {
+    "Title": "Roll Requests",
+    "RequestCount": "Request Roll · {count}",
+    "RequestMessage": "Exploration roll request",
+    "Close": "Close",
+    "OpenProgress": "Open Roll Requests",
+    "Send": "Send Request",
+    "Cancel": "Cancel",
+    "NoRequests": "No roll requests yet.",
+    "SelectionUnavailable": "A selected token is unavailable. Check the selection and try again.",
+    "SendError": "The roll request could not be sent.",
+    "RollError": "The native roll could not be opened.",
+    "ProgressCount": "{completed}/{total} rolled",
+    "Completed": "Rolled",
+    "CompletedTotal": "Rolled · {total}",
+    "Pending": "Pending",
+    "Roll": "Roll",
+    "Substitute": "Roll for Character"
+  }
+}
