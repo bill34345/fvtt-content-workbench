@@ -2,15 +2,17 @@ import { expect, test } from 'bun:test';
 import { JSDOM } from 'jsdom';
 import { MODULE_ID, registerFoundry } from '../src/foundry.ts';
 
-test('selected characters complete a skill request from the map and a separate ability check from chat', async () => {
+test('the map and chat preserve native roll visibility and keep hidden challenges out of shared records', async () => {
   const { window } = new JSDOM(
     '<div id="ui-bottom"></div><div id="token-hud"><div class="col right"></div></div>'
-    + '<li id="chat"><div class="message-content"></div></li>',
+    + '<li id="chat"><div class="message-content"></div></li>'
+    + '<li id="result"><div class="message-content"></div></li>',
   );
   const { document } = window;
   const gm = { id: 'gm', isGM: true };
   const player = { id: 'player', isGM: false };
-  const users = [gm, player];
+  const spectator = { id: 'spectator', isGM: false };
+  const users = [gm, player, spectator];
   const hooks = new Map<string, (...args: never[]) => void>();
   const on = (name: string, callback: (...args: never[]) => void) => hooks.set(name, callback);
   const dispatch = (name: string, ...args: unknown[]) => hooks.get(name)?.(...args as never[]);
@@ -19,9 +21,13 @@ test('selected characters complete a skill request from the map and a separate a
     type?: string;
     system?: { ability?: string; skill?: string; tool?: string; type?: string };
     speaker?: { scene: string; token: string };
-    flags: Record<string, { record: unknown }>;
+    flags: Record<string, Record<string, unknown>>;
     whisper?: readonly string[];
+    blind?: boolean;
   };
+  let midiDisplay: 'hidden' | 'obscured' | undefined;
+  let nativeModeSelection = 'public';
+  let expectedInitialMode: 'blind' | 'gm' | undefined;
   let nextId = 0;
   const messages: ReturnType<typeof chatDocument>[] = [];
   let user = gm;
@@ -34,11 +40,14 @@ test('selected characters complete a skill request from the map and a separate a
       author,
       whisper,
       speaker: data.speaker ?? { scene: null, token: null },
-      get isContentVisible() { return !whisper.length || whisper.includes(user.id) || author === user; },
+      get isContentVisible() { return !whisper.length || whisper.includes(user.id) || (author === user && !data.blind); },
       shouldDisplayChallenge: true,
       isRoll: total !== undefined,
       rolls: total === undefined ? [] : [{ total }],
-      getFlag(scope: string, key: 'record') { return data.flags[scope]?.[key]; },
+      getFlag(scope: string, key: string) {
+        if (scope === 'midi-qol' && !midiDisplay) throw new Error('Inactive flag scope');
+        return data.flags[scope]?.[key];
+      },
     };
   }
   function addMessage(data: ChatData, total?: number) {
@@ -47,13 +56,37 @@ test('selected characters complete a skill request from the map and a separate a
     dispatch('createChatMessage', message);
     return message;
   }
-  function rollSkill(config: { skill: string; event?: Event }, dialog: object, message: { data: ChatData }) {
+  function postRollConfiguration<T>(config: T, dialog: object, message: { data: ChatData; rollMode?: string }) {
+    dispatch('dnd5e.postRollConfiguration', [], config, dialog, message);
+    return {
+      whisper: message.rollMode === 'public' ? [] : message.rollMode === 'self' ? [player.id] : [gm.id],
+      blind: message.rollMode === 'blind',
+    };
+  }
+  function rollSkill(config: { skill: string; event?: Event }, dialog: object, message: { data: ChatData; rollMode?: string }) {
     expect(message.data.speaker?.token).toBe('lina');
-    expect(config.skill).toBe('prc');
     expect(config.event?.type).toBe('click');
     expect(dialog).toEqual({});
+    expect(message.rollMode).toBe(expectedInitialMode);
+    message.rollMode = nativeModeSelection;
+    if (config.skill === 'ins' && midiDisplay) {
+      // Midi's type-specific hook runs before the generic post-configuration hook.
+      if (nativeModeSelection !== 'self') {
+        if (midiDisplay === 'hidden') message.rollMode = 'blind';
+        else message.data.flags['midi-qol'] = { obscureRoll: true };
+      }
+      addMessage({
+        ...message.data, ...postRollConfiguration(config, dialog, message),
+        type: 'check', system: { ability: 'wis', skill: 'ins' },
+      }, 11);
+      return;
+    }
+    expect(config.skill).toBe('prc');
     addMessage({ ...message.data, type: 'check', system: { ability: 'wis' } }, 3);
-    addMessage({ ...message.data, type: 'check', system: { ability: 'int', skill: 'prc' } }, 17);
+    addMessage({
+      ...message.data, ...postRollConfiguration(config, dialog, message),
+      type: 'check', system: { ability: 'int', skill: 'prc' },
+    }, 17);
   }
   function rollAbilityCheck(config: { ability: string; event?: Event }, dialog: object, message: { data: ChatData }) {
     expect(message.data.speaker?.token).toBe('ari');
@@ -65,12 +98,21 @@ test('selected characters complete a skill request from the map and a separate a
     addMessage({ ...message.data, type: 'check', system: { ability: 'str', type: 'initiative' } }, 9);
     addMessage({ ...message.data, type: 'check', system: { ability: 'str' } }, 12);
   }
+  function rollSavingThrow(config: { ability: string }, dialog: object, message: { data: ChatData; rollMode?: string }) {
+    expect(dialog).toEqual({});
+    expect(message.rollMode).toBe(expectedInitialMode);
+    message.rollMode = nativeModeSelection; // The native mode picker writes the submitted value into message configuration.
+    addMessage({
+      ...message.data, ...postRollConfiguration(config, dialog, message),
+      type: 'save', system: { ability: config.ability },
+    }, 11);
+  }
   const tokens = Object.entries({ lina: 'Lina', ari: 'Ari', guide: 'Guide' }).map(([id, name]) => ({
     id, name, uuid: `Scene.study.Token.${id}`, documentName: 'Token',
     actor: {
       uuid: `Actor.${id}`, type: id === 'guide' ? 'npc' : 'character',
       testUserPermission: (owner: typeof player) => owner === player,
-      rollSkill, rollAbilityCheck, rollSavingThrow: () => { throw new Error('Unexpected saving throw'); },
+      rollSkill, rollAbilityCheck, rollSavingThrow,
     },
   }));
   const labels: Record<string, string> = {
@@ -83,7 +125,7 @@ test('selected characters complete a skill request from the map and a separate a
     document, canvas,
     Hooks: { on, once: on },
     CONFIG: { DND5E: {
-      skills: { prc: { label: 'Perception' }, ath: { label: 'Athletics' } },
+      skills: { prc: { label: 'Perception' }, ath: { label: 'Athletics' }, ins: { label: 'Insight' } },
       abilities: { str: { label: 'Strength' }, dex: { label: 'Dexterity' }, wis: { label: 'Wisdom' } },
     } },
     game: {
@@ -91,7 +133,12 @@ test('selected characters complete a skill request from the map and a separate a
       get user() { return user; },
       users: { contents: users },
       messages: { contents: messages, get: (id: string) => messages.find(message => message.id === id) },
-      settings: { get: () => 'none' },
+      modules: {
+        get: (id: string) => id === 'midi-qol' && midiDisplay ? {
+          active: true, api: { configSettings: () => ({ rollSkillsBlind: ['ins'] }) },
+        } : undefined,
+      },
+      settings: { get: () => 'all' },
       i18n: {
         localize: (label: string) => label,
         format: (key: string, data: Record<string, string>) => Object.entries(data).reduce(
@@ -119,7 +166,7 @@ test('selected characters complete a skill request from the map and a separate a
       select.dispatchEvent(new window.Event('change'));
     };
     const renderHud = () => dispatch('renderTokenHUD', { object: { controlled: true } }, query('#token-hud'));
-    const send = async (type: string, key: string, note: string) => {
+    const send = async (type: string, key: string, note: string, mode?: string, dc?: number) => {
       renderHud();
       click('.err-hud-button');
       expect([...query<HTMLSelectElement>('.err-roll-type').options].map(option => option.value)).toEqual([
@@ -127,12 +174,15 @@ test('selected characters complete a skill request from the map and a separate a
       ]);
       choose('.err-roll-type', type);
       choose('.err-roll-key', key);
+      if (mode) choose('.err-roll-mode', mode);
+      if (dc !== undefined) query<HTMLInputElement>('.err-dc-input').value = String(dc);
       query<HTMLInputElement>('.err-note-input').value = note;
       click('.err-send');
       await Bun.sleep(0);
     };
     registerFoundry();
     dispatch('ready');
+    midiDisplay = 'hidden';
     await send('skill', 'prc', '  搜书房  ');
     expect([...document.querySelectorAll('.err-participant-name')].map(row => row.textContent)).toEqual(['Lina', 'Guide']);
 
@@ -168,6 +218,58 @@ test('selected characters complete a skill request from the map and a separate a
       'EXPLORATION_ROLL_REQUESTS.CompletedTotal 12', 'EXPLORATION_ROLL_REQUESTS.CompletedTotal 17',
     ]);
     expect(requests[1]!.querySelector('.err-pending')?.textContent).toBe('EXPLORATION_ROLL_REQUESTS.Pending');
+
+    canvas.tokens.controlled = [{ document: tokens[0]! }];
+    for (const [display, mode, dialogMode, rollerSeesTotal] of [
+      [undefined, 'blind', 'public', false],
+      [undefined, 'gm', 'public', true],
+      ['hidden', undefined, 'public', false],
+      ['hidden', 'gm', 'public', false],
+      ['hidden', 'gm', 'self', false],
+      ['obscured', undefined, 'public', false],
+    ] as const) {
+      midiDisplay = display;
+      expectedInitialMode = mode;
+      nativeModeSelection = dialogMode;
+      const countBeforeRequest = messages.length;
+      await send(display ? 'skill' : 'save', display ? 'ins' : 'dex', '', mode, 15);
+      const [request, delivery] = messages.slice(countBeforeRequest);
+      expect(request!.getFlag(MODULE_ID, 'record')).toEqual({
+        kind: 'request', roll: display ? { type: 'skill', key: 'ins' } : { type: 'save', key: 'dex' },
+        participants: [{ id: tokens[0]!.uuid, actorUuid: tokens[0]!.actor.uuid, name: 'Lina', recipients: [player.id] }],
+        ...(mode ? { rollMode: mode } : {}), ...(rollerSeesTotal ? { publicDc: 15 } : {}),
+      });
+      user = player;
+      dispatch('canvasReady');
+      expect(Boolean(query('.err-player-card .err-challenge-dc'))).toBe(rollerSeesTotal);
+      dispatch('renderChatMessageHTML', delivery, query('#chat'));
+      click('.err-player-card');
+      await Bun.sleep(0);
+      expect(query('#chat .err-roll-result').textContent).toBe(rollerSeesTotal
+        ? 'EXPLORATION_ROLL_REQUESTS.CompletedTotal 11'
+        : 'EXPLORATION_ROLL_REQUESTS.Completed');
+      expect(Boolean(query('#chat .err-outcome'))).toBe(rollerSeesTotal);
+      expect(query('.err-player-card')).toBeNull();
+      const result = messages.at(-1)!;
+      expect(result.getFlag(MODULE_ID, 'record')).toEqual({
+        kind: 'result', requestId: request!.id, participantId: tokens[0]!.uuid,
+      });
+      expect(messages.length - countBeforeRequest).toBe(3);
+      if (display !== 'obscured') expect(result.isContentVisible).toBe(rollerSeesTotal);
+      dispatch('renderChatMessageHTML', result, query('#result'));
+      expect(Boolean(query('#result .err-outcome'))).toBe(rollerSeesTotal);
+
+      user = spectator;
+      dispatch('canvasReady');
+      if (display !== 'obscured') expect(result.isContentVisible).toBe(false);
+      expect(query('#chat').classList.contains('err-chat-suppressed')).toBe(true);
+      expect(query('#result .err-outcome')).toBeNull();
+      user = gm;
+      renderHud();
+      click('.err-hud-button');
+      expect(query('.err-gm-panel .err-roll-result').textContent).toBe('EXPLORATION_ROLL_REQUESTS.CompletedTotal 11');
+      expect(query('.err-gm-panel .err-outcome').textContent).toBe('EXPLORATION_ROLL_REQUESTS.Failed');
+    }
   } finally {
     for (const [key, descriptor] of original) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);

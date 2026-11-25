@@ -20,6 +20,8 @@ export interface RequestedRoll {
   key: string;
 }
 
+export type RequestRollMode = 'gm' | 'blind';
+
 interface RequestParticipant extends Participant {
   recipients: readonly string[];
 }
@@ -28,6 +30,7 @@ export interface RequestRecord {
   kind: 'request';
   roll: RequestedRoll;
   note?: string;
+  rollMode?: RequestRollMode;
   participants: readonly RequestParticipant[];
   publicDc?: number;
 }
@@ -37,6 +40,7 @@ export interface DeliveryRecord {
   requestId: string;
   roll: RequestedRoll;
   note?: string;
+  rollMode?: RequestRollMode;
   participant: Participant;
 }
 
@@ -76,7 +80,7 @@ export interface RequestPlatform {
   supportsRoll(roll: RequestedRoll): boolean;
   shareChallenge(roll: RequestedRoll, options: RequestOptions): boolean;
   publish(entries: readonly PublishEntry[]): Promise<void>;
-  rollNative(target: RollTarget, roll: RequestedRoll, result: ResultRecord, event?: Event): Promise<void>;
+  rollNative(target: RollTarget, roll: RequestedRoll, result: ResultRecord, event?: Event, rollMode?: RequestRollMode): Promise<void>;
 }
 
 export interface PendingRoll {
@@ -90,6 +94,7 @@ export interface PendingRoll {
 export interface RequestOptions {
   dc?: number;
   note?: string;
+  rollMode?: RequestRollMode;
 }
 
 export type ChallengeOutcome = 'success' | 'failure';
@@ -124,11 +129,12 @@ export class RequestController {
   ): Promise<string | null> {
     const user = this.platform.user();
     if (!user.isGM || !selection.length || !isRequestedRoll(roll) || !this.platform.supportsRoll(roll)) return null;
-    const { dc } = options;
+    const { dc, rollMode } = options;
     if (dc !== undefined && !Number.isSafeInteger(dc)) return null;
     if (options.note !== undefined && typeof options.note !== 'string') return null;
+    if (!isRequestRollMode(rollMode)) return null;
     const note = options.note?.trim();
-    const summary = { roll, ...(note ? { note } : {}) };
+    const summary = { roll, ...(note ? { note } : {}), ...(rollMode ? { rollMode } : {}) };
     const users = [...this.platform.users()];
     const participants = [];
     for (const id of new Set(selection)) {
@@ -140,7 +146,7 @@ export class RequestController {
       });
     }
     const requestId = this.platform.id();
-    const publicDc = dc !== undefined && this.platform.shareChallenge(roll, options) ? dc : undefined;
+    const publicDc = dc !== undefined && rollMode !== 'blind' && this.platform.shareChallenge(roll, options) ? dc : undefined;
     if (dc !== undefined && publicDc === undefined) this.privateDcs.set(requestId, dc);
     const entries: PublishEntry[] = [{
       id: requestId,
@@ -223,7 +229,7 @@ export class RequestController {
     const messages = [...this.platform.messages()];
     const context = this.rollContext(messages, user, requestId, participantId);
     if (!context) return false;
-    const { participant, roll, recipients } = context;
+    const { participant, roll, recipients, rollMode } = context;
     if (readResult(messages, requestId, roll, participant, recipients)) return false;
     const target = this.resolveTarget(participant);
     if (!target || (!user.isGM && !target.ownedBy(user))) return false;
@@ -231,7 +237,7 @@ export class RequestController {
     if (this.opening.has(key)) return false;
     this.opening.add(key);
     try {
-      await this.platform.rollNative(target, roll, { kind: 'result', requestId, participantId }, event);
+      await this.platform.rollNative(target, roll, { kind: 'result', requestId, participantId }, event, rollMode);
       return true;
     } finally {
       this.opening.delete(key);
@@ -269,13 +275,13 @@ export class RequestController {
       const record = readRecord(message);
       if (record?.kind !== 'request') return undefined;
       const participant = record.participants.find(entry => entry.id === participantId);
-      if (participant) return { participant, roll: record.roll, recipients: participant.recipients };
+      if (participant) return { participant, roll: record.roll, recipients: participant.recipients, rollMode: record.rollMode };
       return undefined;
     }
     for (const message of messages) {
       const record = this.playerDelivery(message, user);
       if (record?.requestId === requestId && record.participant.id === participantId) {
-        return { participant: record.participant, roll: record.roll, recipients: message.recipients };
+        return { participant: record.participant, roll: record.roll, recipients: message.recipients, rollMode: record.rollMode };
       }
     }
     return undefined;
@@ -319,15 +325,20 @@ function isRequestedRoll(value: unknown): value is RequestedRoll {
     && typeof roll.key === 'string' && roll.key.length > 0;
 }
 
+function isRequestRollMode(value: unknown): value is RequestRollMode | undefined {
+  return value === undefined || value === 'gm' || value === 'blind';
+}
+
 function readRecord(message: NativeMessage): RequestRecord | DeliveryRecord | undefined {
   if (!message.author?.isGM || !message.record || typeof message.record !== 'object') {
     return undefined;
   }
   const record = message.record as {
     kind?: unknown; roll?: unknown; note?: unknown; participants?: unknown; participant?: unknown;
-    requestId?: unknown; publicDc?: unknown;
+    requestId?: unknown; publicDc?: unknown; rollMode?: unknown;
   };
-  if (!isRequestedRoll(record.roll) || (record.note !== undefined && typeof record.note !== 'string')) return undefined;
+  if (!isRequestedRoll(record.roll) || !isRequestRollMode(record.rollMode)
+    || (record.note !== undefined && typeof record.note !== 'string')) return undefined;
   if (record.kind === 'request' && Array.isArray(record.participants)
     && (record.publicDc === undefined || Number.isSafeInteger(record.publicDc))
     && record.participants.every(participant => isParticipant(participant)

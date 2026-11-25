@@ -1,11 +1,17 @@
 import { RequestController } from './controller.ts';
-import type { NativeMessage, RequestedRoll, RequestPlatform, RequestUser } from './controller.ts';
+import type { NativeMessage, RequestedRoll, RequestPlatform, RequestRollMode, RequestUser } from './controller.ts';
 import { RequestViews } from './views.ts';
 
 export const MODULE_ID = 'fvtt-exploration-roll-requests';
 const I18N = 'EXPLORATION_ROLL_REQUESTS';
 const FLAG = 'record';
 const CHALLENGE_VISIBILITY = 'challengeVisibility';
+const MIDI_ID = 'midi-qol';
+const MIDI_BLIND_CONFIG = {
+  save: 'rollSavesBlind',
+  skill: 'rollSkillsBlind',
+  ability: 'rollChecksBlind',
+} as const;
 
 interface TokenDocument {
   documentName: 'Token';
@@ -14,11 +20,17 @@ interface TokenDocument {
   actor: NativeActor | null;
 }
 
-type NativeRollMethod<T> = (
-  options: T & { event?: Event },
-  dialog: object,
-  message: { data: Record<string, unknown> },
-) => Promise<unknown>;
+interface NativeRollProcess {
+  event?: Event;
+  [MODULE_ID]?: { mode?: RequestRollMode; midiBlind: boolean };
+}
+
+interface NativeRollMessage {
+  data: Record<string, unknown>;
+  rollMode?: string;
+}
+
+type NativeRollMethod<T> = (options: T & NativeRollProcess, dialog: object, message: NativeRollMessage) => Promise<unknown>;
 
 interface NativeActor {
   uuid: string;
@@ -36,6 +48,7 @@ interface ChatDocument {
   shouldDisplayChallenge: boolean;
   author: RequestUser | null;
   whisper: readonly string[];
+  flags: Record<string, Record<string, unknown>>;
   type: string;
   system: { ability?: string; skill?: string | null; tool?: string | null; type?: string };
   speaker: { scene: string | null; token: string | null };
@@ -60,6 +73,7 @@ declare const game: {
   users: { contents: readonly RequestUser[] };
   messages: { contents: readonly ChatDocument[]; get(id: string): ChatDocument | undefined };
   settings: { get(scope: string, key: string): unknown };
+  modules: { get(id: string): { active: boolean; api?: { configSettings?(): Record<string, unknown> } } | undefined };
   i18n: {
     localize(key: string): string;
     format(key: string, data: Record<string, string | number>): string;
@@ -110,7 +124,7 @@ export function registerFoundry(): void {
       target: resolveTarget,
       id: () => foundry.utils.randomID(),
       supportsRoll: ({ type, key }) => Object.hasOwn(rollDefinitions(type), key),
-      shareChallenge: () => game.settings.get('dnd5e', CHALLENGE_VISIBILITY) === 'all',
+      shareChallenge: roll => game.settings.get('dnd5e', CHALLENGE_VISIBILITY) === 'all' && !midiForcesBlind(roll),
       publish: async entries => {
         const created = await foundry.documents.ChatMessage.implementation.createDocuments(entries.map(entry => ({
           ...(entry.id ? { _id: entry.id } : {}),
@@ -120,17 +134,19 @@ export function registerFoundry(): void {
         })), { keepId: true });
         if (created.length !== entries.length) throw new Error('Foundry did not create every request message.');
       },
-      rollNative: async (target, roll, result, event) => {
+      rollNative: async (target, roll, result, event, rollMode) => {
         const { token, actor } = target as NonNullable<ReturnType<typeof resolveTarget>>;
-        const message = {
+        const config = { event, [MODULE_ID]: { mode: rollMode, midiBlind: midiForcesBlind(roll) } };
+        const message: NativeRollMessage = {
+          ...(rollMode ? { rollMode } : {}),
           data: {
             speaker: foundry.documents.ChatMessage.getSpeaker({ token }),
             flags: { [MODULE_ID]: { [FLAG]: result } },
           },
         };
-        if (roll.type === 'skill') await actor.rollSkill({ skill: roll.key, event }, {}, message);
-        else if (roll.type === 'ability') await actor.rollAbilityCheck({ ability: roll.key, event }, {}, message);
-        else await actor.rollSavingThrow({ ability: roll.key, event }, {}, message);
+        if (roll.type === 'skill') await actor.rollSkill({ skill: roll.key, ...config }, {}, message);
+        else if (roll.type === 'ability') await actor.rollAbilityCheck({ ability: roll.key, ...config }, {}, message);
+        else await actor.rollSavingThrow({ ability: roll.key, ...config }, {}, message);
       },
     };
     const views = new RequestViews(document, new RequestController(platform), {
@@ -162,6 +178,14 @@ export function registerFoundry(): void {
     }
 
     Hooks.on('renderTokenHUD', renderTokenHud);
+    // The native dialog can change rollMode. Midi's type-specific hook runs before this final hook.
+    Hooks.on('dnd5e.postRollConfiguration', (_rolls, config: NativeRollProcess, _dialog, message: NativeRollMessage) => {
+      const privacy = config[MODULE_ID];
+      if (!privacy || message.rollMode === 'blind') return;
+      // Midi only applies its blind rule to public/GM mode, so self would still expose the dice to the roller.
+      if (privacy.mode === 'blind' || (privacy.midiBlind && message.rollMode === 'self')) message.rollMode = 'blind';
+      else if (privacy.mode === 'gm') message.rollMode = 'gm';
+    });
     Hooks.on('controlToken', () => {
       const hud = canvas.tokens?.hud;
       if (hud?.rendered) renderTokenHud(hud, hud.element);
@@ -191,6 +215,12 @@ function rollDefinitions(type: RequestedRoll['type']): RollDefinitions {
   return type === 'skill' ? CONFIG.DND5E.skills : CONFIG.DND5E.abilities;
 }
 
+function midiForcesBlind(roll: RequestedRoll): boolean {
+  const midi = game.modules.get(MIDI_ID);
+  const configured = midi?.active ? midi.api?.configSettings?.()[MIDI_BLIND_CONFIG[roll.type]] : undefined;
+  return Array.isArray(configured) && (configured.includes('all') || configured.includes(roll.key));
+}
+
 function resolveTarget(id: string) {
   const doc = foundry.utils.fromUuidSync(id);
   if (doc?.documentName !== 'Token') return undefined;
@@ -208,6 +238,7 @@ function resolveTarget(id: string) {
 
 function nativeMessage(message: ChatDocument, record: unknown): NativeMessage {
   const { scene, token } = message.speaker;
+  const midiPrivacy = message.flags[MIDI_ID];
   const rollIdentity = message.isRoll ? nativeRollIdentity(message) : undefined;
   const roll = rollIdentity && scene && token ? {
     ...rollIdentity,
@@ -221,7 +252,8 @@ function nativeMessage(message: ChatDocument, record: unknown): NativeMessage {
     id: message.id,
     author: message.author ?? undefined,
     recipients: message.whisper,
-    contentVisible: message.isContentVisible,
+    contentVisible: message.isContentVisible && (game.user?.isGM === true
+      || (!midiPrivacy?.forcedBlind && !midiPrivacy?.obscureRoll)),
     challengeVisible: message.shouldDisplayChallenge,
     record,
     roll,

@@ -15,6 +15,12 @@ const ROLL_TYPES = [
   { type: 'ability', label: 'AbilityCheck' },
 ] as const;
 
+const ROLL_MODES = [
+  { mode: undefined, label: 'DefaultRollMode' },
+  { mode: 'gm', label: 'PrivateRollMode' },
+  { mode: 'blind', label: 'BlindRollMode' },
+] as const;
+
 export class RequestViews {
   private panel?: HTMLElement;
   private confirmation?: HTMLElement;
@@ -131,6 +137,10 @@ export class RequestViews {
     dcInput.type = 'number';
     dcInput.step = '1';
     dcLabel.append(dcInput);
+    const modeLabel = this.element('label', 'err-roll-field', this.platform.format('RollMode'));
+    const modeSelect = this.element('select', 'err-roll-mode');
+    modeSelect.append(...ROLL_MODES.map(({ mode, label }) => this.option(mode ?? '', this.platform.format(label))));
+    modeLabel.append(modeSelect);
     const send = this.button(this.platform.format('Send'), 'err-send', async () => {
       if (!dcInput.checkValidity()) {
         dcInput.reportValidity();
@@ -145,6 +155,7 @@ export class RequestViews {
       try {
         const id = await this.controller.createRequest(ids, { type: rollType, key: keySelect.value }, {
           note: noteInput.value,
+          rollMode: ROLL_MODES[modeSelect.selectedIndex]?.mode,
           ...(dcInput.value ? { dc } : {}),
         });
         if (!id) {
@@ -163,7 +174,7 @@ export class RequestViews {
     const actions = this.element('div', 'err-actions');
     actions.append(send, cancel);
     confirmation.replaceChildren(
-      roster, typeLabel, keyLabel, noteLabel, dcLabel, actions,
+      roster, typeLabel, keyLabel, modeLabel, noteLabel, dcLabel, actions,
     );
   }
 
