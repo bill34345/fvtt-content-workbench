@@ -60,9 +60,9 @@
     "note": "核对任务临时产物的归属、保留和本地合入后的 worktree 移除条件。清理无需等待推送，保留内容检查的输出与作用不变。"
   },
   "verification-development": {
-    "fingerprint": "9976da0a43083545e4eead7fc4b5fc4fb72bb7280851be08c8fbe9a26ea60a85",
+    "fingerprint": "2f16f8853aab727d25e727c9dfb7f4221e51f6b2a3c18c6514149370b27a0086",
     "reviewedOn": "2026-11-26",
-    "note": "核对任务临时产物的归属、保留和本地合入后的 worktree 移除条件。清理无需等待推送，保留内容检查的输出与作用不变。"
+    "note": "核对项目级 rng-vfx 调用、离线草演与透明导出、同机位原速审片及运行时验证边界。"
   },
   "human-encounter-intake": {
     "fingerprint": "fd982d87eb2626cffd58df8ed757b60dc557c595be683e9dc6d3d9293eb8f04e",

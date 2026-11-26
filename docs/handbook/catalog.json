@@ -796,6 +796,10 @@
     ],
     "steps": [
       {
+        "title": "用 rng-vfx 制作项目动效",
+        "text": "在已包含该项目技能的工作区选择或输入 $rng-vfx。先用真实地图和棋子缩放草演关键动作，再做透明前后图层，并用同机位原速比较首版和候选。配套离线工具需 Python、Pillow 与 FFmpeg，运行时接入的结果另行验证。旧流程与案例可查阅归档。"
+      },
+      {
         "title": "从共享 master 发布",
         "text": "在主工作区安装本仓库的推送前检查。功能在工作分支验证后合回本地 master，整批获准发布时直接用 git push origin master，提交编号原样保留。只有部分已合入提交获准发布时，使用 publish:github 按编号预览和定向推送。个人环境和自用资料保存在本地。",
         "command": "bun run publish:github -- install --apply"
@@ -1022,6 +1026,7 @@
       "master"
     ],
     "sources": [
+      "docs/reviews/2026-11-26-rng-vfx-adoption.md",
       "docs/generated-actor-verification.md",
       "docs/acceptance/current-support-matrix.md",
       "docs/REFERENCE_INDEX.md",
@@ -1046,6 +1051,7 @@
       "docs/runbooks/worktree-development.md"
     ],
     "watch": [
+      "docs/reviews/2026-11-26-rng-vfx-adoption.md",
       "package.json",
       "src/tools/",
       "scripts/",
