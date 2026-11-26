@@ -55,9 +55,9 @@
     "note": "法术图标选择与世界保存从 Forge 进入，原 JSON 翻译队列说明仍适用。"
   },
   "foundry-ops": {
-    "fingerprint": "39458b6623db95f727c7db466c0216cf128e3a4d5b6e4c5a5ab9e13c8286be95",
-    "reviewedOn": "2026-11-17",
-    "note": "核对通用工具、实例身份与本机维护的分工。当前按 30001 开发、30004 ServerMirror 核对，实际安装和启停使用对应环境的已验工具。"
+    "fingerprint": "42e5a57db5b5250f9928d9fd617bd9fc9d58ddffe64c4d10c8d791291c61641c",
+    "reviewedOn": "2026-11-26",
+    "note": "已核对现有本地实例、生产只读入口和血猎手拒绝旧配置的提示，撤掉退役实例入口。"
   },
   "verification-development": {
     "fingerprint": "0b3b66a13ca1462d53127cae6b46f32654b191583b7f7c9e77760c2d013cc7f4",
@@ -90,9 +90,9 @@
     "note": "保留输入锁和严格缺件检查，当前说明的命令改为生成器仍提供的历史输入和 Classpack 检查。"
   },
   "babele-zh-maintenance": {
-    "fingerprint": "d347ec1b330303add33ac4903e749bae31503f3ec07c9c8b94b349a407cf7b98",
-    "reviewedOn": "2026-11-22",
-    "note": "复核共享摘要新增同构建横扫限定接受；本条蓝宝石尘6.1.1原卡显示及数据不变、线上仅文件服务的结论保持"
+    "fingerprint": "23250cb996473c6067a8550686e71063cc873004539ffb1b469170feb4c1c5ad",
+    "reviewedOn": "2026-11-26",
+    "note": "已核对现有本地实例、生产只读入口和血猎手拒绝旧配置的提示，撤掉退役实例入口。"
   },
   "foundry-combat-compatibility": {
     "fingerprint": "e5a1300a7a96895c5de7282dd6c01c5cbbfdc2f44c3cc7b08b29d492df7ec0bb",
@@ -125,9 +125,9 @@
     "note": "已核对四类浴血共用标记、直接归零的例外、狂热撤除和临时测试夹具更新。"
   },
   "fvtt-blood-hunter-2024": {
-    "fingerprint": "31f41db6f70f0c4c03f9509c00ff84ac88ea8642f5a6bb86717541067ff5a88b",
-    "reviewedOn": "2026-11-20",
-    "note": "对照 1.1.5 源码与 6.1.1 印记血咒实机记录，普通施放扣一次鲜血秘法，保存的引用保持原值；更新所需模组版本与既有使用说明。"
+    "fingerprint": "7c5e875774e49716a3e71dfb8eeb422d95850f1006ae6a25f998a8a767dbd1a6",
+    "reviewedOn": "2026-11-26",
+    "note": "已核对现有本地实例、生产只读入口和血猎手拒绝旧配置的提示，撤掉退役实例入口。"
   },
   "fvtt-homebrew-species": {
     "fingerprint": "8ab4da7ae0c36f43fa6c9c7bade468465d85feb5c03091ff6d7bccf1c656e495",
@@ -150,9 +150,9 @@
     "note": "共享使用说明增加 Custom Conditions 的 TAH 伤势操作。Trigger Engine 的事件、权限和操作步骤经核对仍适用。"
   },
   "fvtt-custom-conditions": {
-    "fingerprint": "82b7ce71e575f8611fd0b24a7876a0a48c100ef3cdd2b12d2e15f142a898524d",
-    "reviewedOn": "2026-11-22",
-    "note": "复核共享摘要新增横扫来源；本条30001伤势状态/被动效应同步和8080仅文件服务范围保持，未扩大十九状态接受"
+    "fingerprint": "582e7bb1c3e13fb2aee3fc825a9ecfc2a3cab870c1d0e31ea1159eae715b466c",
+    "reviewedOn": "2026-11-26",
+    "note": "已核对本机实例与 MCP 目录，移除退役的对照实例入口，保留开发与兼容环境及原验收记录。"
   },
   "fvtt-json-forge": {
     "fingerprint": "a8b2808241784d16f6bc458baf8409c11dea3642cc20269d9a52bf82d247fa0f",
@@ -195,8 +195,8 @@
     "note": "核对战斗补丁和历史 DAE 的独立入口，以及主项目保留的 Classpack 与联调夹具。"
   },
   "fvtt-suite-console": {
-    "fingerprint": "897170cf6ada7335cf8e00e8baa89b56b5a5dd7f3e2b0cb8df8b294d712d2195",
-    "reviewedOn": "2026-11-23",
-    "note": "新增 Boss 战提醒用户条目与 delivery 映射。已核 Foundry 投影 29 条，完整离线手册 40 条，入口与访问权限未变化。"
+    "fingerprint": "a0f1ea3395d5212434ff2dba63057fa361ad096cba2b0fe33be6c6e8101350db",
+    "reviewedOn": "2026-11-26",
+    "note": "保留 30001 手册包的实际安装记录，撤掉退役实例的当前环境说明。"
   }
 }

@@ -25,6 +25,7 @@
 - 已有 tracked 文件的删除需明确授权；未知既有 untracked 文件保留。本任务临时产物核对绝对路径和归属后可清理，遵守全局禁止强制删除规则。
 - 本机和线上不创建备份，不以副本、隐藏目录或回滚目录绕过。已授权生产操作不以在线人数为零作门槛；记录目标、前后清单、SHA-256、进程、端口与日志。失败时停止并报告，等待新的修复授权。
 - 本地 v14 Lab 按[环境身份](docs/runbooks/foundry-environment-maintenance.md#环境身份)选择；核对 PID、端口、路径和运行者后可自主测试。被他人占用则协调等待，不停止其进程，不复制另一套 Lab。世界选择与恢复见 `tools/foundry-ops/AGENTS.md`。
+- Foundry Mod 常规验收复用 `30001 / cor-cotn`，使用本轮可清理的场景、角色和棋子。禁止自行在 Foundry 实例内新建测试世界。30003 默认指 `127.0.0.2:30003`，转发线上 8080，供生产只读 MCP 使用。汉化验收复用适用的现有环境。
 - 生产只允许已授权的远程 `8080`，`51020` 只读。生产 inventory/acquire 无需逐次询问，但须核对目标并使用 `--apply`、`--allow-production-read` 和外部 `FVTT_OPS_PRODUCTION_*` 配置。生产写入需当次明确授权；不得直接编辑运行中世界 LevelDB、升级 Foundry/dnd5e 或触碰未授权实例。
 - Foundry、Chrome 工作不设固定总时长上限；单操作仍有超时，无新证据不重复尝试。四小时或其他长时测试仅在用户明确要求相应长时验收时运行。破坏性 fixture 的可写 app/data/world/backup/evidence 仅在本次随机临时根，不能使用持久 Lab 或 reference cache。
 - 凭据、Cookie、浏览器 profile、私钥、真实生产目标和未脱敏日志不进入仓库、fixture 或报告。
@@ -41,7 +42,7 @@
 | Foundry／dnd5e／Mod 升级、补丁归属、环境维护 | `docs/runbooks/foundry-environment-maintenance.md`，按源码归属选择工作区并核对本机维护记录 |
 | 中文 Babele 补丁维护、更新上游汉化、合并自有译文 | `docs/runbooks/babele-zh-maintenance.md`，实际维护项目为 `I:\OpenCode\fvtt-babele-zh-maintenance`；先读取该项目 AGENTS 与架构后在对应目录执行，继续使用当前 Codex 项目交流 |
 | Lab、资产和运维 | `tools/AGENTS.md`、`tools/foundry-ops/AGENTS.md` |
-| 通过开发环境、ServerMirror 或 Next MCP 开发或验收 | `docs/runbooks/foundry-mcp-readiness.md`：准备所选实例与任务专用 GM 页，实际读回世界后判定连接就绪 |
+| 通过开发环境或 Next MCP 开发或验收 | `docs/runbooks/foundry-mcp-readiness.md`：准备所选实例与任务专用 GM 页，实际读回世界后判定连接就绪 |
 | 新外部接口、跨模块/版本/客户端、迁移、重复失败 | `docs/runbooks/development-feedback-loop.md` |
 
 - 影响产品含义、验收出口、功能归属或写入授权的歧义先向用户澄清，之后才执行依赖该选择的工作；可查的技术事实先调查，可逆实现细节自行决定。已有明确授权不重复索取。
