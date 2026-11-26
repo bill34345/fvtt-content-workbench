@@ -801,6 +801,10 @@
         "command": "bun run publish:github -- install --apply"
       },
       {
+        "title": "收尾清理本地遗留物",
+        "text": "主动盘点并清理本任务产生的临时文件、验证产物和依赖。工作区已合入本地目标分支、没有独有内容且无人使用时，用 git worktree remove 移除。无需等待 push。"
+      },
+      {
         "title": "核对怪物来源入口",
         "text": "用保存的首次失败资料验证原文识别、完整能力保留、叙述标题按位置归属、空白排版容错及本地错误保留代码/位置；不调用模型服务。它只证明离线入口行为，不能代替新资料首次生成、完整中文或Foundry导入验收。",
         "command": "bun run test:forge-discovery"
@@ -1038,7 +1042,8 @@
       "docs/acceptance/2026-10-29-forge-three-followup-fixes.md",
       "docs/reviews/2026-09-22-creature-item-authoring-opportunities.md",
       "docs/reviews/2026-09-24-dnd2024-statblock-preview-reference.md",
-      "docs/acceptance/2026-11-13-native-dnd5e6.md"
+      "docs/acceptance/2026-11-13-native-dnd5e6.md",
+      "docs/runbooks/worktree-development.md"
     ],
     "watch": [
       "package.json",

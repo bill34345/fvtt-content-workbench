@@ -128,13 +128,13 @@ bun run test -- src/tools/__tests__/publishGithub.test.ts --max-concurrency 1
 
 ## 5. 清理
 
-先建立内容保留证据，再应用清理权限和归属门禁。`git status` clean 只覆盖 Git 工作状态；主线有类似实现只说明后继能力存在，两者均不能证明整棵目录的内容可删。
+任务收尾时主动盘点本任务留下的本地文件，包括工作区、输出目录和系统临时目录里的验证产物、临时依赖和工作副本。核对绝对路径与归属，清理本任务的临时产物，保留交付物、需要留存的证据和未知既有内容。`git status` clean 只覆盖 Git 工作状态；主线有类似实现只说明后继能力存在，两者均不能证明整棵目录的内容可删。
 
 对精确 worktree 范围分别判断四类内容：
 
 | 内容 | 必要证据 |
 | --- | --- |
-| 已提交内容 | 固定 HEAD、保留仓库／branch 或 tag／目标 commit，核实对象可读及祖先关系。保留分支只证明提交仍在，不等于已经集成或推送。 |
+| 已提交内容 | 固定 HEAD、保留仓库／branch 或 tag／目标 commit，核实对象可读及祖先关系。以任务的本地目标分支核对合入关系。 |
 | tracked dirty | 暂存区与工作区分别列出路径和版本，逐项写处置、可恢复位置并读回原字节；暂存版本不能被工作区新版本替代。删除、冲突、文件模式／链接等差异另保留意图证据，未解决则保持未知。 |
 | untracked | 清点精确文件；需保留的内容逐项读回外部现存位置或可达 Git 文件，不能因未跟踪就判废。 |
 | ignored | 包括 `.local` 中的合同、原始收据、手工产物和输入。需保留的内容同样逐项证明；可重建缓存须明确理由，规则命中本身不是无价值证明。未清点范围保持未知。 |
@@ -145,20 +145,20 @@ bun run test -- src/tools/__tests__/publishGithub.test.ts --max-concurrency 1
 bun run foundry:ops acceptance inspect-preservation --input="<保留请求绝对路径>"
 ```
 
-检查直接列出 Git 暂存、工作区、untracked 和 ignored 文件，不保存内容、不执行清理。缺失、失配、未分类、输入 `unknowns` 非空或未集成提交均为 `INCOMPLETE`／退出 2；已读回且声明齐全才是 `EVIDENCE_COMPLETE`／退出 0。删除意图、冲突、链接／子模块和权限／模式变化需单独核对，此最小入口不为它们制造字节 PASS。大目录枚举失败也保留未知。`deletionAuthorized` 始终为 false，本地 ref 不是远端推送证明。检查是时点证据；执行前重核 owner、内容变化与授权。
+检查直接列出 Git 暂存、工作区、untracked 和 ignored 文件，不保存内容、不执行清理。缺失、失配、未分类、输入 `unknowns` 非空或未集成提交均为 `INCOMPLETE`／退出 2；已读回且声明齐全才是 `EVIDENCE_COMPLETE`／退出 0。删除意图、冲突、链接／子模块和权限／模式变化需单独核对，此最小入口不为它们制造字节 PASS。大目录枚举失败也保留未知。`deletionAuthorized` 始终为 false，清理依据本地目标分支是否已接收本任务提交。检查是时点证据；执行前重核 owner、内容变化与授权。
 
 既有历史取证沿用[退役台账](../reviews/2026-10-02-retirement-and-integration-ledger.md)的口径：50 项原版本尚未完整重建仍为未知，既不写永久丢失，也不写全部恢复；未作库存的 ignored 内容不作 PASS。
 
-只有同时满足以下条件才可清理：已取得针对精确对象的清理授权；topic 已集成并按授权推送；worktree clean；需保留内容有独立读回证据且范围无未知项；路径和分支确为本任务创建；没有其他参与者使用。上述检查结果本身不构成清理授权。满足后才执行下面的既有流程：
+确认精确绝对路径属于本任务，worktree 的 HEAD 已合入本地目标分支，暂存、工作区、未跟踪和忽略项均无独有内容，且无人使用，即可移除该 worktree。无需等待 push。保留内容如有外部副本，先核对其可读性。
 
 ```powershell
 git worktree list --porcelain
-git -C <worktree-path> status --short --branch
+git -C <worktree-path> status --short --branch --ignored -uall
+git merge-base --is-ancestor <worktree-head> <local-target-branch>
 git worktree remove <worktree-path>
-git branch -d <topic-branch>
-git worktree prune --dry-run
+git worktree list --porcelain
 ```
 
-`<worktree-path>` 是第 2 节得到的精确绝对 `$worktreePath`；`<topic-branch>` 是同一节得到的 `$branch`。尖括号只是说明占位符，执行前必须换成该任务的真实值。
+`<worktree-path>` 使用核对过的绝对路径。`<worktree-head>` 使用该工作区的实际 HEAD，`<local-target-branch>` 使用本任务实际合入的本地分支。逐条执行，祖先关系检查通过后再移除。移除后复查登记和目标路径。
 
 若 `git worktree remove` 拒绝，停止并报告精确对象和原因；不得强制删除目录、不得改用 `Remove-Item -Force`。

@@ -21,8 +21,9 @@
 
 - 只读与仅使用现有工具的个人资料转换可在主工作区进行。个人输入、生成结果及相关诊断存放在仓库外固定目录 `I:\OpenCode\fvttV12JsonGenerator-data`，不创建 worktree，不纳入 Git；布局与命令见 `docs/runbooks/worktree-development.md` 的“纯资料转换”。
 - 修改仓库代码、提示词、配置、模板、测试或文档时，按 `docs/runbooks/worktree-development.md` 使用唯一 sibling worktree 和 `codex/<timestamp>-<task-slug>` 分支；先查 status/worktree，从已提交 master 建立。若依赖主区未提交成果，交由用户决定如何整合；不自动 stash、提交或丢弃用户改动。
-- commit、合并和 push 需要明确发布授权。发布前确认主索引为空、改动与既有 dirty/untracked 路径不重叠且用户基线可保持；不从其他 worktree 背后移动 master。仅当本任务 worktree clean、已按授权集成并推送且无人使用时清理。
-- 已有 tracked 文件的删除需明确授权；未知既有 untracked 文件保留。本任务临时产物核对绝对路径和归属后可清理，遵守全局禁止强制删除规则。
+- commit、合并和 push 需要明确发布授权。发布前确认主索引为空、改动与既有 dirty/untracked 路径不重叠且用户基线可保持；不从其他 worktree 背后移动 master。
+- 任务收尾时主动盘点并清理本任务产生的本地遗留物。先核对绝对路径和归属，保留交付物与需要留存的证据。本任务 worktree 已合入本地目标分支、没有独有内容且无人使用时移除，无需等待 push。核对步骤见[工作区收尾](docs/runbooks/worktree-development.md#5-清理)。
+- 已有 tracked 文件的删除需明确授权。未知既有 untracked 文件保留。清理遵守全局禁止强制删除规则。
 - 本机和线上不创建备份，不以副本、隐藏目录或回滚目录绕过。已授权生产操作不以在线人数为零作门槛；记录目标、前后清单、SHA-256、进程、端口与日志。失败时停止并报告，等待新的修复授权。
 - 本地 v14 Lab 按[环境身份](docs/runbooks/foundry-environment-maintenance.md#环境身份)选择；核对 PID、端口、路径和运行者后可自主测试。被他人占用则协调等待，不停止其进程，不复制另一套 Lab。世界选择与恢复见 `tools/foundry-ops/AGENTS.md`。
 - Foundry Mod 常规验收复用 `30001 / cor-cotn`，使用本轮可清理的场景、角色和棋子。禁止自行在 Foundry 实例内新建测试世界。30003 默认指 `127.0.0.2:30003`，转发线上 8080，供生产只读 MCP 使用。汉化验收复用适用的现有环境。

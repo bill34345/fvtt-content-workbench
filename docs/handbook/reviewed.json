@@ -5,9 +5,9 @@
     "note": "核对 Web Item 作业沿用现有入口和锁定生成目标，新增物品类型随共享 Item workflow。"
   },
   "markdown-convert": {
-    "fingerprint": "655c31afa546c3d8cb9d54ca6620200666215090be1efdf6f26d87a474e0b836",
-    "reviewedOn": "2026-11-18",
-    "note": "核对原文阅读、普通 Markdown 生物预览、已结构化输入和通用字段默认值。"
+    "fingerprint": "c309bb8c6f7e1164d2818b570d65762376689dcf7ecc2ca77138aa804783fcad",
+    "reviewedOn": "2026-11-26",
+    "note": "转换与写入路径沿用原有说明。引用的工作区流程只更新本任务遗留物和本地合入后的清理条件。"
   },
   "monster-intake": {
     "fingerprint": "40537b02e5cc00fb346650d6fdf092c23b492465693a101ab89c17476d3deff0",
@@ -55,14 +55,14 @@
     "note": "法术图标选择与世界保存从 Forge 进入，原 JSON 翻译队列说明仍适用。"
   },
   "foundry-ops": {
-    "fingerprint": "42e5a57db5b5250f9928d9fd617bd9fc9d58ddffe64c4d10c8d791291c61641c",
+    "fingerprint": "58793d815f670ea965d5f0702df6258d3338022905c20398362a52f014c5398a",
     "reviewedOn": "2026-11-26",
-    "note": "已核对现有本地实例、生产只读入口和血猎手拒绝旧配置的提示，撤掉退役实例入口。"
+    "note": "核对任务临时产物的归属、保留和本地合入后的 worktree 移除条件。清理无需等待推送，保留内容检查的输出与作用不变。"
   },
   "verification-development": {
-    "fingerprint": "0b3b66a13ca1462d53127cae6b46f32654b191583b7f7c9e77760c2d013cc7f4",
-    "reviewedOn": "2026-11-23",
-    "note": "核对新增 Boss 战提醒构建、测试与模块类型检查入口，并按实际投影更新手册数量。现有验证层级及操作说明仍适用。"
+    "fingerprint": "9976da0a43083545e4eead7fc4b5fc4fb72bb7280851be08c8fbe9a26ea60a85",
+    "reviewedOn": "2026-11-26",
+    "note": "核对任务临时产物的归属、保留和本地合入后的 worktree 移除条件。清理无需等待推送，保留内容检查的输出与作用不变。"
   },
   "human-encounter-intake": {
     "fingerprint": "fd982d87eb2626cffd58df8ed757b60dc557c595be683e9dc6d3d9293eb8f04e",
