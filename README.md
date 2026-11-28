@@ -40,7 +40,7 @@ https://raw.githubusercontent.com/bill34345/fvttV12JsonGenerator/master/foundry-
 
 ## 安装
 
-需要 [Bun](https://bun.sh/) 1.3 或兼容版本：
+需要 [Bun](https://bun.sh/) **1.4.4 或更新版本**。安装后直接运行：
 
 ```powershell
 cd I:\OpenCode\fvttV12JsonGenerator
@@ -52,7 +52,7 @@ bun run cli:help
 
 ## 本地开发与检查
 
-仓库本地开发与验证使用 **Bun 1.3.14**，本批命令及其子进程沿用同一运行时；环境未变时复用版本核对结果。未采用 Bun 1.4.0 升级试验。
+本地开发与验证直接使用 PATH 上的 `bun`，最低版本见[安装](#安装)。同一批命令及其子进程使用同一个 Bun；可用 `bun --version` 查看当前版本。
 
 GitHub 自动 CI 已停用，专用工作流与依赖配置已移除；push 和 PR 不再触发这套检查。本地安全测试、类型、架构、覆盖率和手册检查入口继续保留，按实际改动选择执行。`bun run ci:verify` 保留为手动综合检查命令，局部修改不默认运行整套检查。
 

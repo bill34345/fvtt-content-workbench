@@ -23,7 +23,7 @@ bun run foundry:mcp:install-worktree-init --repo I:\OpenCode\fvttV12JsonGenerato
 
 ## 日常准备顺序
 
-1. 选择当前任务实际需要的实例，核对共享占用。使用根 README 指定的本地开发运行时 Bun 1.3.14；配置取当前 worktree 的 `.codex/config.toml` 绝对路径。
+1. 选择当前任务实际需要的实例，核对共享占用。直接使用 `bun`，最低版本见[安装](../../README.md#安装)；配置取当前 worktree 的 `.codex/config.toml` 绝对路径。
 2. 执行准备命令。正确运行的服务复用；端口和对应进程均空闲时才启动现有本地实例，不重启已有服务。
 
    ```powershell
@@ -45,7 +45,7 @@ bun run foundry:mcp:install-worktree-init --repo I:\OpenCode\fvttV12JsonGenerato
 本轮已把同字节 CLI 安装为独立本机入口，未合并当前 worktree 时也可使用；配置仍读取该项目的外部实际条目：
 
 ```powershell
-& F:\FoundryLab\foundry-v14\runtime\bun-v1.3.14\bun.exe F:\FoundryLab\foundry-v14\tools\foundry-mcp\codex-readiness.ts prepare --instance next --lab-root F:\FoundryLab\foundry-v14 --config I:\OpenCode\fvttV12JsonGenerator\.codex\config.toml --apply
+bun F:\FoundryLab\foundry-v14\tools\foundry-mcp\codex-readiness.ts prepare --instance next --lab-root F:\FoundryLab\foundry-v14 --config I:\OpenCode\fvttV12JsonGenerator\.codex\config.toml --apply
 ```
 
 ## 一次性本地恢复修正
