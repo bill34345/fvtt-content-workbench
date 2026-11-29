@@ -27,6 +27,8 @@
 - 本机和线上不创建备份，不以副本、隐藏目录或回滚目录绕过。已授权生产操作不以在线人数为零作门槛；记录目标、前后清单、SHA-256、进程、端口与日志。失败时停止并报告，等待新的修复授权。
 - 本地 v14 Lab 按[环境身份](docs/runbooks/foundry-environment-maintenance.md#环境身份)选择；核对 PID、端口、路径和运行者后可自主测试。被他人占用则协调等待，不停止其进程，不复制另一套 Lab。世界选择与恢复见 `tools/foundry-ops/AGENTS.md`。
 - Foundry Mod 常规验收复用 `30001 / cor-cotn`，使用本轮可清理的场景、角色和棋子。禁止自行在 Foundry 实例内新建测试世界。30003 默认指 `127.0.0.2:30003`，转发线上 8080，供生产只读 MCP 使用。汉化验收复用适用的现有环境。
+- 生产 GM 登录走 `http://127.0.0.2:30003/join`。30003 是线上 8080 的本机转发入口。先核对目标世界，再从 Windows 凭据管理器通过 `H:/CodexData/private-tools/foundry-gm-credential.py` 读取该世界的生产 GM 凭据，自行登录。可用 `metadata` 检查条目，用 `read-for-login` 在执行器进程内捕获凭据。登录工具受阻时报告具体卡点，凭据留在本机，不要求用户重复提供登录方式或代为登录。
+- 同一版 Mod 已在非生产环境完成功能验收时，部署到线上 8080 后只读回目标世界的模组启用状态，复用非生产验收。确认已启用后再按[工作区收尾](docs/runbooks/worktree-development.md#5-清理)处理。
 - 生产只允许已授权的远程 `8080`，`51020` 只读。生产 inventory/acquire 无需逐次询问，但须核对目标并使用 `--apply`、`--allow-production-read` 和外部 `FVTT_OPS_PRODUCTION_*` 配置。生产写入需当次明确授权；不得直接编辑运行中世界 LevelDB、升级 Foundry/dnd5e 或触碰未授权实例。
 - Foundry、Chrome 工作不设固定总时长上限；单操作仍有超时，无新证据不重复尝试。四小时或其他长时测试仅在用户明确要求相应长时验收时运行。破坏性 fixture 的可写 app/data/world/backup/evidence 仅在本次随机临时根，不能使用持久 Lab 或 reference cache。
 - 凭据、Cookie、浏览器 profile、私钥、真实生产目标和未脱敏日志不进入仓库、fixture 或报告。
