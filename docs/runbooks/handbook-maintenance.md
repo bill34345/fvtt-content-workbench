@@ -16,9 +16,9 @@
 - `docs/handbook/delivery.json`：显式划分Foundry用户条目与离线专用条目，排除项登记原因；每个稳定ID必须且只能登记一次，不影响完整离线目录和watch覆盖。
 - `packages/suite-handbook/`：browser-safe内容契约、搜索、局部导航和阅读视图；只操作传入的root，不访问Foundry数据、URL、存储或全局主题。
 - `docs/handbook/standalone.ts`：静态页面宿主，负责hash/history、页面标题、本机主题、全局快捷键和剪贴板；窗口关闭时可释放订阅。
-- `docs/handbook/template.html`、`style.css`、`client.js`：离线页面模板、静态样式与启动入口。构建时用根README指定的本地开发运行时Bun 1.3.14打包为内联脚本；打开成品仍不需要Bun。
+- `docs/handbook/template.html`、`style.css`、`client.js`：离线页面模板、静态样式与启动入口。构建时直接用 `bun` 打包内联脚本，最低版本见[安装](../../README.md#安装)。构建和检查使用同一 Bun 版本，打包器版本可能影响生成的脚本文本。打开成品仍不需要 Bun。
 - `docs/handbook/build.mjs`：构建与只读一致性检查，不修改生成器和 Foundry。
-- 根 `工具手册.html`：确定性生成、随功能一起提交的用户交付物，不能手工修补。
+- 根 `工具手册.html`：由手册来源和当前 Bun 生成、随功能一起提交的用户交付物，不能手工修补。
 
 ## 两种宿主的同源交付
 

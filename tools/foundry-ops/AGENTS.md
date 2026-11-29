@@ -14,8 +14,8 @@
 ## 路径与数据安全
 
 - 配置入口是 `tools/foundry-ops/src/config.ts`；使用 `FVTT_OPS_LAB_ROOT`、`FVTT_OPS_EVIDENCE_ROOT`、`FVTT_OPS_BACKUP_ROOT`，不得重新写死仓库旧 `.local/foundry-v14`。
-- 持久开发环境与 ServerMirror 按[环境身份](../../docs/runbooks/foundry-environment-maintenance.md#环境身份)及操作者的实际配置核对。包安装和实例维护走目标已验证的本机入口；历史版本和路径用于追溯。普通自动测试使用随机临时根，保留持久 Lab 的 app/data/world 目录。
-- 使用真实角色、场景、物品和合集时，从本机维护记录确认开发世界。干净隔离、模块组合、迁移／恢复、故障注入和污染性测试使用登记的矩阵世界或随机临时沙箱。修改持久世界中的既有文档前记录原值，结束后恢复；临时对象须可追踪并清理。已有参与者占用时协调使用。
+- 持久开发环境按[环境身份](../../docs/runbooks/foundry-environment-maintenance.md#环境身份)及操作者的实际配置核对。包安装和实例维护走目标已验证的本机入口；历史版本和路径用于追溯。普通自动测试使用随机临时根，保留持久 Lab 的 app/data/world 目录。
+- 使用真实角色、场景、物品和合集时，从本机维护记录确认开发世界。干净隔离、模块组合、迁移／恢复、故障注入和污染性测试复用已有的矩阵世界，或使用随机临时沙箱。修改持久世界中的既有文档前记录原值，结束后恢复；临时对象须可追踪并清理。已有参与者占用时协调使用。
 - 破坏性 fixture 的可变 app、data、world、backup 和 evidence 必须全部位于该测试创建的随机临时根。测试可以通过 `resolveConfiguredClassicLevelEntry()` 只读加载 F 盘 Foundry 的 `classic-level`，但数据库位置必须留在临时根；不得复制整套 Foundry 充当 fixture。
 - 拒绝磁盘根、仓库根、链接/junction/reparse point、路径逃逸和身份不明的非空目标。
 - inventory、scope 和 migration-plan 报告不构成复制、移动、切换或删除授权；理论重复体积也不是删除建议。
@@ -24,7 +24,7 @@
 
 ## 命令与验证
 
-- 每批测试先核对根 `README.md`“本地开发与检查”指定的 Bun 版本，并使本次命令及其子进程沿用同一运行时；环境未变时复用该检查。运行时自身崩溃按工具问题处理，先纠正版本／环境，不在相同条件下重跑整套测试。
+- 直接使用 `bun`；运行时要求见根 [README](../../README.md#安装)。运行时自身崩溃按工具问题处理，先纠正版本／环境，不在相同条件下重跑整套测试。
 - 测试配置使用 `createHermeticLabConfig()`，默认不继承 Windows 用户级 `FVTT_OPS_*`。`bun run test:foundry-ops`、`bun run test:foundry-lab` 和 `bun run ci:verify` 都会先创建随机 Windows 临时沙箱，把所有可写根限制在沙箱内，清除 `FVTT_OPS_PRODUCTION_*`，只把 F 盘 `classic-level` 作为只读依赖传入，并在结束时严格校验后清理沙箱。
 - `bun run test-isolation:check` 静态检查 Foundry 测试是否显式使用隔离配置；`*:raw` 仅供安全包装器内部调用，不得直接作为人工测试入口。
 - 查看权限目录：`bun run foundry:ops catalog`

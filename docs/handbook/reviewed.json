@@ -5,14 +5,14 @@
     "note": "核对 Web Item 作业沿用现有入口和锁定生成目标，新增物品类型随共享 Item workflow。"
   },
   "markdown-convert": {
-    "fingerprint": "655c31afa546c3d8cb9d54ca6620200666215090be1efdf6f26d87a474e0b836",
-    "reviewedOn": "2026-11-18",
-    "note": "核对原文阅读、普通 Markdown 生物预览、已结构化输入和通用字段默认值。"
+    "fingerprint": "54e0521be4289f475b36be941f377789b1624c6c4fad5e113cc14f6e5b66a7b9",
+    "reviewedOn": "2026-11-28",
+    "note": "核对根 README 的安装变更：直接使用 bun，最低版本为 1.4.4。各条目的命令、输入和输出说明保持有效。"
   },
   "monster-intake": {
-    "fingerprint": "40537b02e5cc00fb346650d6fdf092c23b492465693a101ab89c17476d3deff0",
-    "reviewedOn": "2026-11-17",
-    "note": "支持矩阵增加法术直接创建实机证据，已核对 AI 生物的 Actor 入口和说明范围。"
+    "fingerprint": "14183ed8db019716875c907933d663ddb90841463c087ebea24dc268b86894a9",
+    "reviewedOn": "2026-11-28",
+    "note": "核对根 README 的安装变更：直接使用 bun，最低版本为 1.4.4。各条目的命令、输入和输出说明保持有效。"
   },
   "item-intake": {
     "fingerprint": "cd205f271b49e42612f485a206388ff8e3791dd2185e9ccb29aa6e08c2d6edd4",
@@ -30,39 +30,39 @@
     "note": "已对照文档规则：仅报告/元数据显示改变且原MD、顺序、候选及下游行为有未变证据时缩小验收；正文或消费变化/证据不足仍核完整来源链。"
   },
   "vault-sync": {
-    "fingerprint": "d417c334e30c4ad920f25d1e7c67c9ed10dddf264d0643ce61a686f812041c76",
-    "reviewedOn": "2026-11-17",
-    "note": "法术图标在 Forge 浏览器入口提供，已核对 Vault Sync 的同步和输出说明。"
+    "fingerprint": "037824b1f52938989ba8cae37a0c551498203bb40d155e5cd75d97d1f30fa39d",
+    "reviewedOn": "2026-11-28",
+    "note": "核对根 README 的安装变更：直接使用 bun，最低版本为 1.4.4。各条目的命令、输入和输出说明保持有效。"
   },
   "goddessfantasy-crawl": {
-    "fingerprint": "40768b4901167c284fbcd9bc163b73e05ac32aece800dc7a844c04b56c6fa77d",
-    "reviewedOn": "2026-11-13",
-    "note": "共享README更新血猎手模块；抓取入口、结果及权限未变。"
+    "fingerprint": "b6f32a6cb2d09fc6a3e8e36ed9d92b975b24d37e741e885928cdac162c92ef9c",
+    "reviewedOn": "2026-11-28",
+    "note": "核对根 README 的安装变更：直接使用 bun，最低版本为 1.4.4。各条目的命令、输入和输出说明保持有效。"
   },
   "artwork-icons": {
-    "fingerprint": "9df8ee7841f7fb791181c7ef93765fc63b9f68f9fb2a5aa3075b5b1033a6c641",
-    "reviewedOn": "2026-11-17",
-    "note": "已核对同名系统法术匹配只优先影响独立 Spell，既有生物/装备的视觉顺序、目录和命令仍适用。"
+    "fingerprint": "e289b35790058c2d1e9bbd1d271f4b44780e39fd63713d77b47aaa97e114404a",
+    "reviewedOn": "2026-11-28",
+    "note": "核对根 README 的安装变更：直接使用 bun，最低版本为 1.4.4。各条目的命令、输入和输出说明保持有效。"
   },
   "legacy-text": {
-    "fingerprint": "b8b974b7c13fbba0407631f528be9d7a99c8e35896100c60084cd3de9fba7735",
-    "reviewedOn": "2026-11-20",
-    "note": "已核对纯文本审计读取 .md、.MD 和 .Md。旧转换命令照现行流程执行。"
+    "fingerprint": "3feb5ac84ad26bb82faed52854f86bb1652fd33eb9ba25d84102d2d288a2b1e9",
+    "reviewedOn": "2026-11-28",
+    "note": "核对根 README 的安装变更：直接使用 bun，最低版本为 1.4.4。各条目的命令、输入和输出说明保持有效。"
   },
   "json-translation": {
-    "fingerprint": "f05a7aa73e5243bb20fb7d3d3bd9435abb2ff03ae6fcdcba59c63f70244a9b30",
-    "reviewedOn": "2026-11-17",
-    "note": "法术图标选择与世界保存从 Forge 进入，原 JSON 翻译队列说明仍适用。"
+    "fingerprint": "b5ef4f6c760cf2678d7c2f9d60f6107aa8eabcbdfe59a21378154f752ba3c50d",
+    "reviewedOn": "2026-11-28",
+    "note": "核对根 README 的安装变更：直接使用 bun，最低版本为 1.4.4。各条目的命令、输入和输出说明保持有效。"
   },
   "foundry-ops": {
-    "fingerprint": "39458b6623db95f727c7db466c0216cf128e3a4d5b6e4c5a5ab9e13c8286be95",
-    "reviewedOn": "2026-11-17",
-    "note": "核对通用工具、实例身份与本机维护的分工。当前按 30001 开发、30004 ServerMirror 核对，实际安装和启停使用对应环境的已验工具。"
+    "fingerprint": "b74d5ad13ba165d3045511c2c004bd1d5126cf5186bbe12c4402015110b3be83",
+    "reviewedOn": "2026-11-28",
+    "note": "核对 Foundry Ops 指令。测试直接使用 bun，最低版本由根 README 统一说明。安全包装、隔离目录和生产边界沿用原说明。"
   },
   "verification-development": {
-    "fingerprint": "fffcd36c72062064b658039a8575b20127ad484ad93d2adabb04cd17294304fe",
-    "reviewedOn": "2026-11-25",
-    "note": "检定请求新增模块级测试、构建和类型检查入口，并接入已有 Foundry 模组类型检查。核对根 package.json 的实际命令，现有验证流程与命令照常使用。"
+    "fingerprint": "620f9ce9c5b7933e42df73a12f4355b202726932dc2429453c35a59534ff830d",
+    "reviewedOn": "2026-11-29",
+    "note": "核对合并后的根 README、手册维护流程与 package.json。开发和检查直接用符合最低版本的 Bun。检定请求保留独立构建、测试和类型检查，Foundry 模组类型检查仍包含它，覆盖率入口沿用现有说明。"
   },
   "human-encounter-intake": {
     "fingerprint": "fd982d87eb2626cffd58df8ed757b60dc557c595be683e9dc6d3d9293eb8f04e",
@@ -90,9 +90,9 @@
     "note": "保留输入锁和严格缺件检查，当前说明的命令改为生成器仍提供的历史输入和 Classpack 检查。"
   },
   "babele-zh-maintenance": {
-    "fingerprint": "d347ec1b330303add33ac4903e749bae31503f3ec07c9c8b94b349a407cf7b98",
-    "reviewedOn": "2026-11-22",
-    "note": "复核共享摘要新增同构建横扫限定接受；本条蓝宝石尘6.1.1原卡显示及数据不变、线上仅文件服务的结论保持"
+    "fingerprint": "23250cb996473c6067a8550686e71063cc873004539ffb1b469170feb4c1c5ad",
+    "reviewedOn": "2026-11-26",
+    "note": "已核对现有本地实例、生产只读入口和血猎手拒绝旧配置的提示，撤掉退役实例入口。"
   },
   "foundry-combat-compatibility": {
     "fingerprint": "e5a1300a7a96895c5de7282dd6c01c5cbbfdc2f44c3cc7b08b29d492df7ec0bb",
@@ -100,9 +100,9 @@
     "note": "核对八个原补丁入口通过明确的补丁 checkout 调用，Forge 构建独立，适用版本和运行证据沿用原记录。"
   },
   "foundry-mcp-readiness": {
-    "fingerprint": "ff32939eec664f97d2f51ad40b36144673224becc139c18a1e1b1c654615770e",
-    "reviewedOn": "2026-10-30",
-    "note": "对照两份MCP来源文档和现有命令，Bun1.3.14版本依据改为根README，原独立runtime示例路径保留；配置、实例选择、世界读回及共享服务边界不变，Bun1.4.0试验已撤销。"
+    "fingerprint": "a96f13daf9ee10e92d1c4b764ff62ab00056bedde950ec4b8dd675de8b008909",
+    "reviewedOn": "2026-11-28",
+    "note": "核对准备流程和工具 README。统一入口和独立脚本示例直接使用 bun，实例、配置、启动条件和世界读回要求与现行命令一致。"
   },
   "chat-memory-guard": {
     "fingerprint": "4c4a36506107c7204f1f2bd9a78d4eb481467005a598456357aad0fdee72ac65",
@@ -125,9 +125,9 @@
     "note": "已核对四类浴血共用标记、直接归零的例外、狂热撤除和临时测试夹具更新。"
   },
   "fvtt-blood-hunter-2024": {
-    "fingerprint": "31f41db6f70f0c4c03f9509c00ff84ac88ea8642f5a6bb86717541067ff5a88b",
-    "reviewedOn": "2026-11-20",
-    "note": "对照 1.1.5 源码与 6.1.1 印记血咒实机记录，普通施放扣一次鲜血秘法，保存的引用保持原值；更新所需模组版本与既有使用说明。"
+    "fingerprint": "8c90c4de1712adc0c454f38a5598b5920440924f1a0aaa464dda8673e485e498",
+    "reviewedOn": "2026-11-28",
+    "note": "核对根安装说明和模块指令。测试直接使用 bun，原测试入口、支持的 Core 和真实世界写入边界保持有效。"
   },
   "fvtt-homebrew-species": {
     "fingerprint": "8ab4da7ae0c36f43fa6c9c7bade468465d85feb5c03091ff6d7bccf1c656e495",
@@ -150,9 +150,9 @@
     "note": "共享使用说明增加 Custom Conditions 的 TAH 伤势操作。Trigger Engine 的事件、权限和操作步骤经核对仍适用。"
   },
   "fvtt-custom-conditions": {
-    "fingerprint": "82b7ce71e575f8611fd0b24a7876a0a48c100ef3cdd2b12d2e15f142a898524d",
-    "reviewedOn": "2026-11-22",
-    "note": "复核共享摘要新增横扫来源；本条30001伤势状态/被动效应同步和8080仅文件服务范围保持，未扩大十九状态接受"
+    "fingerprint": "582e7bb1c3e13fb2aee3fc825a9ecfc2a3cab870c1d0e31ea1159eae715b466c",
+    "reviewedOn": "2026-11-26",
+    "note": "已核对本机实例与 MCP 目录，移除退役的对照实例入口，保留开发与兼容环境及原验收记录。"
   },
   "fvtt-json-forge": {
     "fingerprint": "a8b2808241784d16f6bc458baf8409c11dea3642cc20269d9a52bf82d247fa0f",
@@ -200,8 +200,8 @@
     "note": "核对战斗补丁和历史 DAE 的独立入口，以及主项目保留的 Classpack 与联调夹具。"
   },
   "fvtt-suite-console": {
-    "fingerprint": "b91fd43e5e5249a1abadb56e93ca8b2f64bf3908627c73941ee5e9cd06d61000",
-    "reviewedOn": "2026-11-25",
-    "note": "将检定请求收入离线及 Foundry 用户目录。核对交付映射沿用原有筛选规则，目录未列死条目数。"
+    "fingerprint": "231e7f3eaf31fbe539e71a2da12f2935390a6e1d958d136abd5ab3d554a525ba",
+    "reviewedOn": "2026-11-29",
+    "note": "核对合并后的合集说明、安装说明和手册交付清单。Bun 最低版本引用根 README，构建命令照常。探险检定请求同时收入 Foundry 用户目录和离线目录，沿用交付清单的筛选规则。"
   }
 }
