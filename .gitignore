@@ -57,6 +57,7 @@ obsidian/dnd数据转fvttjson/images/generated-monsters/
 *Cookie-header*
 
 # Agent working files and tool-specific planning state
+/.scratch/
 audits/
 middle/
 tmp-test-*/
