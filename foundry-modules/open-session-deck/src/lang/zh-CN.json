@@ -182,6 +182,7 @@
   "OSD.Selection.More": "查看其余 {count} 个已选生物",
   "OSD.Selection.Remove": "取消选择",
   "OSD.Selection.Clear": "清空",
+  "OSD.Selection.RequestRoll": "请求检定",
   "OSD.Selection.UndoLast": "撤回上次操作",
   "OSD.Selection.Select": "选择",
   "OSD.Selection.SelectEncounter": "全选遭遇",

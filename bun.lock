@@ -108,7 +108,7 @@
     },
     "foundry-modules/fvtt-boss-combat-reminders": {
       "name": "@fvtt-json-generator/fvtt-boss-combat-reminders",
-      "version": "0.1.0",
+      "version": "0.5.0",
     },
     "foundry-modules/fvtt-custom-conditions": {
       "name": "@fvtt-json-generator/fvtt-custom-conditions",
@@ -121,6 +121,10 @@
         "@types/bun": "latest",
         "typescript": "^5.9.3",
       },
+    },
+    "foundry-modules/fvtt-exploration-roll-requests": {
+      "name": "@fvtt-json-generator/fvtt-exploration-roll-requests",
+      "version": "0.1.0",
     },
     "foundry-modules/fvtt-homebrew-species": {
       "name": "@fvtt-json-generator/fvtt-homebrew-species",
@@ -486,6 +490,8 @@
     "@fvtt-json-generator/fvtt-boss-combat-reminders": ["@fvtt-json-generator/fvtt-boss-combat-reminders@workspace:foundry-modules/fvtt-boss-combat-reminders"],
 
     "@fvtt-json-generator/fvtt-custom-conditions": ["@fvtt-json-generator/fvtt-custom-conditions@workspace:foundry-modules/fvtt-custom-conditions"],
+
+    "@fvtt-json-generator/fvtt-exploration-roll-requests": ["@fvtt-json-generator/fvtt-exploration-roll-requests@workspace:foundry-modules/fvtt-exploration-roll-requests"],
 
     "@fvtt-json-generator/fvtt-homebrew-species": ["@fvtt-json-generator/fvtt-homebrew-species@workspace:foundry-modules/fvtt-homebrew-species"],
 

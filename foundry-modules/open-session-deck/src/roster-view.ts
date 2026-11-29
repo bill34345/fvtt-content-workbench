@@ -16,13 +16,18 @@ export class DeckRosterView {
   update(snapshot: DeckSnapshot): void { this.#snapshot = snapshot; this.selection.update(snapshot); }
   setBusy(keys: ReadonlySet<string>): void { this.#busy = new Set(keys); this.#syncOperations(); }
 
-  bind(root: HTMLElement, snapshot?: DeckSnapshot, executeBatch: (commands: readonly DeckCommand[]) => Promise<void> = async () => {}, portraitThumbnail?: (source: string) => string): void {
+  bind(root: HTMLElement, snapshot?: DeckSnapshot, executeBatch: (commands: readonly DeckCommand[]) => Promise<void> = async () => {},
+    portraitThumbnail?: (source: string) => string, selectionChanged?: () => void): void {
     this.dispose();
     const deck = root.querySelector<HTMLElement>('[data-osd-deck]');
     if (!deck || !snapshot) return;
     this.#root = deck;
     this.#portraitThumbnail = portraitThumbnail;
     this.update(snapshot);
+    const applySelection = () => {
+      this.#apply();
+      selectionChanged?.();
+    };
     for (const input of deck.querySelectorAll<HTMLInputElement>('[data-osd-operation-input]')) {
       const value = this.#values.get(input.dataset.osdOperationInput!);
       if (value !== undefined) input.value = value;
@@ -30,10 +35,10 @@ export class DeckRosterView {
     const change = (event: Event) => {
       const input = event.target as HTMLInputElement;
       if (input.matches('[data-osd-select-target]')) {
-        this.selection.toggle(input.value, input.checked); this.#apply();
+        this.selection.toggle(input.value, input.checked); applySelection();
       } else if (input.matches('[data-osd-select-scope]')) {
         for (const target of deck.querySelectorAll<HTMLInputElement>(`[data-osd-select-target][data-osd-scope="${input.dataset.osdSelectScope}"]`)) this.selection.toggle(target.value, input.checked);
-        this.#apply();
+        applySelection();
       }
     };
     const input = (event: Event) => {
@@ -45,10 +50,10 @@ export class DeckRosterView {
       if (!button || button.disabled) return;
       if (button.hasAttribute('data-osd-select-all-party')) {
         for (const input of deck.querySelectorAll<HTMLInputElement>('[data-osd-select-target][data-osd-scope="party"]')) this.selection.toggle(input.value, true);
-        this.#apply();
+        applySelection();
       } else if (button.dataset.osdInspect !== undefined) this.#inspect(button);
-      else if (button.dataset.osdRemoveSelection) { this.selection.toggle(button.dataset.osdRemoveSelection, false); this.#apply(); }
-      else if (button.hasAttribute('data-osd-clear-selection')) { this.selection.clear(); this.#apply(); }
+      else if (button.dataset.osdRemoveSelection) { this.selection.toggle(button.dataset.osdRemoveSelection, false); applySelection(); }
+      else if (button.hasAttribute('data-osd-clear-selection')) { this.selection.clear(); applySelection(); }
       else if (button.dataset.osdStepInput) {
         event.preventDefault();
         const field = button.dataset.osdStepInput;
@@ -65,8 +70,10 @@ export class DeckRosterView {
     const viewport = deck.ownerDocument.defaultView!;
     const resize = () => this.#fitTags();
     const tags = deck.querySelector<HTMLElement>('[data-osd-selected-tags]');
+    const requestRoll = deck.querySelector<HTMLElement>('[data-osd-request-roll]');
     const observer = viewport.ResizeObserver ? new viewport.ResizeObserver(resize) : undefined;
     if (tags) observer?.observe(tags);
+    if (requestRoll) observer?.observe(requestRoll);
     for (const list of deck.querySelectorAll<HTMLElement>('.osd-roster,.osd-encounter-list')) observer?.observe(list);
     viewport.addEventListener('resize', resize);
     this.#cleanup = () => {
@@ -131,8 +138,9 @@ export class DeckRosterView {
     summary.textContent = `+${tags.length}`;
     const widths = tags.map((tag) => tag.getBoundingClientRect().width);
     const gap = Number.parseFloat(host.ownerDocument.defaultView!.getComputedStyle(track).gap) || 6;
-    const clearWidth = host.querySelector<HTMLElement>('[data-osd-clear-selection]')!.getBoundingClientRect().width;
-    const available = host.getBoundingClientRect().width - clearWidth - gap;
+    const buttons = host.querySelectorAll<HTMLElement>(':scope > button:not([hidden])');
+    const reserved = [...buttons].reduce((width, button) => width + button.getBoundingClientRect().width + gap, 0);
+    const available = host.getBoundingClientRect().width - reserved;
     const visible = fittingSelectionTags(widths, available, gap, summary.getBoundingClientRect().width);
     for (let index = visible; index < tags.length; index += 1) tags[index]!.hidden = true;
     const remaining = tags.length - visible;

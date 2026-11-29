@@ -618,6 +618,9 @@
     "source": "foundry-modules/monster-spell-resolver/docs/manual.json"
   },
   {
+    "source": "foundry-modules/fvtt-exploration-roll-requests/docs/manual.json"
+  },
+  {
     "source": "foundry-modules/open-session-deck/docs/manual.json"
   },
   {
@@ -867,7 +870,7 @@
     ],
     "outputs": [
       "GM可使用的只读手册窗口。",
-      "Foundry内29个用户条目；完整离线HTML保留40个稳定条目及全部来源。",
+      "Foundry 内显示交付目录指定的用户条目。完整离线 HTML 保留所有已登记条目及其来源。",
       "只读的当前世界安装/启用状态与实际版本。",
       "本地模块ZIP、独立manifest和HTML，以及逐文件身份/校验清单。"
     ],

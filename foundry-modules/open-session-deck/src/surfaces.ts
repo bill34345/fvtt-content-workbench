@@ -1,3 +1,4 @@
+import { createChoicePicker } from '../../choice-picker.ts';
 import { POPOUT_DOCUMENT_PATH, POPOUT_NAME, STYLESHEET_PATH, TEMPLATE_PATH } from './constants.ts';
 import { runDeckUiAction } from './ui-errors.ts';
 
@@ -5,7 +6,17 @@ import { DeckColumnLayout } from './column-layout.ts';
 import { DeckRosterView } from './roster-view.ts';
 import { partySelectionKey } from './operation-selection.ts';
 import { DeckListEllipsis } from './list-ellipsis.ts';
+import { DeckRollRequestPanel } from './roll-requests.ts';
 import type { DeckActorCard, DeckCommand, DeckSnapshot } from './types.ts';
+
+const SWAP_LAYER = '[data-osd-layer="swap"]';
+const SWAP_SUBMIT = '[data-osd-action="swap-initiative"]';
+
+interface SwapDraft {
+  combatUuid: string;
+  values: ReadonlyMap<string, string>;
+  expandedField?: string;
+}
 
 export interface DeckSurfaceHandlers {
   portraitThumbnail?(source: string): string;
@@ -67,6 +78,7 @@ export class PanelSurface {
   #busy = new Set<string>();
   #layout = new DeckColumnLayout();
   #roster = new DeckRosterView();
+  #requests = new DeckRollRequestPanel();
   #ellipsis = new DeckListEllipsis();
 
   constructor(initial: DeckSnapshot, private readonly handlers: DeckSurfaceHandlers) {
@@ -78,11 +90,15 @@ export class PanelSurface {
   get opened(): boolean { return Boolean(this.#app?.rendered); }
 
   async open(): Promise<void> { await this.#app.render({ force: true }); }
-  async close(): Promise<void> { this.#layout.dispose(); this.#roster.dispose(); this.#ellipsis.dispose(); if (this.opened) await this.#app.close(); }
+  async close(): Promise<void> {
+    this.#layout.dispose(); this.#roster.dispose(); this.#ellipsis.dispose(); this.#requests.dispose();
+    if (this.opened) await this.#app.close();
+  }
 
   render(snapshot: DeckSnapshot): void {
     this.#snapshot = snapshot;
     this.#roster.update(snapshot);
+    this.#requests.selectionChanged();
     if (this.opened) void this.#app.render({ force: true }).catch((error: unknown) => {
       ui.notifications?.error?.(`${game.i18n.localize('OSD.Notifications.PanelFailed')}: ${String(error)}`);
     });
@@ -101,6 +117,8 @@ export class PanelSurface {
     if (!ApplicationV2 || typeof HandlebarsApplicationMixin !== 'function') throw new Error('Foundry 14 ApplicationV2 is unavailable.');
     const surface = this;
     return new (class OpenSessionDeckApplication extends HandlebarsApplicationMixin(ApplicationV2) {
+      #swapDraft?: SwapDraft;
+
       static DEFAULT_OPTIONS = {
         id: 'open-session-deck-panel',
         classes: ['open-session-deck', 'osd-panel-window'],
@@ -112,17 +130,25 @@ export class PanelSurface {
 
       async _prepareContext(): Promise<Record<string, unknown>> { return viewContext(surface.#snapshot, false); }
 
+      _replaceHTML(result: Record<string, HTMLElement>, content: HTMLElement, options: unknown): void {
+        this.#swapDraft = captureSwapDraft(content);
+        super._replaceHTML(result, content, options);
+      }
+
       _onRender(context: unknown, options: unknown): void {
         super._onRender(context, options);
-        bindDeckRoot(this.element, surface.handlers);
+        bindDeckRoot(this.element, surface.handlers, this.#swapDraft);
+        this.#swapDraft = undefined;
         surface.#layout.bind(this.element);
-        surface.#roster.bind(this.element, surface.#snapshot, (commands) => surface.handlers.executeBatch(commands), surface.handlers.portraitThumbnail?.bind(surface.handlers));
+        surface.#roster.bind(this.element, surface.#snapshot, (commands) => surface.handlers.executeBatch(commands),
+          surface.handlers.portraitThumbnail?.bind(surface.handlers), () => surface.#requests.selectionChanged());
+        surface.#requests.bind(this.element, () => surface.#roster.selection.selected.map(({ card }) => card.tokenUuid ?? card.uuid));
         surface.#ellipsis.bind(this.element);
         applyBusyWithin(this.element, surface.#busy);
       }
 
       async _onClose(options: unknown): Promise<void> {
-        surface.#layout.dispose(); surface.#roster.dispose(); surface.#ellipsis.dispose();
+        surface.#layout.dispose(); surface.#roster.dispose(); surface.#ellipsis.dispose(); surface.#requests.dispose();
         await super._onClose(options);
       }
     })();
@@ -138,6 +164,7 @@ export class PopoutSurface {
   #busy = new Set<string>();
   #layout = new DeckColumnLayout();
   #roster = new DeckRosterView();
+  #requests = new DeckRollRequestPanel();
 
   constructor(initial: DeckSnapshot, private readonly handlers: DeckSurfaceHandlers) { this.#snapshot = initial; this.#roster.update(initial); }
 
@@ -175,13 +202,13 @@ export class PopoutSurface {
       popup.document.body.className = ['open-session-deck', 'osd-popout-body', ...themeClasses].join(' ');
       popup.document.body.innerHTML = '<main id="open-session-deck-popout" class="osd-popout-root" aria-live="polite"></main>';
       popup.addEventListener('beforeunload', () => {
-        if (this.#window === popup) { this.#layout.dispose(); this.#roster.dispose(); this.#ellipsis.dispose(); this.#window = null; }
+        if (this.#window === popup) { this.#disposeViews(); this.#window = null; }
       }, { once: true });
       await this.#render();
       popup.focus();
       return true;
     } catch (error) {
-      this.#layout.dispose(); this.#roster.dispose(); this.#ellipsis.dispose();
+      this.#disposeViews();
       this.#window = null;
       try { popup.close(); } catch { /* same-origin access was lost */ }
       throw error;
@@ -189,11 +216,12 @@ export class PopoutSurface {
   }
 
   focus(): boolean { if (!this.opened) return false; this.#window!.focus(); return true; }
-  async close(): Promise<void> { this.#layout.dispose(); this.#roster.dispose(); this.#ellipsis.dispose(); if (this.opened) this.#window!.close(); this.#window = null; }
+  async close(): Promise<void> { this.#disposeViews(); if (this.opened) this.#window!.close(); this.#window = null; }
 
   render(snapshot: DeckSnapshot): void {
     this.#snapshot = snapshot;
     this.#roster.update(snapshot);
+    this.#requests.selectionChanged();
     if (this.opened) void this.#render().catch((error) => {
       ui.notifications?.error?.(`${game.i18n.localize('OSD.Notifications.PopoutFailed')}: ${String(error)}`);
       runDeckUiAction(() => this.handlers.openPanel());
@@ -214,10 +242,13 @@ export class PopoutSurface {
     if (typeof renderer !== 'function') throw new Error('Foundry Handlebars renderer is unavailable.');
     const html = await renderer(TEMPLATE_PATH, viewContext(this.#snapshot, true));
     if (generation !== this.#renderGeneration || popup.closed || popup !== this.#window) return;
+    const swapDraft = captureSwapDraft(root);
     root.innerHTML = html;
-    bindDeckRoot(root, this.handlers);
+    bindDeckRoot(root, this.handlers, swapDraft);
     this.#layout.bind(root);
-    this.#roster.bind(root, this.#snapshot, (commands) => this.handlers.executeBatch(commands), this.handlers.portraitThumbnail?.bind(this.handlers));
+    this.#roster.bind(root, this.#snapshot, (commands) => this.handlers.executeBatch(commands),
+      this.handlers.portraitThumbnail?.bind(this.handlers), () => this.#requests.selectionChanged());
+    this.#requests.bind(root, () => this.#roster.selection.selected.map(({ card }) => card.tokenUuid ?? card.uuid));
     this.#ellipsis.bind(root);
     applyBusyWithin(root, this.#busy);
   }
@@ -226,12 +257,16 @@ export class PopoutSurface {
     if (!this.opened) return null;
     try { return this.#window!.document.getElementById('open-session-deck-popout'); }
     catch {
-      this.#layout.dispose(); this.#roster.dispose(); this.#ellipsis.dispose();
+      this.#disposeViews();
       this.#window = null;
       ui.notifications?.warn?.(game.i18n.localize('OSD.Notifications.PopoutDetached'));
       runDeckUiAction(() => this.handlers.openPanel());
       return null;
     }
+  }
+
+  #disposeViews(): void {
+    this.#layout.dispose(); this.#roster.dispose(); this.#ellipsis.dispose(); this.#requests.dispose();
   }
 }
 
@@ -251,12 +286,18 @@ export function updatePortraitImages(root: HTMLElement | null | undefined, sourc
   }
 }
 
-export function bindDeckRoot(root: HTMLElement | null, handlers: DeckSurfaceHandlers): void {
+export function bindDeckRoot(root: HTMLElement | null, handlers: DeckSurfaceHandlers, swapDraft?: SwapDraft): void {
   if (!root) return;
   if (handlers.portraitThumbnail) for (const image of root.querySelectorAll<HTMLImageElement>('img[data-osd-portrait-source]')) {
     if (image.dataset.osdPortraitSource) image.src = handlers.portraitThumbnail(image.dataset.osdPortraitSource);
   }
+  const restored = swapDraft && restoreSwapValues(root, swapDraft);
   syncControls(root);
+  if (restored) {
+    openLayer(root, 'swap');
+    const control = restored.find(select => select.name === swapDraft?.expandedField);
+    control?.nextElementSibling?.querySelector<HTMLButtonElement>('.fvtt-choice-trigger')?.click();
+  }
   if (root.dataset.osdBound === 'true') return;
   root.dataset.osdBound = 'true';
   bindDeckMenus(root);
@@ -312,14 +353,15 @@ export function bindDeckRoot(root: HTMLElement | null, handlers: DeckSurfaceHand
 }
 
 function bindDeckMenus(root: HTMLElement): void {
+  const deckMenu = 'details.osd-status-picker,details.osd-more-values,details.osd-encounter-tools,details.osd-operation-menu';
   root.addEventListener('toggle', (event) => {
     const target = event.target as HTMLElement;
     if (target.hasAttribute('popover')) {
-      const details = target.closest('details');
-      if (details && !target.matches(':popover-open')) details.open = false;
+      const details = target.parentElement as HTMLDetailsElement | null;
+      if (details?.matches(deckMenu) && !target.matches(':popover-open')) details.open = false;
       return;
     }
-    if (!target.matches('details.osd-status-picker,details.osd-more-values,details.osd-encounter-tools,details.osd-operation-menu')) return;
+    if (!target.matches(deckMenu)) return;
     const details = target as HTMLDetailsElement;
     const menu = details.querySelector<HTMLElement>(':scope > div')!;
     if (!details.open) {
@@ -427,12 +469,37 @@ async function swapInitiative(root: HTMLElement, button: HTMLButtonElement, hand
   const layer = button.closest<HTMLElement>('[data-osd-layer]');
   const first = layer?.querySelector<HTMLSelectElement>('[name="swapFirst"]');
   const second = layer?.querySelector<HTMLSelectElement>('[name="swapSecond"]');
+  if (layer) layer.dataset.osdSwapSubmitted = 'true';
   await handlers.execute({
     id: 'combat.swap-initiative',
     combatUuid: button.dataset.combatUuid,
     combatantId: first?.value,
     secondCombatantId: second?.value,
   });
+}
+
+function captureSwapDraft(root: HTMLElement): SwapDraft | undefined {
+  const layer = root.querySelector<HTMLDialogElement>(SWAP_LAYER);
+  if (!layer?.open || layer.dataset.osdSwapSubmitted === 'true') return;
+  const combatUuid = layer.querySelector<HTMLButtonElement>(SWAP_SUBMIT)?.dataset.combatUuid;
+  if (!combatUuid) return;
+  const selects = [...layer.querySelectorAll<HTMLSelectElement>('select[data-osd-choice-label]')];
+  return {
+    combatUuid,
+    values: new Map(selects.map(select => [select.name, select.value])),
+    expandedField: selects.find(select =>
+      select.nextElementSibling?.querySelector('.fvtt-choice-trigger[aria-expanded="true"]'))?.name,
+  };
+}
+
+function restoreSwapValues(root: HTMLElement, draft: SwapDraft): HTMLSelectElement[] | undefined {
+  const layer = root.querySelector<HTMLElement>(SWAP_LAYER);
+  const submit = layer?.querySelector<HTMLButtonElement>(SWAP_SUBMIT);
+  if (!layer || !submit || submit.disabled || submit.dataset.combatUuid !== draft.combatUuid) return;
+  const selects = [...layer.querySelectorAll<HTMLSelectElement>('select[data-osd-choice-label]')];
+  if (selects.some(select => ![...select.options].some(option => option.value === draft.values.get(select.name)))) return;
+  for (const select of selects) select.value = draft.values.get(select.name)!;
+  return selects;
 }
 
 function reopenDetails(root: HTMLElement, preserveKey?: string): void {
@@ -444,8 +511,18 @@ function reopenDetails(root: HTMLElement, preserveKey?: string): void {
 }
 
 function syncControls(root: HTMLElement): void {
-  for (const select of root.querySelectorAll<HTMLSelectElement>('select[data-selected]')) {
-    if ('value' in select) select.value = select.dataset.selected ?? '';
+  for (const select of root.querySelectorAll<HTMLSelectElement>('select[data-osd-choice-label]')) {
+    if (select.nextElementSibling?.classList.contains('fvtt-choice-field')) continue;
+    const boundary = select.closest<HTMLElement>('dialog');
+    if (!boundary) continue;
+    const { field } = createChoicePicker(select.ownerDocument, {
+      label: select.dataset.osdChoiceLabel!,
+      entries: [...select.options].map(option => ({ key: option.value, label: option.label })),
+      value: select.dataset.selected ?? select.value,
+      boundary,
+      onChange: key => { select.value = key; },
+    });
+    select.after(field);
   }
   for (const death of root.querySelectorAll<HTMLElement>('.osd-death')) {
     if (typeof death.querySelectorAll !== 'function') continue;

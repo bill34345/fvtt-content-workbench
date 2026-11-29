@@ -1,0 +1,26 @@
+{
+  "id": "fvtt-exploration-roll-requests",
+  "title": "检定请求 Exploration Roll Requests",
+  "description": "Request native dnd5e rolls for selected tokens. / 为选中棋子发起原生 dnd5e 投骰请求。",
+  "version": "0.1.0",
+  "compatibility": {
+    "minimum": "14.370",
+    "maximum": "14.999"
+  },
+  "esmodules": ["scripts/index.js"],
+  "styles": [{ "src": "styles/requests.css" }],
+  "languages": [
+    { "lang": "en", "name": "English", "path": "lang/en.json" },
+    { "lang": "cn", "name": "简体中文", "path": "lang/zh-CN.json" },
+    { "lang": "zh-CN", "name": "简体中文", "path": "lang/zh-CN.json" }
+  ],
+  "relationships": {
+    "systems": [
+      {
+        "id": "dnd5e",
+        "type": "system",
+        "compatibility": { "minimum": "6.1.1", "maximum": "6.999.999" }
+      }
+    ]
+  }
+}

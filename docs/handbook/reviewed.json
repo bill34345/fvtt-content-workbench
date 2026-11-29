@@ -60,9 +60,9 @@
     "note": "核对 Foundry Ops 指令。测试直接使用 bun，最低版本由根 README 统一说明。安全包装、隔离目录和生产边界沿用原说明。"
   },
   "verification-development": {
-    "fingerprint": "7ba4ddfe772765bac56fcb28bf360ce0bb28cb63de00392683810f302b86fe34",
-    "reviewedOn": "2026-11-28",
-    "note": "核对根 README 与手册维护流程。开发和检查直接使用 bun，手册构建与检查使用同一版本。覆盖率配置和本地检查命令无变化。"
+    "fingerprint": "620f9ce9c5b7933e42df73a12f4355b202726932dc2429453c35a59534ff830d",
+    "reviewedOn": "2026-11-29",
+    "note": "核对合并后的根 README、手册维护流程与 package.json。开发和检查直接用符合最低版本的 Bun。检定请求保留独立构建、测试和类型检查，Foundry 模组类型检查仍包含它，覆盖率入口沿用现有说明。"
   },
   "human-encounter-intake": {
     "fingerprint": "fd982d87eb2626cffd58df8ed757b60dc557c595be683e9dc6d3d9293eb8f04e",
@@ -169,10 +169,15 @@
     "reviewedOn": "2026-11-13",
     "note": "核对Core和dnd5e原生6主版本准入、旧配对及目标世界法术解析边界。"
   },
+  "fvtt-exploration-roll-requests": {
+    "fingerprint": "1eb8b1a46dfc01a0fdd36178b4e49407248084e887a56d2a94dd42f0bfd03f37",
+    "reviewedOn": "2026-11-25",
+    "note": "核对骰种、项目和可见性的统一弹层、字段对齐和技能分组。"
+  },
   "open-session-deck": {
-    "fingerprint": "5564912eceff1b9e9e5b4caeef15bd407b6c67442c41ddb5c43863cfd417014d",
-    "reviewedOn": "2026-11-17",
-    "note": "核对现有 Deck GM 操作和原生 6 版本准入，保留历史玩法范围。"
+    "fingerprint": "0ee25076f5cb0b0458393905f045d33e10cdef1fec1e3dabbc9d4da97cab5548",
+    "reviewedOn": "2026-11-25",
+    "note": "核对交换先攻选人步骤与同场战斗刷新时的界面保留规则。"
   },
   "session-monitor": {
     "fingerprint": "202457acb342f7b9c528033d3f03f09087bf068c2c56b216ac7a30cbd8591318",
@@ -195,8 +200,8 @@
     "note": "核对战斗补丁和历史 DAE 的独立入口，以及主项目保留的 Classpack 与联调夹具。"
   },
   "fvtt-suite-console": {
-    "fingerprint": "214e0cc12da041f5b1cf4d3a65c623650c368f9e35deefef8fd51b783fe4f44a",
-    "reviewedOn": "2026-11-28",
-    "note": "核对模块开发说明。移除专用 Bun 版本要求，沿用根 README 的最低版本与现有构建命令。"
+    "fingerprint": "231e7f3eaf31fbe539e71a2da12f2935390a6e1d958d136abd5ab3d554a525ba",
+    "reviewedOn": "2026-11-29",
+    "note": "核对合并后的合集说明、安装说明和手册交付清单。Bun 最低版本引用根 README，构建命令照常。探险检定请求同时收入 Foundry 用户目录和离线目录，沿用交付清单的筛选规则。"
   }
 }
