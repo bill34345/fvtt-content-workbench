@@ -26,6 +26,12 @@ export async function buildModule(): Promise<{ moduleRoot: string; zipPath: stri
   await cp(resolve(source, 'module.json'), resolve(moduleRoot, 'module.json'));
   await cp(resolve(source, 'lang'), resolve(moduleRoot, 'lang'), { recursive: true });
   await cp(resolve(source, 'styles'), resolve(moduleRoot, 'styles'), { recursive: true });
+  const stylesheet = resolve(moduleRoot, 'styles/open-session-deck.css');
+  const styles = await Promise.all([
+    readFile(stylesheet, 'utf8'),
+    readFile(resolve(root, '../choice-picker.css'), 'utf8'),
+  ]);
+  await writeFile(stylesheet, styles.join('\n'));
   await cp(resolve(source, 'assets'), resolve(moduleRoot, 'assets'), { recursive: true });
   await cp(resolve(source, 'templates'), resolve(moduleRoot, 'templates'), { recursive: true });
   await cp(resolve(root, 'README.md'), resolve(moduleRoot, 'README.md'));

@@ -97,7 +97,7 @@ export function resolveConfiguredClassicLevelEntry(repoRoot: string, labRoot: st
 }
 
 function configuredFoundryVersion(environment: Environment): string {
-  if (environment.FVTT_OPS_MIRROR_FOUNDRY_VERSION?.trim()) throw new Error('FVTT_OPS_MIRROR_FOUNDRY_VERSION is retired; use FVTT_OPS_DEVELOPMENT_FOUNDRY_VERSION for development 30001. ServerMirror is 30004.');
+  if (environment.FVTT_OPS_MIRROR_FOUNDRY_VERSION?.trim()) throw new Error('FVTT_OPS_MIRROR_FOUNDRY_VERSION is retired; use FVTT_OPS_DEVELOPMENT_FOUNDRY_VERSION for development 30001.');
   const version = environment[BLOOD_HUNTER_ENVIRONMENT.developmentFoundryVersion]?.trim() || '14.370';
   if (!/^14\.\d+$/.test(version) || Number(version.split('.')[1]) < 368) throw new Error(`${BLOOD_HUNTER_ENVIRONMENT.developmentFoundryVersion} requires Core 14.368 or later within Core 14.`);
   return version;

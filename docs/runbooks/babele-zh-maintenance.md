@@ -34,7 +34,7 @@ python -B "I:/OpenCode/fvtt-babele-zh-maintenance/maintain.py" update
 - AI翻译术语参考位于独立项目 `glossary/`：先读README、core-terms.md和overrides.csv，专名按类别/版次/原书查terms.csv，多义项查variants.csv。来源为用户指定的DND五版不全书CHM；Force伤害类型为力场。术语表不改机器枚举，也不会自动本地化系统生成的Force标签，见本项目 `docs/reviews/2026-10-25-babele-force-label-and-glossary-boundary.md`。
 - 按用户选择，自用包取消上游 manifest/download 更新地址，后续通过维护项目更新；包内保留原上游清单和来源。
 - 原有 Babele 2.9.1 的315项数据引擎检查属于旧独立包。2026-10-25的新合并包已在第三干净环境 Core14.368 / dnd5e6.0.6 / cn中完成水晶浩劫21法术API和来源语义对照，并检查5种原生说明界面、4个效果页/图片及召唤链接实际点击。
-- 第三环境为 `F:\FoundryLab\foundry-v14\data\babele-clean-v14`，用户地址 `http://babele-clean.localhost:30003`，实际仅监听127.0.0.1。独立主机名隔离多实例同名登录Cookie；只换端口不能隔离Cookie，无需修改hosts。仅安装水晶浩劫、Babele、合并汉化包及必要依赖；本轮没有安装、重启或改动Next/Mirror。
+- 首版 Babele 专用验收实例已于 2026-11-26 退役。后续汉化验收按任务复用现有本地实例。30003 默认指 `127.0.0.2:30003`，转发线上 8080 的生产只读 MCP。
 - 本轮修复召唤Actor链接、4个效果图片、蓝宝石尘30秒对应轮数，以及dnd5e6.0.6将0.5分钟显示为1分钟的问题。显示适配器只改指定来源的卡片文字，时长数据不变；系统升级后须复核守卫。
 - 2026-11-22蓝宝石尘显示适配器已在Core14.370／dnd5e6.1.1的30002用原合集Item原生卡复验：显示30秒，保存值为字符串0.5、运行值为数字0.5，单位均为minute。同一适配器已同步30001及8080；线上只核对部署文件与服务状态，不作线上玩法接受。具体范围见[本轮手册核对](../acceptance/2026-11-22-owned-modules-611-handbook.md)。历史6.0.6接受保持原身份；后续系统升级仍须复核。
 - 源文3处问题已由用户裁定：水晶冲击示例为2d4力场加2d6穿刺；黄玉壁垒统一墙体指代；水晶与镜像仅范围伤害结束。实际包与复验进度见独立项目 `docs/clean-lab-acceptance.md`，不能将首轮旧哈希的通过直接推广到新正文。

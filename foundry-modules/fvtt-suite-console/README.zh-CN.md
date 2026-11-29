@@ -25,7 +25,7 @@
 
 ## 开发与构建
 
-在仓库根目录使用根 README 指定的本地开发运行时 Bun 1.3.14：
+在仓库根目录直接运行以下命令。Bun 最低版本见[安装](../../README.md#安装)。
 
 ```powershell
 bun run test:suite-console
@@ -36,7 +36,7 @@ bun run verify-release:suite-console
 
 构建先检查手册人工 review 是否有效，再导出 Foundry 投影，把正文编入浏览器脚本。模块产物位于 `foundry-modules/fvtt-suite-console/dist/module`；`build-identity.json`记录投影、正文、脚本、样式和离线 HTML 身份。在仓库根目录运行 `bun run release:suite-console` 会生成确定性模块 ZIP、独立 manifest、独立完整 HTML、校验和与本地交付候选清单；它不安装模块、不访问世界。
 
-当前主要开发环境为原Mirror30001的Core14.370／dnd5e6环境；30004保持原状，生产不动。本轮按维护任务核对过的候选清单、目标ownership与逐文件摘要更新30001既有手册包，不创建备份。构建和发布候选本身不安装模块。
+既有手册包更新记录使用了 30001 的 Core 14.370／dnd5e 6 环境。该次更新核对了候选清单、目标归属与逐文件摘要，未创建备份。构建和发布候选本身不安装模块。
 
 下列命令仍是显式ServerNext的首次安装入口，用于保留的旧6.x实例，不指向30001；已有目标会拒绝覆盖。先核对本次选定实例、进程和实际版本，再按对应维护流程安装：
 

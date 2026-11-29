@@ -31,6 +31,9 @@ describe('Open Session Deck build', () => {
     expect(popoutDocument).toContain('<!doctype html>');
     expect(popoutDocument).toBe(await readFile(resolve(import.meta.dir, '../src/templates/popout.html'), 'utf8'));
     expect(result.files).toContain('styles/open-session-deck.css');
+    const deckCss = await readFile(resolve(import.meta.dir, '../src/styles/open-session-deck.css'), 'utf8');
+    const pickerCss = await readFile(resolve(import.meta.dir, '../../choice-picker.css'), 'utf8');
+    expect(await readFile(resolve(result.moduleRoot, 'styles/open-session-deck.css'), 'utf8')).toBe(`${deckCss}\n${pickerCss}`);
     for (const name of ['paper', 'leather', 'bookcloth', 'rivet', 'paper-edge', 'tab']) {
       expect(result.files).toContain(`assets/ledger-${name}.webp`);
       expect(await readFile(resolve(result.moduleRoot, `assets/ledger-${name}.webp`))).toEqual(await readFile(resolve(import.meta.dir, `../src/assets/ledger-${name}.webp`)));

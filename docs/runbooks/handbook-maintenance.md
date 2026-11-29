@@ -16,15 +16,15 @@
 - `docs/handbook/delivery.json`：显式划分Foundry用户条目与离线专用条目，排除项登记原因；每个稳定ID必须且只能登记一次，不影响完整离线目录和watch覆盖。
 - `packages/suite-handbook/`：browser-safe内容契约、搜索、局部导航和阅读视图；只操作传入的root，不访问Foundry数据、URL、存储或全局主题。
 - `docs/handbook/standalone.ts`：静态页面宿主，负责hash/history、页面标题、本机主题、全局快捷键和剪贴板；窗口关闭时可释放订阅。
-- `docs/handbook/template.html`、`style.css`、`client.js`：离线页面模板、静态样式与启动入口。构建时用根README指定的本地开发运行时Bun 1.3.14打包为内联脚本；打开成品仍不需要Bun。
+- `docs/handbook/template.html`、`style.css`、`client.js`：离线页面模板、静态样式与启动入口。构建时直接用 `bun` 打包内联脚本，最低版本见[安装](../../README.md#安装)。构建和检查使用同一 Bun 版本，打包器版本可能影响生成的脚本文本。打开成品仍不需要 Bun。
 - `docs/handbook/build.mjs`：构建与只读一致性检查，不修改生成器和 Foundry。
-- 根 `工具手册.html`：确定性生成、随功能一起提交的用户交付物，不能手工修补。
+- 根 `工具手册.html`：由手册来源和当前 Bun 生成、随功能一起提交的用户交付物，不能手工修补。
 
 ## 两种宿主的同源交付
 
 静态HTML与Foundry窗口复用`mountHandbook(root, content, host)`。共享包返回`navigate(entryIdOrRoute, section?)`与`dispose()`；默认宿主使用局部按钮和内存状态。只有standalone adapter负责浏览器URL、标题和主题保存。命令是文字，只能经明确点击复制；阅读/导航不启动工具。
 
-内容只在catalog、尚未迁移的modules条目或owner的manual.json维护，不另建Foundry正文。构建使用`schemaVersion: 1`；完整HTML保留全部40个稳定ID与来源，Foundry根据delivery策略选29个用户条目，并只带它们引用的sources/reviews。10个工程/历史入口仍在完整离线手册。内部模块ID读取实际manifest（支持src或根module.json）；Midi-QOL显式映射上游ID，外部候选没有单一runtime ID。缺失的内部manifest不猜目录名。
+内容只在catalog、尚未迁移的modules条目或owner的manual.json维护。构建使用`schemaVersion: 1`。完整HTML保留已登记的所有稳定ID与来源。Foundry按delivery读取用户条目及其引用的sources/reviews，工程和历史入口在完整离线手册中可查。内部模块ID读取实际manifest（支持src或根module.json）。Midi-QOL显式映射上游ID。外部候选没有单一runtime ID。缺失的内部manifest不猜目录名。
 
 Foundry更新页显示工具用途摘要和说明核对日期，适用版本/实际接受仍由具体条目说明。详细作者review note只进入完整离线投影；Foundry导出将其替换为同条目的用户摘要，保留原核对日期和fingerprint，不把工程过程塞进用户更新卡片，也不改写原始review记录。
 
@@ -41,7 +41,7 @@ H1完成共享包和静态宿主；H2在`foundry-modules/fvtt-suite-console/`接
 
 H4通过`release:suite-console`准备本地交付：模块ZIP仅5个白名单文件，独立同字节manifest、完整HTML、SHA256SUMS和release-candidate.json位于本模块dist/release。完整HTML不进入模块ZIP或安装目录。真实build先检查review与根HTML同步，再编译Foundry投影；`verify-release:suite-console`做实际档案/CRC/逐文件字节/hash/两次确定性检查。路径链接/硬链接或未知输出拒绝，不清空目录。正式品牌/授权/渠道/下载地址未定时，只能称本地候选，不能编造在线安装地址或宣称公开发行。
 
-共享视图的`surface`区分静态与Foundry重开/更新说明；默认静态行为保持。Foundry host只提供根内滚动、内存主题与剪贴板，不提供URL/title/全局shortcut订阅或持久设置写入。新模块必须新增独立目录条目；当前目录合计40项，保留master新增的中文Babele维护入口及原有稳定ID。
+共享视图的`surface`区分静态与Foundry重开/更新说明；默认静态行为保持。Foundry host只提供根内滚动、内存主题与剪贴板，不提供URL/title/全局shortcut订阅或持久设置写入。新模块需要独立目录条目，已有入口沿用原稳定ID。
 
 ## 按实际变化同步手册
 

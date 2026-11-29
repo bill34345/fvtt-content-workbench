@@ -45,6 +45,8 @@ The initial main panel is at most 1360×860 with an approximately 55:45 split an
 
 Status names follow the interface language instead of exposing internal IDs; vision detection markers are not listed as character conditions. Party and encounter headings share the same column widths as their scrolling rows, with sticky headings and centered HP labels/readouts.
 
+When Exploration Roll Requests is enabled, use Request Roll in the bottom selection bar. The confirmation follows the checked creatures until you send it. Skill choices are grouped by their associated ability. The progress section counts requests that are still in the current list and opens after sending. It stays available between selections and turns. In the two-column layout it sits below the party roster, leaving round information, turn controls and initiative in the full encounter column. In a narrow window it sits below the active tab's roster and scrolls independently.
+
 ## Undo
 
 The panel and same-session popout share a last-in-first-out undo history on the current GM page. Numerical values, conditions, concentration, death saves, initiative, visibility and combat turn changes run immediately without browser confirmation dialogs. A batch occupies one history entry. Restoration includes native dependent documents, resource recovery, expired effects, movement history and world time observed during the operation.
@@ -68,6 +70,12 @@ The dock has five groups: Life (amount-based damage/healing and a separate tempo
 Actor value and condition operations apply once per Actor UUID, so selecting the same linked Actor more than once does not repeat damage. Unlinked NPC Token actors remain independent. Encounter operations apply per selected Combatant; a party Actor without a corresponding encounter participant is not included in those operations. A batch is one undo entry.
 
 The selected-target strip never wraps. Targets that do not fit are collected behind a +N overflow control, where the complete selected list can be inspected and individual targets removed. The count, Clear and Undo remain available. Changing the current acting creature, including changes made in Foundry's native Combat Tracker, clears all checked targets. Ordinary HP or status refreshes preserve them. This interaction is shared by the main panel and popout.
+
+## Roll requests
+
+On Core 14.370 with dnd5e 6.1.1, enable the optional Exploration Roll Requests module. Check the characters in Party or Encounter, expand **Roll Requests** at the top of Deck, and click **Request Roll for Selected Characters**. Confirm the roster, choose a skill, ability check, or saving throw, and optionally set a note, DC, or roll visibility before clicking **Send Request**. Selected encounter tokens keep their token identity. Roster-only characters are tracked by Actor.
+
+The Deck panel, browser popout, and map show the same current requests. You can add or remove participants, end a request early, or dismiss it. **Roll for Character Now** in the popout immediately uses the character's native modifiers and the request's visibility. Players open their usual dnd5e roll dialog from the request card or chat.
 
 ## Development
 

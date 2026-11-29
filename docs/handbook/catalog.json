@@ -740,7 +740,7 @@
       },
       {
         "title": "选择已核对的本地实例",
-        "text": "开发环境是 30001，ServerMirror 是 30004。按操作者配置和维护记录核对实例、PID、实际路径与占用，包安装和启停使用该实例已验证的维护入口。"
+        "text": "开发和验收使用适合任务的现有本地实例 30001 或 30002。按操作者配置和维护记录核对实例、PID、实际路径及占用，包安装和启停使用所选实例的已验入口。"
       }
     ],
     "outputs": [
@@ -796,9 +796,17 @@
     ],
     "steps": [
       {
+        "title": "用 rng-vfx 制作项目动效",
+        "text": "在已包含该项目技能的工作区选择或输入 $rng-vfx。先用真实地图和棋子缩放草演关键动作，再做透明前后图层，并用同机位原速比较首版和候选。配套离线工具需 Python、Pillow 与 FFmpeg，运行时接入的结果另行验证。旧流程与案例可查阅归档。"
+      },
+      {
         "title": "从共享 master 发布",
         "text": "在主工作区安装本仓库的推送前检查。功能在工作分支验证后合回本地 master，整批获准发布时直接用 git push origin master，提交编号原样保留。只有部分已合入提交获准发布时，使用 publish:github 按编号预览和定向推送。个人环境和自用资料保存在本地。",
         "command": "bun run publish:github -- install --apply"
+      },
+      {
+        "title": "收尾清理本地遗留物",
+        "text": "主动盘点并清理本任务产生的临时文件、验证产物和依赖。工作区已合入本地目标分支、没有独有内容且无人使用时，用 git worktree remove 移除。无需等待 push。"
       },
       {
         "title": "核对怪物来源入口",
@@ -852,7 +860,7 @@
       },
       {
         "title": "验证共用验收工具",
-        "text": "先核对根README指定的本地Bun运行时并供本批子进程复用。安全包装入口覆盖选择声明/执行范围、旧证据、旧请求兼容及路径/超时边界。test:acceptance-workflow 定点验证文件侧执行、收据读回和未知执行不重放；test:acceptance-inspection 只跑状态与保留检查，三个慢Git用例各有15秒预算。先修同类定点问题，再按必要整合边界运行相关组；Next批次和清理归属仍可分别使用原聚焦入口，均不因此执行真实清理。",
+        "text": "直接使用 bun，最低版本见根 README 的安装说明；本批子进程沿用同一运行时。安全包装入口覆盖选择声明/执行范围、旧证据、旧请求兼容及路径/超时边界。test:acceptance-workflow 定点验证文件侧执行、收据读回和未知执行不重放；test:acceptance-inspection 只跑状态与保留检查，三个慢Git用例各有15秒预算。先修同类定点问题，再按必要整合边界运行相关组；Next批次和清理归属仍可分别使用原聚焦入口，均不因此执行真实清理。",
         "command": "bun run test:acceptance-tools"
       },
       {
@@ -971,7 +979,7 @@
       },
       {
         "title": "验证共享手册或导出同源内容",
-        "text": "维护阅读视图或静态宿主时使用。以根README指定的本地运行时Bun 1.3.14验证局部状态、生命周期与宿主边界；来源人工核对有效后才导出JSON。导出供后续Foundry模块构建使用，本身不安装模块或连接世界。",
+        "text": "维护阅读视图或静态宿主时使用。直接使用 bun 验证局部状态、生命周期与宿主边界；来源人工核对有效后才导出JSON。导出供后续Foundry模块构建使用，本身不安装模块或连接世界。",
         "command": "bun run test:suite-handbook\nbun run typecheck:handbook\nbun run handbook:export"
       },
       {
@@ -1002,7 +1010,7 @@
       "46项统一整改的历史目标与实际通过范围按日期记录；2026-10-28复审仍发现删除能力、退成文字、错误新增效果及交付边界缺口，修复结果见最新验收。已有Actor应保持可获取，局部诊断和GM采用分别记录；原历史PASS不覆盖后续发现。",
       "2026-10-28对46项复审发现的10类缺陷及2项边界逐项修复，使用原样冻结回复、单变量派生与机制反例分别验证。修后独立复审发现三处残留并关闭。真实Mirror只验证本轮列明的导入、配置、刷新和精确恢复；没有新增模型或战斗调用。原答与失败产物原位保持，不把局部通过推广为任意文本、全部46项组合或其他版本通过。",
       "107条既有类型错误在类型修复阶段已清零；该阶段发现的22项行为失败另经逐项复审与消融实验，续修采用独立窄入口，原答和失败原件保留。宽入口还可能包含范围外旧断言失败，不能将窄组通过写成全仓CI通过；具体结果以本轮验收为准。",
-      "本地开发与检查使用Bun 1.3.14，版本要求见根README；GitHub自动CI及专用配置已移除。覆盖率按明确profile选择测试清单，保留单进程报告和既有阈值；总进程有840秒watchdog，单案与子操作限额继续保留。CLI子进程同时读取标准输出与错误输出，并在超时后回收。已通过的实机E2E可按产物与环境身份复用。",
+      "本地开发与检查直接使用 bun，最低版本见根 README 的安装说明；GitHub自动CI及专用配置已移除。覆盖率按明确profile选择测试清单，保留单进程报告和既有阈值；总进程有840秒watchdog，单案与子操作限额继续保留。CLI子进程同时读取标准输出与错误输出，并在超时后回收。已通过的实机E2E可按产物与环境身份复用。",
       "内部 package 是共享能力，不是每个都需要单独启动；共享手册、Forge 浏览器 runtime、法术契约与血猎手数据包由对应产品入口使用。",
       "ServerNext历史收尾见2026-10-05记录及迁移总表，当前渐进重构和6.0.6前置见合集执行总账/支持矩阵。历史源码与框选同步增量已纳入本地整合；本地合并、远端推送、包安装与实机接受分别核对。6.0.2专属运行合同不能直接用于6.0.5或6.0.6。"
     ],
@@ -1018,6 +1026,7 @@
       "master"
     ],
     "sources": [
+      "docs/reviews/2026-11-26-rng-vfx-adoption.md",
       "docs/generated-actor-verification.md",
       "docs/acceptance/current-support-matrix.md",
       "docs/REFERENCE_INDEX.md",
@@ -1038,9 +1047,11 @@
       "docs/acceptance/2026-10-29-forge-three-followup-fixes.md",
       "docs/reviews/2026-09-22-creature-item-authoring-opportunities.md",
       "docs/reviews/2026-09-24-dnd2024-statblock-preview-reference.md",
-      "docs/acceptance/2026-11-13-native-dnd5e6.md"
+      "docs/acceptance/2026-11-13-native-dnd5e6.md",
+      "docs/runbooks/worktree-development.md"
     ],
     "watch": [
+      "docs/reviews/2026-11-26-rng-vfx-adoption.md",
       "package.json",
       "src/tools/",
       "scripts/",
@@ -1527,7 +1538,7 @@
     "limits": [
       "只在明确命令触发时访问上游，无后台监听或定时任务。",
       "自用包取消上游更新地址，后续经维护项目更新；构建不自动安装 Foundry 或发布 Git。",
-      "第三干净环境http://babele-clean.localhost:30003用于水晶浩劫法术和怪物汉化验收；已验范围见独立项目docs/clean-lab-acceptance.md与docs/crystal-monsters.md。独立主机名隔离登录Cookie，Next/Mirror未改动。",
+      "汉化实机验收按任务复用现有本地 Foundry 实例。首版专用验收实例已退役，水晶浩劫法术和怪物的历史验收范围见独立项目 docs/clean-lab-acceptance.md 与 docs/crystal-monsters.md。",
       "汉化接受不覆盖施法/战斗自动化、整本Adventure或全部上游译文。蓝宝石尘显示适配器已在Core14.370／dnd5e6.1.1的30002原合集卡实测显示30秒，保存值仍为0.5分钟；同构建已同步30001和8080，线上仅核对部署文件及服务状态。后续升级仍需复核。",
       "本手册仅维护外部项目入口；该项目源码、测试与架构在其独立仓库维护。",
       "生物及所有独立特性/动作/物品名称必须为中文后空格接英文；当前水晶浩劫已按此修正，保留英文不等于所有动画精确匹配已兼容，详见独立项目docs/bilingual-names.md。",
@@ -1605,7 +1616,7 @@
     "summary": "统一 Foundry MCP 只在调用时连接指定环境；按需准备本地服务和专用 GM 页面，实际读取正确世界后再开展工作。",
     "when": "开发或验收需要通过 Mirror / ServerNext MCP 读取游戏资料，或出现模块未连接时使用。",
     "requires": [
-      "Bun1.3.14、本地 Lab 路径与当前 worktree 的 .codex/config.toml 绝对路径。",
+      "bun（最低版本见根 README 的安装说明）、本地 Lab 路径与当前 worktree 的 .codex/config.toml 绝对路径。",
       "正常登录的任务专用 GM 页面；与现有任务协调共享实例占用。",
       "统一入口从 FOUNDRY_MCP_CONFIG 读取环境清单；本机该仓库的新 worktree 自动继承主目录配置。旧工作区尚未集成新版准备工具时，使用已部署的独立 codex-readiness.ts 入口。",
       "首次安装 worktree 初始化器需要 Git、Python3.11及以上，以及主目录已启用 foundry、禁用原三入口的本机配置。"

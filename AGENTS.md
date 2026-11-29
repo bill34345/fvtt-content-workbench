@@ -32,10 +32,14 @@ Matt Pocock 的工程技能发布规格、写票据或读取票据时，按[本�
 
 - 只读与仅使用现有工具的个人资料转换可在主工作区进行。个人输入、生成结果及相关诊断存放在仓库外固定目录 `I:\OpenCode\fvttV12JsonGenerator-data`，不创建 worktree，不纳入 Git；布局与命令见 `docs/runbooks/worktree-development.md` 的“纯资料转换”。
 - 修改仓库代码、提示词、配置、模板、测试或文档时，按 `docs/runbooks/worktree-development.md` 使用唯一 sibling worktree 和 `codex/<timestamp>-<task-slug>` 分支；先查 status/worktree，从已提交 master 建立。若依赖主区未提交成果，交由用户决定如何整合；不自动 stash、提交或丢弃用户改动。
-- commit、合并和 push 需要明确发布授权。发布前确认主索引为空、改动与既有 dirty/untracked 路径不重叠且用户基线可保持；不从其他 worktree 背后移动 master。仅当本任务 worktree clean、已按授权集成并推送且无人使用时清理。
-- 已有 tracked 文件的删除需明确授权；未知既有 untracked 文件保留。本任务临时产物核对绝对路径和归属后可清理，遵守全局禁止强制删除规则。
+- commit、合并和 push 需要明确发布授权。发布前确认主索引为空、改动与既有 dirty/untracked 路径不重叠且用户基线可保持；不从其他 worktree 背后移动 master。
+- 任务收尾时主动盘点并清理本任务产生的本地遗留物。先核对绝对路径和归属，保留交付物与需要留存的证据。本任务 worktree 已合入本地目标分支、没有独有内容且无人使用时移除，无需等待 push。核对步骤见[工作区收尾](docs/runbooks/worktree-development.md#5-清理)。
+- 已有 tracked 文件的删除需明确授权。未知既有 untracked 文件保留。清理遵守全局禁止强制删除规则。
 - 本机和线上不创建备份，不以副本、隐藏目录或回滚目录绕过。已授权生产操作不以在线人数为零作门槛；记录目标、前后清单、SHA-256、进程、端口与日志。失败时停止并报告，等待新的修复授权。
 - 本地 v14 Lab 按[环境身份](docs/runbooks/foundry-environment-maintenance.md#环境身份)选择；核对 PID、端口、路径和运行者后可自主测试。被他人占用则协调等待，不停止其进程，不复制另一套 Lab。世界选择与恢复见 `tools/foundry-ops/AGENTS.md`。
+- Foundry Mod 常规验收复用 `30001 / cor-cotn`，使用本轮可清理的场景、角色和棋子。禁止自行在 Foundry 实例内新建测试世界。30003 默认指 `127.0.0.2:30003`，转发线上 8080，供生产只读 MCP 使用。汉化验收复用适用的现有环境。
+- 生产 GM 登录走 `http://127.0.0.2:30003/join`。30003 是线上 8080 的本机转发入口。先核对目标世界，再从 Windows 凭据管理器通过 `H:/CodexData/private-tools/foundry-gm-credential.py` 读取该世界的生产 GM 凭据，自行登录。可用 `metadata` 检查条目，用 `read-for-login` 在执行器进程内捕获凭据。登录工具受阻时报告具体卡点，凭据留在本机，不要求用户重复提供登录方式或代为登录。
+- 同一版 Mod 已在非生产环境完成功能验收时，部署到线上 8080 后只读回目标世界的模组启用状态，复用非生产验收。确认已启用后再按[工作区收尾](docs/runbooks/worktree-development.md#5-清理)处理。
 - 生产只允许已授权的远程 `8080`，`51020` 只读。生产 inventory/acquire 无需逐次询问，但须核对目标并使用 `--apply`、`--allow-production-read` 和外部 `FVTT_OPS_PRODUCTION_*` 配置。生产写入需当次明确授权；不得直接编辑运行中世界 LevelDB、升级 Foundry/dnd5e 或触碰未授权实例。
 - Foundry、Chrome 工作不设固定总时长上限；单操作仍有超时，无新证据不重复尝试。四小时或其他长时测试仅在用户明确要求相应长时验收时运行。破坏性 fixture 的可写 app/data/world/backup/evidence 仅在本次随机临时根，不能使用持久 Lab 或 reference cache。
 - 凭据、Cookie、浏览器 profile、私钥、真实生产目标和未脱敏日志不进入仓库、fixture 或报告。
@@ -52,13 +56,13 @@ Matt Pocock 的工程技能发布规格、写票据或读取票据时，按[本�
 | Foundry／dnd5e／Mod 升级、补丁归属、环境维护 | `docs/runbooks/foundry-environment-maintenance.md`，按源码归属选择工作区并核对本机维护记录 |
 | 中文 Babele 补丁维护、更新上游汉化、合并自有译文 | `docs/runbooks/babele-zh-maintenance.md`，实际维护项目为 `I:\OpenCode\fvtt-babele-zh-maintenance`；先读取该项目 AGENTS 与架构后在对应目录执行，继续使用当前 Codex 项目交流 |
 | Lab、资产和运维 | `tools/AGENTS.md`、`tools/foundry-ops/AGENTS.md` |
-| 通过开发环境、ServerMirror 或 Next MCP 开发或验收 | `docs/runbooks/foundry-mcp-readiness.md`：准备所选实例与任务专用 GM 页，实际读回世界后判定连接就绪 |
+| 通过开发环境或 Next MCP 开发或验收 | `docs/runbooks/foundry-mcp-readiness.md`：准备所选实例与任务专用 GM 页，实际读回世界后判定连接就绪 |
 | 新外部接口、跨模块/版本/客户端、迁移、重复失败 | `docs/runbooks/development-feedback-loop.md` |
 
 - 影响产品含义、验收出口、功能归属或写入授权的歧义先向用户澄清，之后才执行依赖该选择的工作；可查的技术事实先调查，可逆实现细节自行决定。已有明确授权不重复索取。
 - 陌生集成接口及用户指定借鉴的方向，先把精确版本来源转成接口事实、适配差异和最小反证检查；已有证据可复用，不以列链接代替验证。外部来源缺失时从最小真实链与竞争假设开始，不无限猜测。
 - 同一失败连续两次无新证据时，停止原路重试，先区分工具、前置、协议、业务、证据与授权问题。复杂任务派发前核对绝对路径、候选身份、前置检查结果和工具最小往返；失败检查不能被后续命令的成功退出掩盖。
-- 本项目普通 Chrome 操作按 `chrome-delegation-dev` 复用独立执行任务，默认 `gpt-6.1-sol` / `medium`。这项用户选择只调整 Chrome 执行角色；主控和其他委派仍按本次用户配置。派发后由执行器读取最新实际 `turn_context` 核对模型、effort 与权限，配置变更后保存新收据；完成的浏览器证据在客户端与目标未变时可复用。不同配置的耗时/token记录标明比较边界，不预先宣称提速；用户后续明确指定时遵从。
+- Chrome 和 Computer Use 操作按 `astra-orchestrator` 选择执行器。普通 Chrome 工作复用独立执行任务。从正常界面触发功能并检查结果（包括确认现有行为）走 Chrome E2E 路线。派发后由执行器读取最新实际 `turn_context` 核对模型、effort 与权限，配置变更后保存新收据；完成的浏览器证据在客户端与目标未变时可复用。不同配置的耗时/token记录标明比较边界，不预先宣称提速；用户后续明确指定时遵从。
 - 在 Chrome 页面进行的测试直接使用当前官方 Chrome 连接器创建和操作拥有的 tab。会话未显示 Chrome 技能项或只有通用执行工具时，先核对当前官方组件、配置及标准连接能力，不据此自动改用 Computer Use；独立执行任务不改变工具选择。保留 URL／网站许可及安全检查，明确拒绝时停止对应动作，按正式接口排障，不换通道绕过。
 
 - 当前支持范围：`docs/acceptance/current-support-matrix.md`。
