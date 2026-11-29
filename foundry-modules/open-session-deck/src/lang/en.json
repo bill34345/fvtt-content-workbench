@@ -182,6 +182,7 @@
   "OSD.Selection.More": "View {count} more selected creatures",
   "OSD.Selection.Remove": "Deselect",
   "OSD.Selection.Clear": "Clear",
+  "OSD.Selection.RequestRoll": "Request Roll",
   "OSD.Selection.UndoLast": "Undo last action",
   "OSD.Selection.Select": "Select",
   "OSD.Selection.SelectEncounter": "Select encounter",

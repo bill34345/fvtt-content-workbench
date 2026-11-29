@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { bindDeckRoot, updatePortraitImages, PanelSurface, PopoutSurface, type DeckSurfaceHandlers } from '../src/surfaces.ts';
 import { POPOUT_DOCUMENT_PATH, POPOUT_NAME } from '../src/constants.ts';
-import type { DeckActorCard, DeckSnapshot } from '../src/types.ts';
+import type { DeckActorCard, DeckCommand, DeckSnapshot } from '../src/types.ts';
 import { JSDOM } from 'jsdom';
 
 const originalGlobals = {
@@ -83,7 +83,7 @@ function installPanelFixture() {
   const errors: string[] = [];
   let renderError: Error | undefined;
   let buttons: any[] = [];
-  const element = { dataset: {}, addEventListener: () => {}, querySelectorAll: (selector: string) => selector === '[data-osd-ellipsis]' ? [] : buttons, querySelector: () => null };
+  const element = { dataset: {}, addEventListener: () => {}, querySelectorAll: (selector: string) => selector === '[data-busy-key]' ? buttons : [], querySelector: () => null };
   class ApplicationV2 {
     rendered = true;
     element = element;
@@ -151,6 +151,83 @@ describe('PanelSurface', () => {
 });
 
 describe('PopoutSurface', () => {
+  test('keeps the initiative swap and its open picker usable while the same combat refreshes', async () => {
+    const opener = new JSDOM('', { url: 'http://foundry.test/game' });
+    const popup = new JSDOM('', { url: `http://foundry.test/${POPOUT_DOCUMENT_PATH}` });
+    Object.defineProperty(popup.window.document, 'readyState', { value: 'complete' });
+    Object.defineProperty(popup.window, 'closed', { value: false });
+    popup.window.focus = () => {};
+    popup.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    const openedMenus = new WeakSet<Element>();
+    const matches = popup.window.Element.prototype.matches;
+    popup.window.Element.prototype.matches = function (selector) {
+      return selector === ':popover-open' ? openedMenus.has(this) : matches.call(this, selector);
+    };
+    const emitToggle = (menu: HTMLElement, state: 'open' | 'closed') => {
+      const event = new popup.window.Event('beforetoggle');
+      Object.defineProperty(event, 'newState', { value: state });
+      menu.dispatchEvent(event);
+    };
+    popup.window.HTMLElement.prototype.showPopover = function () {
+      openedMenus.add(this);
+      emitToggle(this, 'open');
+    };
+    popup.window.HTMLElement.prototype.hidePopover = function () {
+      openedMenus.delete(this);
+      emitToggle(this, 'closed');
+    };
+    installWindowFixture();
+    Object.assign(globalThis, {
+      document: opener.window.document, window: { open: () => popup.window },
+      CSS: { escape: (value: string) => value },
+    });
+    (globalThis as any).foundry.applications.handlebars.renderTemplate = async (_path: string, context: DeckSnapshot) => `
+      <section data-osd-deck><span id="refresh-time">${context.refreshedAt}</span>
+        <button data-osd-action="open-layer" data-target-layer="swap">Swap Initiative</button>
+        <dialog data-osd-layer="swap" hidden>
+          <select name="swapFirst" data-osd-choice-label="A" hidden><option value="a">Hero</option><option value="b">Guide</option></select>
+          <select name="swapSecond" data-osd-choice-label="B" hidden><option value="a">Hero</option><option value="b">Guide</option></select>
+          <button data-osd-action="swap-initiative" data-combat-uuid="${context.encounter.uuid}">Swap</button>
+        </dialog>
+      </section>`;
+    const initial = snapshot();
+    const encounter = { ...initial.encounter, uuid: 'Combat.one', active: true, round: 1, turn: 0 };
+    const commands: DeckCommand[] = [];
+    const surface = new PopoutSurface({ ...initial, encounter }, {
+      ...handlers(), execute: async command => { commands.push(command); },
+    });
+    await surface.open();
+    const query = <T extends Element>(selector: string) => popup.window.document.querySelector<T>(selector)!;
+    query<HTMLButtonElement>('[data-target-layer="swap"]').click();
+    query<HTMLButtonElement>('[name="swapFirst"] + .fvtt-choice-field button[value="b"]').click();
+    query<HTMLButtonElement>('[name="swapSecond"] + .fvtt-choice-field .fvtt-choice-trigger').click();
+    expect(query<HTMLDialogElement>('dialog').open).toBeTrue();
+    expect(query('[name="swapSecond"] + .fvtt-choice-field .fvtt-choice-trigger').getAttribute('aria-expanded')).toBe('true');
+
+    surface.render({ ...initial, encounter, refreshedAt: 1 });
+    await Bun.sleep(0);
+
+    expect(query('#refresh-time').textContent).toBe('1');
+    expect(query<HTMLDialogElement>('dialog').open).toBeTrue();
+    expect(query<HTMLSelectElement>('[name="swapFirst"]').value).toBe('b');
+    expect(query('[name="swapSecond"] + .fvtt-choice-field .fvtt-choice-trigger').getAttribute('aria-expanded')).toBe('true');
+    query<HTMLButtonElement>('[name="swapSecond"] + .fvtt-choice-field button[value="a"]').click();
+    query<HTMLButtonElement>('[data-osd-action="swap-initiative"]').click();
+    expect(commands).toEqual([{
+      id: 'combat.swap-initiative', combatUuid: 'Combat.one', combatantId: 'b', secondCombatantId: 'a',
+    }]);
+    surface.render({ ...initial, encounter, refreshedAt: 2 });
+    await Bun.sleep(0);
+    expect(query<HTMLDialogElement>('dialog').open).toBeFalse();
+
+    query<HTMLButtonElement>('[data-target-layer="swap"]').click();
+    surface.render({ ...initial, encounter: { ...encounter, uuid: 'Combat.other' }, refreshedAt: 3 });
+    await Bun.sleep(0);
+    expect(query<HTMLDialogElement>('dialog').open).toBeFalse();
+    await surface.close();
+    opener.window.close();
+  });
+
   test('keeps the optional roll request panel in the GM popout with the Deck’s checked token and roster targets', async () => {
     const opener = new JSDOM('', { url: 'http://foundry.test/game' });
     const popup = new JSDOM('', { url: `http://foundry.test/${POPOUT_DOCUMENT_PATH}` });
@@ -163,28 +240,40 @@ describe('PopoutSurface', () => {
     game.user = { isGM: true };
     let readSelection: (() => readonly string[]) | undefined;
     let detached = 0;
+    const selectedChanges: string[][] = [];
+    let openedDrafts = 0;
     const module = { active: false, api: {
       mountGmPanel(host: HTMLElement, getSelection: () => readonly string[]) {
         readSelection = getSelection;
         host.append(host.ownerDocument.createElement('details'));
         return () => { detached++; };
       },
+      mountGmDock: undefined as ((host: HTMLElement, getSelection: () => readonly string[],
+        draftChanged: (open: boolean) => void) => { toggleDraft(): void; selectionChanged(): void; dispose(): void }) | undefined,
     } };
     game.modules = { get: (id: string) => id === 'fvtt-exploration-roll-requests' ? module : undefined };
     Object.assign(globalThis, { document: opener.window.document, window: { open: () => popupWindow } });
     (globalThis as any).foundry.applications.handlebars.renderTemplate = async () => `<section data-osd-deck>
-      <div data-osd-roll-requests></div>
+      <div data-osd-roll-requests hidden></div>
       <input type="checkbox" data-osd-select-target data-osd-scope="party" value="actor:Actor.hero">
       <input type="checkbox" data-osd-select-target data-osd-scope="encounter" value="combatant:linked">
+      <section data-osd-operations hidden>
+        <button type="button" data-osd-clear-selection>Clear</button>
+        <button type="button" data-osd-request-roll hidden>Request Roll</button>
+      </section>
     </section>`;
     const hero = { uuid: 'Actor.hero', name: 'Hero', type: 'character', hp: { value: 10 }, commands: {} } as DeckActorCard;
-    const encounter = { ...hero, uuid: 'Actor.ally', combatantId: 'linked', tokenUuid: 'Scene.scene.Token.linked' };
+    const encounter = { ...hero, name: 'Guide', type: 'npc' as const, uuid: 'Actor.guide',
+      combatantId: 'linked', tokenUuid: 'Scene.scene.Token.linked' };
     const initial = snapshot();
-    const value = { ...initial, party: [hero], encounter: { ...initial.encounter, combatants: [encounter] } };
+    const value = { ...initial, party: [hero], encounter: {
+      ...initial.encounter, active: true, round: 1, currentCombatantId: 'linked', combatants: [encounter],
+    } };
     const surface = new PopoutSurface(value, handlers());
     await surface.open();
     const query = <T extends Element>(selector: string) => popupWindow.document.querySelector<T>(selector)!;
     expect(query('[data-osd-roll-requests] details')).toBeNull();
+    expect(query<HTMLButtonElement>('[data-osd-request-roll]').hidden).toBeTrue();
     query<HTMLInputElement>('[value="actor:Actor.hero"]').click();
     query<HTMLInputElement>('[value="combatant:linked"]').click();
     expect(query<HTMLInputElement>('[value="actor:Actor.hero"]').checked).toBeTrue();
@@ -198,14 +287,53 @@ describe('PopoutSurface', () => {
     await Bun.sleep(0);
     expect(query('[data-osd-roll-requests] details')?.ownerDocument === popupWindow.document).toBeTrue();
     expect(readSelection?.()).toEqual(['Actor.hero', 'Scene.scene.Token.linked']);
+    expect(query<HTMLButtonElement>('[data-osd-request-roll]').hidden).toBeTrue();
+    module.api.mountGmDock = (host, getSelection, draftChanged) => {
+      host.append(host.ownerDocument.createElement('details'));
+      const picker = host.ownerDocument.createElement('button');
+      picker.className = 'fvtt-choice-trigger';
+      picker.setAttribute('aria-expanded', 'false');
+      host.append(picker);
+      return {
+        toggleDraft: () => { openedDrafts++; draftChanged(true); },
+        selectionChanged: () => { selectedChanges.push([...getSelection()]); },
+        dispose: () => { detached++; },
+      };
+    };
+    surface.render(value);
+    await Bun.sleep(0);
     const panel = query<HTMLDetailsElement>('[data-osd-roll-requests] details');
     panel.open = true;
+    const launch = query<HTMLButtonElement>('[data-osd-request-roll]');
+    expect(launch.hidden).toBeFalse();
+    expect(selectedChanges.at(-1)).toEqual(['Actor.hero', 'Scene.scene.Token.linked']);
+    launch.click();
+    expect(openedDrafts).toBe(1);
+    expect(launch.getAttribute('aria-expanded')).toBe('true');
+    query<HTMLInputElement>('[value="combatant:linked"]').click();
+    expect(selectedChanges.at(-1)).toEqual(['Actor.hero']);
+    const picker = query('.fvtt-choice-trigger');
+    picker.setAttribute('aria-expanded', 'true');
     surface.render(value);
     await Bun.sleep(0);
     expect(query('[data-osd-roll-requests] details')).toBe(panel);
+    expect(query('[data-osd-request-roll]').getAttribute('aria-expanded')).toBe('true');
+    expect(query('.fvtt-choice-trigger')).toBe(picker);
+    expect(picker.getAttribute('aria-expanded')).toBe('false');
+    expect(panel.open).toBeTrue();
+    query<HTMLButtonElement>('[data-osd-clear-selection]').click();
+    expect(selectedChanges.at(-1)).toEqual([]);
+    expect(query<HTMLElement>('[data-osd-operations]').hidden).toBeTrue();
+    expect(query<HTMLElement>('[data-osd-roll-requests]').hidden).toBeFalse();
+    query<HTMLInputElement>('[value="actor:Actor.hero"]').click();
+    surface.render({ ...value, encounter: { ...value.encounter, round: 2 } });
+    expect(selectedChanges.at(-1)).toEqual([]);
+    await Bun.sleep(0);
+    expect(selectedChanges.at(-1)).toEqual([]);
+    expect(query('[data-osd-roll-requests] details')).toBe(panel);
     expect(panel.open).toBeTrue();
     await surface.close();
-    expect(detached).toBe(1);
+    expect(detached).toBe(2);
     opener.window.close();
   });
 

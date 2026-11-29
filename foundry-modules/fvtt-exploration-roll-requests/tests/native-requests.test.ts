@@ -44,7 +44,12 @@ test('map, Deck and player chat share requests while retaining native roll ident
   let user = gm;
   const requestModule: {
     active: boolean;
-    api?: { mountGmPanel(host: HTMLElement, selection: () => readonly string[]): (() => void) | undefined };
+    api?: {
+      mountGmPanel(host: HTMLElement, selection: () => readonly string[]): (() => void) | undefined;
+      mountGmDock(host: HTMLElement, selection: () => readonly string[], draftChanged: (open: boolean) => void): {
+        toggleDraft(): void; selectionChanged(): void; dispose(): void;
+      } | undefined;
+    };
   } = { active: true };
   function chatDocument(data: ChatData, total?: number) {
     const author = user;
@@ -201,7 +206,10 @@ test('map, Deck and player chat share requests while retaining native roll ident
     document, canvas,
     Hooks: { on, once: on },
     CONFIG: { DND5E: {
-      skills: { prc: { label: 'Perception' }, ath: { label: 'Athletics' }, ins: { label: 'Insight' } },
+      skills: {
+        prc: { label: 'Perception', ability: 'wis' }, ath: { label: 'Athletics', ability: 'str' },
+        ins: { label: 'Insight', ability: 'wis' }, music: { label: 'Music' }, sailing: { label: 'Sailing', ability: 'missing' },
+      },
       abilities: { str: { label: 'Strength' }, dex: { label: 'Dexterity' }, wis: { label: 'Wisdom' } },
     } },
     game: {
@@ -240,23 +248,34 @@ test('map, Deck and player chat share requests while retaining native roll ident
   try {
     const query = <T extends Element>(selector: string) => document.querySelector<T>(selector)!;
     const click = (selector: string) => query<HTMLButtonElement>(selector).click();
-    const choose = (selector: string, value: string) => {
-      const select = query<HTMLSelectElement>(selector);
-      select.value = value;
-      select.dispatchEvent(new window.Event('change'));
-    };
+    const choices = (host: ParentNode) => [...host.querySelectorAll<HTMLButtonElement>('.fvtt-choice-option')];
+    const choose = (selector: string, value: string) => choices(query(selector)).find(option => option.value === value)!.click();
     const renderHud = () => dispatch('renderTokenHUD', { object: { controlled: true } }, query('#token-hud'));
+    const skillGroups = (host: ParentNode) => [...host.querySelectorAll('.fvtt-choice-group')].map(group => [
+      group.getAttribute('aria-label'),
+      choices(group).map(option => option.value),
+    ]);
+    const groupedSkills = [['Strength', ['ath']], ['Wisdom', ['prc', 'ins']], ['EXPLORATION_ROLL_REQUESTS.OtherSkills', ['music', 'sailing']]];
     const send = async (type: string, key: string, note: string, mode?: string, dc?: number) => {
       renderHud();
       click('.err-hud-button');
-      expect([...query<HTMLSelectElement>('.err-roll-type').options].map(option => option.value)).toEqual([
+      expect(choices(query('.err-roll-type')).map(option => option.value)).toEqual([
         'save', 'skill', 'ability',
       ]);
-      expect([...query<HTMLSelectElement>('.err-roll-mode').options].map(option => option.value)).toEqual([
+      expect(choices(query('.err-roll-mode')).map(option => option.value)).toEqual([
         '', 'public', 'gm', 'blind',
       ]);
       choose('.err-roll-type', type);
-      choose('.err-roll-key', key);
+      if (type === 'skill') {
+        expect(skillGroups(document)).toEqual(groupedSkills);
+        expect(query('.err-roll-key .fvtt-choice-option[aria-pressed="true"]').textContent).toBe('Athletics');
+        choose('.err-roll-key', key);
+        expect(query<HTMLButtonElement>('.err-roll-key .fvtt-choice-option[aria-pressed="true"]').value).toBe(key);
+      } else {
+        expect(document.querySelector('.fvtt-choice-menu--grouped')).toBeNull();
+        expect(choices(query('.err-roll-key')).map(option => option.value)).toEqual(['str', 'dex', 'wis']);
+        choose('.err-roll-key', key);
+      }
       if (mode) choose('.err-roll-mode', mode);
       if (dc !== undefined) query<HTMLInputElement>('.err-dc-input').value = String(dc);
       query<HTMLInputElement>('.err-note-input').value = note;
@@ -665,10 +684,8 @@ test('map, Deck and player chat share requests while retaining native roll ident
     challengeVisibility = 'all';
     deckSelection = [tokens[0]!.uuid];
     host.querySelector<HTMLButtonElement>('.err-request-selected')!.click();
-    const typeSelect = host.querySelector<HTMLSelectElement>('.err-roll-type')!;
-    typeSelect.value = 'skill';
-    typeSelect.dispatchEvent(new popup.window.Event('change', { bubbles: true }));
-    host.querySelector<HTMLSelectElement>('.err-roll-key')!.value = 'ins';
+    host.querySelector<HTMLButtonElement>('.err-roll-type .fvtt-choice-option[value="skill"]')!.click();
+    host.querySelector<HTMLButtonElement>('.err-roll-key .fvtt-choice-option[value="ins"]')!.click();
     host.querySelector<HTMLInputElement>('.err-note-input')!.value = '副屏洞悉';
     host.querySelector<HTMLInputElement>('.err-dc-input')!.value = '10';
     host.querySelector<HTMLButtonElement>('.err-send')!.click();
@@ -716,6 +733,76 @@ test('map, Deck and player chat share requests while retaining native roll ident
 
     detach();
     expect(host.children).toHaveLength(0);
+    const draftChanges: boolean[] = [];
+    deckSelection = [];
+    const dock = requestModule.api!.mountGmDock(host, () => deckSelection, open => draftChanges.push(open))!;
+    const dockProgress = host.querySelector<HTMLDetailsElement>('details')!;
+    const draft = host.querySelector<HTMLElement>('.err-deck-draft')!;
+    expect(dockProgress.querySelector('summary')?.textContent).toContain('DeckProgress');
+    expect(Number(dockProgress.querySelector('.err-deck-progress-count')?.textContent?.match(/\d+$/)?.[0])).toBeGreaterThan(0);
+    expect(host.querySelector('.err-request-selected')).toBeNull();
+    expect(draft.hidden).toBeTrue();
+    dockProgress.open = true;
+
+    deckSelection = [tokens[0]!.uuid, tokens[2]!.uuid];
+    dock.toggleDraft();
+    expect(draft.hidden).toBeFalse();
+    expect(dockProgress.hidden).toBeTrue();
+    const draftNames = () => [...draft.querySelectorAll('.err-confirm-list li')].map(li => li.textContent);
+    expect(draftNames()).toEqual(['Lina', 'Guide']);
+    const draftNote = draft.querySelector<HTMLInputElement>('.err-note-input')!;
+    draft.querySelector<HTMLButtonElement>('.err-roll-type .fvtt-choice-option[value="skill"]')!.click();
+    expect(skillGroups(draft)).toEqual(groupedSkills);
+    const perception = draft.querySelector<HTMLButtonElement>('.err-roll-key .fvtt-choice-option[value="prc"]')!;
+    let gameReceivedTab = false;
+    const gameShortcut = () => { gameReceivedTab = true; };
+    popup.window.addEventListener('keydown', gameShortcut);
+    const tab = new popup.window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    perception.dispatchEvent(tab);
+    popup.window.removeEventListener('keydown', gameShortcut);
+    expect(gameReceivedTab).toBeFalse();
+    expect(tab.defaultPrevented).toBeFalse();
+    perception.click();
+    draftNote.value = '留意台阶';
+
+    deckSelection = [tokens[0]!.uuid, 'Actor.ari'];
+    dock.selectionChanged();
+    expect(draftNames()).toEqual(['Lina', 'Ari']);
+    expect(perception.getAttribute('aria-pressed')).toBe('true');
+    expect(draft.querySelector('.err-roll-key .fvtt-choice-trigger')?.textContent).toBe('Perception');
+    expect(draftNote.value).toBe('留意台阶');
+    const dockStart = messages.length;
+    // A Deck snapshot can remove a target before its asynchronous render finishes.
+    deckSelection = [tokens[0]!.uuid];
+    draft.querySelector<HTMLButtonElement>('.err-send')!.click();
+    await Bun.sleep(0);
+    expect(messages).toHaveLength(dockStart);
+    expect(draftNames()).toEqual(['Lina']);
+    expect(host.querySelector('[role="status"]')?.textContent).toContain('DeckSelectionChanged');
+    draft.querySelector<HTMLButtonElement>('.err-send')!.click();
+    await Bun.sleep(0);
+    expect(messages[dockStart]!.getFlag(MODULE_ID, 'record')).toMatchObject({
+      note: '留意台阶', roll: { type: 'skill', key: 'prc' },
+      participants: [{ id: tokens[0]!.uuid }],
+    });
+    expect(draftChanges).toEqual([true, false]);
+    expect(dockProgress.open).toBeTrue();
+    expect(dockProgress.hidden).toBeFalse();
+    expect(popupRequest('留意台阶')).toBeDefined();
+
+    dock.toggleDraft();
+    deckSelection = [];
+    dock.selectionChanged();
+    expect(draft.hidden).toBeTrue();
+    expect(dockProgress.open).toBeTrue();
+    expect(popupRequest('留意台阶')).toBeDefined();
+    user = player;
+    dispatch('renderChatMessageHTML', messages[dockStart + 1], query('#chat'));
+    click('#chat .err-roll');
+    await Bun.sleep(0);
+    expect(query('#chat .err-roll-result')?.textContent).toBe('EXPLORATION_ROLL_REQUESTS.CompletedTotal 17');
+    expect(requestModule.api!.mountGmDock(host, () => [], () => {})).toBeUndefined();
+    dock.dispose();
   } finally {
     for (const [key, descriptor] of original) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);

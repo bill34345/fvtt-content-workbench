@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import Handlebars from 'handlebars';
 import { JSDOM } from 'jsdom';
+import { bindDeckRoot, type DeckSurfaceHandlers } from '../src/surfaces.ts';
+import type { DeckCommand } from '../src/types.ts';
 
 let render: Handlebars.TemplateDelegate;
 let english: Record<string, string>;
@@ -62,6 +64,119 @@ function context() {
 }
 
 describe('Deck template semantics', () => {
+  test('uses the shared picker for folder and both initiative choices and submits their selected values', async () => {
+    const initial = context();
+    const value = {
+      ...initial,
+      partyFolder: { ...initial.partyFolder, options: [{ id: 'party', name: 'Party' }, { id: 'other', name: 'Other Party' }] },
+      encounter: {
+        ...initial.encounter,
+        combatants: [...initial.encounter.combatants, actorCard({ name: 'Guide', combatantId: 'guide-turn', initiative: 14 })],
+      },
+    };
+    const dom = new JSDOM('<main></main>');
+    const root = dom.window.document.querySelector('main')!;
+    root.innerHTML = render(value);
+    const commands: DeckCommand[] = [];
+    const noAction = async () => {};
+    const handlers: DeckSurfaceHandlers = {
+      execute: async command => { commands.push(command); },
+      undo: noAction, executeBatch: noAction, openPanel: noAction, openPopout: noAction,
+      openHelp: noAction, closePopout: noAction, setTab: noAction, toggleDensity: noAction,
+    };
+    const fields = (name: string) => {
+      const select = root.querySelector<HTMLSelectElement>(`select[name="${name}"]`)!;
+      const field = select.nextElementSibling!;
+      const trigger = field.querySelector<HTMLButtonElement>('.fvtt-choice-trigger')!;
+      return { select, trigger, menu: field.querySelector<HTMLElement>('.fvtt-choice-menu')! };
+    };
+    function mountTestPopover(menu: HTMLElement) {
+      let open = false;
+      const matches = menu.matches.bind(menu);
+      menu.matches = selector => selector === ':popover-open' ? open : matches(selector);
+      const setOpen = (next: boolean) => {
+        open = next;
+        const event = new dom.window.Event('beforetoggle');
+        Object.defineProperty(event, 'newState', { value: next ? 'open' : 'closed' });
+        menu.dispatchEvent(event);
+      };
+      menu.showPopover = () => setOpen(true);
+      menu.hidePopover = () => setOpen(false);
+    }
+    const selectOption = (name: string, option: string) => {
+      const { trigger, menu } = fields(name);
+      trigger.click();
+      expect(trigger.getAttribute('aria-expanded')).toBe('true');
+      menu.querySelector<HTMLButtonElement>(`button[value="${option}"]`)!.click();
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(dom.window.document.activeElement).toBe(trigger);
+    };
+
+    bindDeckRoot(root, handlers);
+    const folder = root.querySelector<HTMLDialogElement>('[data-osd-layer="folder"]')!;
+    const swap = root.querySelector<HTMLDialogElement>('[data-osd-layer="swap"]')!;
+    for (const dialog of [folder, swap]) { dialog.hidden = false; dialog.open = true; }
+    for (const name of ['partyFolder', 'swapFirst', 'swapSecond']) {
+      const { select, trigger, menu } = fields(name);
+      expect(select.hidden).toBeTrue();
+      expect(trigger.disabled).toBeFalse();
+      mountTestPopover(menu);
+    }
+    expect(fields('partyFolder').trigger.textContent).toBe('Party');
+    selectOption('partyFolder', 'other');
+    bindDeckRoot(root, handlers);
+    expect(fields('partyFolder').select.value).toBe('other');
+    expect(root.querySelectorAll('.fvtt-choice-trigger')).toHaveLength(3);
+    folder.querySelector<HTMLButtonElement>('[data-osd-action="save-folder"]')!.click();
+
+    selectOption('swapFirst', 'guide-turn');
+    selectOption('swapSecond', 'hero-turn');
+    swap.querySelector<HTMLButtonElement>('[data-osd-action="swap-initiative"]')!.click();
+    expect(commands).toEqual([
+      { id: 'roster.set-folder', folderId: 'other', includeDescendants: true },
+      { id: 'combat.swap-initiative', combatUuid: 'Combat.one', combatantId: 'guide-turn', secondCombatantId: 'hero-turn' },
+    ]);
+
+    const { trigger, menu } = fields('swapFirst');
+    trigger.click();
+    const escape = () => new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    expect(menu.querySelector('[aria-pressed="true"]')!.dispatchEvent(escape())).toBeFalse();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(swap.open).toBeTrue();
+    expect(dom.window.document.activeElement).toBe(trigger);
+    expect(trigger.dispatchEvent(escape())).toBeTrue();
+
+    root.innerHTML = render({ ...value, hasEncounterCards: false, encounter: { ...value.encounter, combatants: [] } });
+    bindDeckRoot(root, handlers);
+    expect(root.querySelectorAll('.fvtt-choice-trigger')).toHaveLength(3);
+    expect(fields('partyFolder').trigger.textContent).toBe('Party');
+    expect(fields('swapFirst').trigger.disabled).toBeTrue();
+    expect(fields('swapSecond').trigger.disabled).toBeTrue();
+    expect(root.querySelector<HTMLButtonElement>('[data-osd-action="swap-initiative"]')!.disabled).toBeTrue();
+    dom.window.close();
+  });
+
+  test('places optional requests after the encounter controls and initiative list in both surfaces', () => {
+    for (const isPopout of [false, true]) {
+      const document = new JSDOM(render({ ...context(), isPopout })).window.document;
+      const slot = document.querySelector<HTMLElement>('[data-osd-roll-requests]')!;
+      const encounter = slot.previousElementSibling!;
+      expect(slot.parentElement?.classList.contains('osd-columns')).toBeTrue();
+      expect(slot.hidden).toBeTrue();
+      expect(encounter.classList.contains('osd-encounter-column')).toBeTrue();
+      expect(encounter.querySelector('.osd-round-strip')?.textContent).toContain('Hero');
+      expect(encounter.querySelectorAll('.osd-turn-buttons button')).toHaveLength(2);
+      expect(encounter.querySelector('.osd-encounter-list [data-osd-combatant-row="hero-turn"]')).not.toBeNull();
+      const launch = document.querySelector<HTMLButtonElement>('[data-osd-selected-tags] > [data-osd-request-roll]')!;
+      expect(launch.hidden).toBeTrue();
+      expect(launch.getAttribute('aria-controls')).toBe(slot.id);
+      expect(launch.textContent).toBe('Request Roll');
+      expect(launch.previousElementSibling?.hasAttribute('data-osd-selection-overflow')).toBeTrue();
+      expect(launch.nextElementSibling?.hasAttribute('data-osd-clear-selection')).toBeTrue();
+      expect(launch.parentElement?.nextElementSibling?.classList.contains('osd-footer-undo')).toBeTrue();
+    }
+  });
+
   test('shows an avatar-free read-only inspector with depleted slots and separate inventory counts', () => {
     const value=context();value.party=[actorCard({death:{success:0,failure:0},inspection:{
       passives:{perception:17,insight:13,investigation:11},

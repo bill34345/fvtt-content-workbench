@@ -1,7 +1,7 @@
 import { preferSelectedTokens, RequestController } from './controller.ts';
 import type { NativeMessage, RequestedRoll, RequestPlatform, RequestRollMode, RequestUser, ResultRecord } from './controller.ts';
 import { RequestViews } from './views.ts';
-import type { ViewPlatform } from './views.ts';
+import type { DeckDraftChanged, RollChoiceEntry, ViewPlatform } from './views.ts';
 
 export const MODULE_ID = 'fvtt-exploration-roll-requests';
 const I18N = 'EXPLORATION_ROLL_REQUESTS';
@@ -67,6 +67,13 @@ interface RollSpeaker {
 
 interface RequestModuleApi {
   mountGmPanel(host: HTMLElement, selectedIds: () => readonly string[]): (() => void) | undefined;
+  mountGmDock(host: HTMLElement, selectedIds: () => readonly string[], draftChanged: DeckDraftChanged): MountedGmPanel | undefined;
+}
+
+interface MountedGmPanel {
+  toggleDraft(): void;
+  selectionChanged(): void;
+  dispose(): void;
 }
 
 interface ChatDocument {
@@ -135,7 +142,7 @@ declare const foundry: {
   };
 };
 
-type RollDefinitions = Record<string, { label: string }>;
+type RollDefinitions = Record<string, { label: string; ability?: string }>;
 declare const CONFIG: { DND5E: { abilities: RollDefinitions; skills: RollDefinitions } };
 declare const ui: { notifications: { warn(message: string): void } };
 
@@ -209,9 +216,7 @@ export function registerFoundry(): void {
     const viewPlatform: ViewPlatform = {
       isGM: () => user().isGM,
       format,
-      rollChoices: type => Object.entries(rollDefinitions(type)).map(([key, definition]) => ({
-        key, label: game.i18n.localize(definition.label),
-      })),
+      rollChoices,
       rollLabel: ({ type, key }) => {
         const label = game.i18n.localize(rollDefinitions(type)[key]?.label ?? key);
         if (type === 'skill') return format('SkillRollLabel', { skill: label });
@@ -225,36 +230,42 @@ export function registerFoundry(): void {
     const embeddedViews = new Set<RequestViews>();
     const module = game.modules.get(MODULE_ID);
     if (module?.active && user().isGM) {
-      module.api = Object.freeze({
-        mountGmPanel(host: HTMLElement, selectedIds: () => readonly string[]) {
-          if (!module.active || !user().isGM) return undefined;
-          const owner = host.ownerDocument;
-          if (owner !== document) addRequestStylesheet(owner);
-          const status = owner.createElement('div');
-          status.className = 'err-deck-status';
-          status.setAttribute('role', 'status');
-          let mounted = true;
-          const embedded = new RequestViews(owner, controller, {
-            ...viewPlatform,
-            isGM: () => mounted && module.active && user().isGM,
-            selectedParticipants: () => {
-              const ids = [...new Set(selectedIds())];
-              const targets = ids.map(resolveTarget);
-              if (targets.some(target => !target)) return undefined;
-              return preferSelectedTokens(targets.flatMap(target => target ? [target.participant] : []));
-            },
-            warn: key => { status.textContent = format(key); },
-            clearNotice: () => { status.textContent = ''; },
-          }, true, owner !== document);
-          host.append(status);
-          embedded.mountGm(host);
-          embeddedViews.add(embedded);
-          return () => {
+      const mountEmbedded = (host: HTMLElement, selectedIds: () => readonly string[], draftChanged?: DeckDraftChanged): MountedGmPanel | undefined => {
+        if (!module.active || !user().isGM) return undefined;
+        const owner = host.ownerDocument;
+        if (owner !== document) addRequestStylesheet(owner);
+        const status = owner.createElement('div');
+        status.className = 'err-deck-status';
+        status.setAttribute('role', 'status');
+        let mounted = true;
+        const embedded = new RequestViews(owner, controller, {
+          ...viewPlatform,
+          isGM: () => mounted && module.active && user().isGM,
+          selectedParticipants: () => {
+            const ids = [...new Set(selectedIds())];
+            const targets = ids.map(resolveTarget);
+            if (targets.some(target => !target)) return undefined;
+            return preferSelectedTokens(targets.flatMap(target => target ? [target.participant] : []));
+          },
+          warn: key => { status.textContent = format(key); },
+          clearNotice: () => { status.textContent = ''; },
+        }, true, owner !== document);
+        host.append(status);
+        embedded.mountGm(host, draftChanged);
+        embeddedViews.add(embedded);
+        return {
+          toggleDraft: () => embedded.toggleDeckDraft(),
+          selectionChanged: () => embedded.syncDeckSelection(),
+          dispose: () => {
             mounted = false;
             embeddedViews.delete(embedded);
             host.replaceChildren();
-          };
-        },
+          },
+        };
+      };
+      module.api = Object.freeze({
+        mountGmPanel: (host: HTMLElement, selectedIds: () => readonly string[]) => mountEmbedded(host, selectedIds)?.dispose,
+        mountGmDock: mountEmbedded,
       });
     }
 
@@ -368,6 +379,20 @@ function selectedMapParticipants() {
 
 function rollDefinitions(type: RequestedRoll['type']): RollDefinitions {
   return type === 'skill' ? CONFIG.DND5E.skills : CONFIG.DND5E.abilities;
+}
+
+function rollChoices(type: RequestedRoll['type']): RollChoiceEntry[] {
+  const definitions = Object.entries(rollDefinitions(type));
+  const option = ([key, definition]: typeof definitions[number]) => ({ key, label: game.i18n.localize(definition.label) });
+  if (type !== 'skill') return definitions.map(option);
+  const abilities = CONFIG.DND5E.abilities;
+  return [
+    ...Object.entries(abilities).flatMap(([ability, definition]) => {
+      const choices = definitions.filter(([, skill]) => skill.ability === ability).map(option);
+      return choices.length ? [{ label: game.i18n.localize(definition.label), choices }] : [];
+    }),
+    ...definitions.filter(([, { ability }]) => !ability || !Object.hasOwn(abilities, ability)).map(option),
+  ];
 }
 
 function midiForcesBlind(roll: RequestedRoll): boolean {

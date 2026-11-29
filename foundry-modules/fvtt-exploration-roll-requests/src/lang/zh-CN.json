@@ -1,9 +1,13 @@
 {
   "EXPLORATION_ROLL_REQUESTS": {
     "Title": "检定请求",
+    "DeckProgress": "检定进度",
+    "DeckRounds": "{count} 轮",
+    "DraftTitle": "请求检定",
     "RequestSelected": "向所选角色请求检定",
     "SelectDeckParticipants": "请在队伍或遭遇中勾选至少一名角色。",
     "DeckSelectionUnavailable": "有选中的角色已不可用。请核对名单后再发送。",
+    "DeckSelectionChanged": "所选角色已变化。请核对更新后的名单，再点发送。",
     "AddDeckSelected": "将已勾选角色加入本轮",
     "NoDeckParticipantsAdded": "请勾选尚未加入本轮的角色，并确认本轮仍可编辑。",
     "DirectSubstitute": "直接代掷",
@@ -14,7 +18,8 @@
     "Send": "发送请求",
     "Cancel": "取消",
     "RollType": "骰种",
-    "RollChoice": "技能或属性",
+    "RollChoice": "检定项目",
+    "OtherSkills": "其他",
     "RollMode": "投骰可见性",
     "DefaultRollMode": "沿用本桌投骰方式",
     "PublicRollMode": "公开骰",

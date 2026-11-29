@@ -170,14 +170,14 @@
     "note": "核对Core和dnd5e原生6主版本准入、旧配对及目标世界法术解析边界。"
   },
   "fvtt-exploration-roll-requests": {
-    "fingerprint": "45d7c8af03f80fdd28200c627547fcc39157692a9af86763aacf35e46760af16",
+    "fingerprint": "1eb8b1a46dfc01a0fdd36178b4e49407248084e887a56d2a94dd42f0bfd03f37",
     "reviewedOn": "2026-11-25",
-    "note": "核对地图、名册和同批勾选的身份处理。副屏若同时勾到同一角色的名册和独立棋子，以明确勾选的棋子显示确认名单；日常发起、补人和投骰步骤与已核对说明一致。"
+    "note": "核对骰种、项目和可见性的统一弹层、字段对齐和技能分组。"
   },
   "open-session-deck": {
-    "fingerprint": "4d97c77c0e4a1c484633d122fa20e91123162829b51fdcfa70190f8ecb93585d",
+    "fingerprint": "0ee25076f5cb0b0458393905f045d33e10cdef1fec1e3dabbc9d4da97cab5548",
     "reviewedOn": "2026-11-25",
-    "note": "核对副屏现有名单、可选检定请求入口及共享进度。弹窗直接代掷沿用原生修正，由原 GM 会话完成。核对模块随包帮助及中英文 README。"
+    "note": "核对交换先攻选人步骤与同场战斗刷新时的界面保留规则。"
   },
   "session-monitor": {
     "fingerprint": "202457acb342f7b9c528033d3f03f09087bf068c2c56b216ac7a30cbd8591318",

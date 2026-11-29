@@ -162,7 +162,12 @@ describe('unified operation selection', () => {
   test('measures chip widths, reserves +N space, exposes all selected targets and permits removal', () => {
     expect(fittingSelectionTags([100,120,90],350,6,44)).toBe(3);
     expect(fittingSelectionTags([100,120,90],250,6,44)).toBe(1);
-    const f=fixture(), view=new DeckRosterView();view.bind(f.root,snapshot());
+    const f=fixture(), view=new DeckRosterView();
+    const launch = f.dom.window.document.createElement('button');
+    launch.hidden = true;
+    launch.setAttribute('data-osd-request-roll', '');
+    f.root.querySelector('[data-osd-clear-selection]')!.before(launch);
+    view.bind(f.root,snapshot());
     toggle(f.root,'[data-osd-select-scope="encounter"]');
     expect(view.selection.selected).toHaveLength(3);expect(f.root.querySelector('[data-osd-selection-count]')!.textContent).toBe('已选 3 个生物');
     expect(f.root.querySelector('[data-osd-applicable-count="actor.toggle-inspiration"]')!.textContent).toBe('1');
@@ -170,6 +175,9 @@ describe('unified operation selection', () => {
     f.resize(260);
     expect(f.root.querySelectorAll('[data-osd-tag-track] > [hidden]')).toHaveLength(2);
     expect(f.root.querySelector('[data-osd-selection-overflow] summary')!.textContent).toBe('+2');
+    launch.hidden = false;
+    f.resize(260);
+    expect(f.root.querySelector('[data-osd-selection-overflow] summary')!.textContent).toBe('+3');
     expect(f.root.querySelectorAll('[data-osd-selected-list] > button')).toHaveLength(3);
     f.root.querySelector<HTMLButtonElement>('[data-osd-selected-list] [data-osd-remove-selection="combatant:a"]')!.click();
     expect(view.selection.selected).toHaveLength(2);expect(f.root.querySelector<HTMLInputElement>('[value="combatant:a"]')!.checked).toBeFalse();

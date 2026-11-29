@@ -5,7 +5,8 @@ const root = import.meta.dir;
 const source = join(root, 'src');
 const moduleRoot = join(root, 'dist', 'module');
 const archive = join(root, 'dist', 'fvtt-exploration-roll-requests.zip');
-const assets = ['module.json', 'styles/requests.css', 'lang/en.json', 'lang/zh-CN.json'];
+const stylesheet = 'styles/requests.css';
+const assets = ['module.json', stylesheet, 'lang/en.json', 'lang/zh-CN.json'];
 const files = [...assets, 'scripts/index.js'];
 
 const manifest = JSON.parse(await readFile(join(source, 'module.json'), 'utf8'));
@@ -26,7 +27,13 @@ if (!build.success) throw new AggregateError(build.logs, 'Exploration Roll Reque
 for (const name of assets) {
   const destination = join(moduleRoot, name);
   await mkdir(dirname(destination), { recursive: true });
-  await copyFile(join(source, name), destination);
+  if (name === stylesheet) {
+    const [moduleCss, pickerCss] = await Promise.all([
+      readFile(join(source, stylesheet), 'utf8'),
+      readFile(join(root, '..', 'choice-picker.css'), 'utf8'),
+    ]);
+    await writeFile(destination, [moduleCss, pickerCss].join('\n'));
+  } else await copyFile(join(source, name), destination);
 }
 
 const local: Buffer[] = [];

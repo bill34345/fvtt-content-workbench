@@ -45,6 +45,8 @@ The initial main panel is at most 1360×860 with an approximately 55:45 split an
 
 Status names follow the interface language instead of exposing internal IDs; vision detection markers are not listed as character conditions. Party and encounter headings share the same column widths as their scrolling rows, with sticky headings and centered HP labels/readouts.
 
+When Exploration Roll Requests is enabled, use Request Roll in the bottom selection bar. The confirmation follows the checked creatures until you send it. Skill choices are grouped by their associated ability. The progress section counts requests that are still in the current list and opens after sending. It stays available between selections and turns. In the two-column layout it sits below the party roster, leaving round information, turn controls and initiative in the full encounter column. In a narrow window it sits below the active tab's roster and scrolls independently.
+
 ## Undo
 
 The panel and same-session popout share a last-in-first-out undo history on the current GM page. Numerical values, conditions, concentration, death saves, initiative, visibility and combat turn changes run immediately without browser confirmation dialogs. A batch occupies one history entry. Restoration includes native dependent documents, resource recovery, expired effects, movement history and world time observed during the operation.

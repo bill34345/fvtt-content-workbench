@@ -1,10 +1,14 @@
+import { createChoicePicker, type PickerEntry } from '../../choice-picker.ts';
 import { DEXTERITY_SAVE } from './controller.ts';
-import type { ChallengeOutcome, Participant, PendingRoll, RequestController, RequestedRoll, RequestProgress } from './controller.ts';
+import type { ChallengeOutcome, Participant, PendingRoll, RequestController, RequestedRoll, RequestProgress, RequestRollMode } from './controller.ts';
+
+export type RollChoiceEntry = PickerEntry;
+export type DeckDraftChanged = (open: boolean, focusLaunch?: boolean) => void;
 
 export interface ViewPlatform {
   isGM(): boolean;
   format(key: string, data?: Record<string, string | number>): string;
-  rollChoices(type: RequestedRoll['type']): readonly { key: string; label: string }[];
+  rollChoices(type: RequestedRoll['type']): readonly RollChoiceEntry[];
   rollLabel(roll: RequestedRoll): string;
   selectedParticipants(): readonly Participant[] | undefined;
   warn(key: string): void;
@@ -32,6 +36,10 @@ export class RequestViews {
   private confirmation?: HTMLElement;
   private progress?: HTMLElement;
   private playerTray?: HTMLElement;
+  private deckDraft?: HTMLElement;
+  private deckDraftRoster?: { element: HTMLUListElement; participants: readonly Participant[] };
+  private deckProgressCount?: HTMLElement;
+  private deckDraftChanged?: DeckDraftChanged;
 
   constructor(
     private readonly document: Document,
@@ -41,22 +49,71 @@ export class RequestViews {
     private readonly proxyWithoutDialog = false,
   ) {}
 
-  mountGm(host: HTMLElement): void {
+  mountGm(host: HTMLElement, deckDraftChanged?: DeckDraftChanged): void {
     if (!this.platform.isGM()) return;
     const panel = this.element('details', 'err-deck-panel');
     this.panel = panel;
-    const launch = this.button(this.platform.format('RequestSelected'), 'err-request-selected', () => {
-      if (!this.platform.isGM()) return;
-      this.platform.clearNotice?.();
-      const selection = this.platform.selectedParticipants();
-      if (!selection) this.platform.warn('DeckSelectionUnavailable');
-      else if (selection.length) this.showConfirmation(selection);
-      else this.platform.warn('SelectDeckParticipants');
-    });
-    panel.append(this.element('summary', '', this.platform.format('Title')), launch);
-    this.appendGmContent();
-    host.append(panel);
+    const summary = this.element('summary', '', this.platform.format(deckDraftChanged ? 'DeckProgress' : 'Title'));
+    panel.append(summary);
+    if (deckDraftChanged) {
+      this.deckDraftChanged = deckDraftChanged;
+      this.deckProgressCount = this.element('span', 'err-deck-progress-count');
+      summary.append(this.deckProgressCount);
+      const draft = this.element('section', 'err-deck-draft');
+      this.deckDraft = draft;
+      draft.hidden = true;
+      const title = this.platform.format('DraftTitle');
+      draft.setAttribute('aria-label', title);
+      draft.append(this.element('h3', '', title));
+      draft.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || draft.querySelector('.fvtt-choice-trigger[aria-expanded="true"]')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.closeDeckDraft(true);
+      });
+      this.appendGmContent(draft);
+      host.append(panel, draft);
+    } else {
+      panel.append(this.button(this.platform.format('RequestSelected'), 'err-request-selected', () => this.launchDeckDraft()));
+      this.appendGmContent();
+      host.append(panel);
+    }
     this.refresh();
+  }
+
+  toggleDeckDraft(): void {
+    if (!this.platform.isGM() || !this.deckDraft) return;
+    if (this.deckDraft.hidden) this.launchDeckDraft();
+    else this.closeDeckDraft(true);
+  }
+
+  syncDeckSelection(): void {
+    if (!this.platform.isGM() || !this.deckDraftRoster) return;
+    const selection = this.platform.selectedParticipants();
+    if (selection?.length) this.updateDeckDraftRoster(selection);
+    else {
+      this.closeDeckDraft();
+      if (!selection) this.platform.warn('DeckSelectionUnavailable');
+    }
+  }
+
+  private launchDeckDraft(): void {
+    if (!this.platform.isGM()) return;
+    this.platform.clearNotice?.();
+    const selection = this.platform.selectedParticipants();
+    if (!selection) this.platform.warn('DeckSelectionUnavailable');
+    else if (selection.length) this.showConfirmation(selection);
+    else this.platform.warn('SelectDeckParticipants');
+  }
+
+  private closeDeckDraft(focusLaunch = false): void {
+    if (!this.deckDraft || this.deckDraft.hidden) return;
+    this.deckDraft.hidden = true;
+    this.deckDraftRoster = undefined;
+    this.confirmation?.replaceChildren();
+    this.platform.clearNotice?.();
+    this.deckDraftChanged?.(false, focusLaunch);
+    this.refreshGm();
   }
 
   renderTokenHud(html: HTMLElement, selection: () => readonly Participant[]): void {
@@ -127,17 +184,24 @@ export class RequestViews {
     }
   }
 
-  private appendGmContent(): void {
+  private appendGmContent(confirmationHost = this.panel!): void {
     this.confirmation = this.element('div', 'err-confirmation');
     this.progress = this.element('div', 'err-progress');
-    this.panel!.append(this.confirmation, this.progress);
+    confirmationHost.append(this.confirmation);
+    this.panel!.append(this.progress);
   }
 
   private refreshGm(): void {
     if (!this.panel || !this.progress) return;
-    if (this.embedded) this.panel.hidden = !this.platform.isGM();
-    if (this.panel.hidden || !this.platform.isGM()) return;
+    const isGM = this.platform.isGM();
+    if (this.embedded) this.panel.hidden = !isGM || this.deckDraft?.hidden === false;
+    if (!isGM) {
+      this.closeDeckDraft();
+      return;
+    }
+    if (this.panel.hidden && !this.deckDraft) return;
     const requests = this.controller.listRequests();
+    if (this.deckProgressCount) this.deckProgressCount.textContent = this.platform.format('DeckRounds', { count: requests.length });
     this.progress.replaceChildren(...(requests.length
       ? requests.map(request => this.renderProgress(request, true, true))
       : [this.element('p', '', this.platform.format('NoRequests'))]));
@@ -147,28 +211,29 @@ export class RequestViews {
     if (!this.platform.isGM()) return;
     if (!this.embedded) this.showGm();
     const confirmation = this.confirmation!;
-    const ids = selection.map(participant => participant.id);
     const roster = this.element('ul', 'err-confirm-list');
-    roster.append(...selection.map(participant => this.element('li', '', participant.name)));
-    const typeLabel = this.element('label', 'err-roll-field', this.platform.format('RollType'));
-    const typeSelect = this.element('select', 'err-roll-type');
-    typeSelect.append(...ROLL_TYPES.map(({ type, label }) => this.option(type, this.platform.format(label))));
-    typeLabel.append(typeSelect);
-    const keyLabel = this.element('label', 'err-roll-field', this.platform.format('RollChoice'));
-    const keySelect = this.element('select', 'err-roll-key');
-    keyLabel.append(keySelect);
-    let rollType: RequestedRoll['type'] = DEXTERITY_SAVE.type;
-    const updateChoices = () => {
-      keySelect.replaceChildren(...this.platform.rollChoices(rollType).map(({ key, label }) => this.option(key, label)));
-      if (rollType === DEXTERITY_SAVE.type) keySelect.value = DEXTERITY_SAVE.key;
-    };
-    typeSelect.addEventListener('change', () => {
-      const selected = ROLL_TYPES[typeSelect.selectedIndex];
-      if (!selected) return;
-      rollType = selected.type;
-      updateChoices();
+    this.renderConfirmationRoster(roster, selection);
+    const keyField = this.element('div', 'err-roll-key');
+    let roll: RequestedRoll = DEXTERITY_SAVE;
+    const typeChoice = createChoicePicker(this.document, {
+      label: this.platform.format('RollType'),
+      entries: ROLL_TYPES.map(({ type, label }) => ({ key: type, label: this.platform.format(label) })),
+      value: DEXTERITY_SAVE.type,
+      boundary: confirmation,
+      onChange: type => {
+        roll = { type, key: '' };
+        const entry = this.rollPickerEntries(type);
+        const choice = createChoicePicker(this.document, {
+          label: this.platform.format('RollChoice'),
+          entries: entry,
+          value: type === DEXTERITY_SAVE.type ? DEXTERITY_SAVE.key : undefined,
+          boundary: confirmation,
+          onChange: key => { roll = { type, key }; },
+        });
+        keyField.replaceChildren(choice.field);
+      },
     });
-    updateChoices();
+    typeChoice.field.classList.add('err-roll-type');
     const noteLabel = this.element('label', 'err-roll-field', this.platform.format('OptionalNote'));
     const noteInput = this.element('input', 'err-note-input');
     noteInput.type = 'text';
@@ -178,10 +243,15 @@ export class RequestViews {
     dcInput.type = 'number';
     dcInput.step = '1';
     dcLabel.append(dcInput);
-    const modeLabel = this.element('label', 'err-roll-field', this.platform.format('RollMode'));
-    const modeSelect = this.element('select', 'err-roll-mode');
-    modeSelect.append(...ROLL_MODES.map(({ mode, label }) => this.option(mode ?? '', this.platform.format(label))));
-    modeLabel.append(modeSelect);
+    let rollMode: RequestRollMode | undefined;
+    const modeChoice = createChoicePicker<RequestRollMode | ''>(this.document, {
+      label: this.platform.format('RollMode'),
+      entries: ROLL_MODES.map(({ mode, label }) => ({ key: mode ?? '', label: this.platform.format(label) })),
+      value: '',
+      boundary: confirmation,
+      onChange: mode => { rollMode = mode || undefined; },
+    });
+    modeChoice.field.classList.add('err-roll-mode');
     const send = this.button(this.platform.format('Send'), 'err-send', async () => {
       if (!this.platform.isGM()) return;
       this.platform.clearNotice?.();
@@ -194,18 +264,40 @@ export class RequestViews {
         this.platform.warn('InvalidDC');
         return;
       }
+      const current = this.deckDraft ? this.platform.selectedParticipants() : selection;
+      if (!current?.length) {
+        this.syncDeckSelection();
+        return;
+      }
+      const shown = this.deckDraftRoster?.participants;
+      if (shown && (shown.length !== current.length || shown.some((participant, index) => {
+        const latest = current[index]!;
+        return participant.id !== latest.id || participant.actorUuid !== latest.actorUuid || participant.name !== latest.name;
+      }))) {
+        this.updateDeckDraftRoster(current);
+        this.platform.warn('DeckSelectionChanged');
+        return;
+      }
       send.disabled = true;
       try {
-        const id = await this.controller.createRequest(ids, { type: rollType, key: keySelect.value }, {
+        const id = await this.controller.createRequest(current.map(({ id }) => id), roll, {
           note: noteInput.value,
-          rollMode: ROLL_MODES[modeSelect.selectedIndex]?.mode,
+          rollMode,
           ...(dcInput.value ? { dc } : {}),
         });
         if (!id) {
           this.platform.warn(this.embedded ? 'DeckSelectionUnavailable' : 'SelectionUnavailable');
           return;
         }
-        if (confirmation.contains(send)) confirmation.replaceChildren();
+        if (this.deckDraft) {
+          const panel = this.panel as HTMLDetailsElement;
+          panel.open = true;
+          if (confirmation.contains(send)) {
+            this.closeDeckDraft();
+            panel.scrollTop = 0;
+            panel.querySelector('summary')?.focus({ preventScroll: true });
+          }
+        } else if (confirmation.contains(send)) confirmation.replaceChildren();
         this.refresh();
       } catch (error) {
         this.report(error, 'SendError');
@@ -213,12 +305,46 @@ export class RequestViews {
         send.disabled = false;
       }
     });
-    const cancel = this.button(this.platform.format('Cancel'), 'err-cancel', () => confirmation.replaceChildren());
+    const cancel = this.button(this.platform.format('Cancel'), 'err-cancel', () => {
+      if (this.deckDraft) this.closeDeckDraft(true);
+      else confirmation.replaceChildren();
+    });
     const actions = this.element('div', 'err-actions');
-    actions.append(send, cancel);
-    confirmation.replaceChildren(
-      roster, typeLabel, keyLabel, modeLabel, noteLabel, dcLabel, actions,
-    );
+    if (this.deckDraft) {
+      actions.append(cancel, send);
+      const fields = this.element('div', 'err-deck-draft-scroll');
+      const grid = this.element('div', 'err-deck-draft-fields');
+      grid.append(typeChoice.field, keyField, dcLabel, modeChoice.field, noteLabel);
+      fields.append(roster, grid);
+      confirmation.replaceChildren(fields, actions);
+      this.deckDraftRoster = { element: roster, participants: selection };
+      this.deckDraft.hidden = false;
+      this.deckDraftChanged?.(true);
+      this.refreshGm();
+      typeChoice.trigger.focus({ preventScroll: true });
+    } else {
+      actions.append(send, cancel);
+      confirmation.replaceChildren(roster, typeChoice.field, keyField, modeChoice.field, noteLabel, dcLabel, actions);
+    }
+  }
+
+  private rollPickerEntries(type: RequestedRoll['type']): readonly RollChoiceEntry[] {
+    const entries = this.platform.rollChoices(type);
+    if (type !== 'skill') return entries;
+    const groups = entries.filter(entry => 'choices' in entry);
+    const other = entries.filter(entry => 'key' in entry);
+    return other.length ? [...groups, { label: this.platform.format('OtherSkills'), choices: other }] : groups;
+  }
+
+  private updateDeckDraftRoster(selection: readonly Participant[]): void {
+    const roster = this.deckDraftRoster;
+    if (!roster) return;
+    roster.participants = selection;
+    this.renderConfirmationRoster(roster.element, selection);
+  }
+
+  private renderConfirmationRoster(roster: HTMLUListElement, selection: readonly Participant[]): void {
+    roster.replaceChildren(...selection.map(participant => this.element('li', '', participant.name)));
   }
 
   private renderPlayerTray(): void {
@@ -409,12 +535,6 @@ export class RequestViews {
   private report(error: unknown, key: string): void {
     console.error('fvtt-exploration-roll-requests', error);
     this.platform.warn(key);
-  }
-
-  private option(value: string, label: string): HTMLOptionElement {
-    const option = this.element('option', '', label);
-    option.value = value;
-    return option;
   }
 
   private button(label: string, className: string, action: (event: MouseEvent) => void | Promise<void>): HTMLButtonElement {
