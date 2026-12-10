@@ -1,7 +1,7 @@
 import { cp, lstat, mkdir, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import { assertExactLabPath, createLabConfig, type FoundryLabConfig } from '../../tools/foundry-ops/src/config.ts';
+import { assertExactLabPath, createLabConfig, type FoundryLabConfig } from '../../tools/foundryLabConfig.ts';
 import { buildModule, MODULE_ID, MODULE_VERSION } from './build.ts';
 
 const APPROVED_LAB = resolve('F:/FoundryLab/foundry-v14');

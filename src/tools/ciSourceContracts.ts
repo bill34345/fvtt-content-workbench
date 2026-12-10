@@ -5,64 +5,22 @@ export interface LocalSourceContract {
   reason: string;
 }
 
-// File scope includes shared source-loading setup. Mixed suites name only the
-// callbacks that read historical inputs, leaving their portable companions in CI.
-export const LOCAL_SOURCE_CONTRACTS: readonly LocalSourceContract[] = [
-  {
-    id: 'classpack-historical-sources',
-    files: [
-      'foundry-modules/server-next-external-candidates/classpack/offline-candidate.test.ts',
-      'foundry-modules/server-next-external-candidates/classpack/tcoe-overlay-projection.test.ts',
-      'foundry-modules/server-next-external-candidates/classpack/tcoe-source-interop.test.ts',
-    ],
-    reason: 'Shared setup loads the private Classpack 4.3.4 candidate/source analyses; regressions also require local Core, exact TCoE 4.0.0 source and retained native receipts.',
-  },
-  {
-    id: 'classpack-core-migration',
-    files: ['foundry-modules/server-next-external-candidates/classpack/source-safe-native-migration.test.ts'],
-    reason: 'Every migration case uses the exact licensed Core 14.368 merge helpers and data operators imported by suite setup.',
-  },
-  {
-    id: 'external-candidate-bundles',
-    files: ['foundry-modules/server-next-external-candidates/tests.mjs'],
-    testNames: [
-      'built Droppables registers real string namespaces and round-trips all settings',
-      'Clocks native fade only animates newly rendered clocks without persistent opacity',
-    ],
-    reason: 'Only these callbacks read retained third-party Droppables and Clocks bundles; the fixture-tool companion cases are portable.',
-  },
-  {
-    id: 'classpack-goliath-source',
-    files: ['foundry-modules/server-next-external-candidates/classpack/source-reference-patches.test.ts'],
-    testNames: ['MPMM Goliath reuses the existing PB-per-long-rest trait with two exact guarded links'],
-    reason: 'This callback reads the retained private last-world-grant-and-trance source JSON.',
-  },
-  {
-    id: 'item-piles-api-source',
-    files: ['foundry-modules/server-next-external-candidates/item-piles/tool.test.mjs'],
-    testNames: ['actual Item Piles API mapper rejects string IDs before socket but accepts object payload on Foundry14'],
-    reason: 'This callback extracts the actual retained Item Piles API mapper and licensed Core 14.368 helpers.',
-  },
-  {
-    id: 'eladrin-dnd5e-6-0-5-source',
-    files: ['tools/foundry-ops/src/player-item-repair/eladrin-adoption.test.js'],
-    testNames: ['the exact 6.0.5 ItemGrant method skips all seven sources instead of duplicating owned features'],
-    reason: 'This historical regression reads the exact locally retained dnd5e 6.0.5 ItemGrant method; current official reference-cache tests remain portable.',
-  },
-];
+// The historical Ops and candidate contracts moved to their owning repositories.
+export const LOCAL_SOURCE_CONTRACTS: readonly LocalSourceContract[] = [];
 
 export function selectSourceContractScope(
   files: readonly string[],
   profile: 'complete' | 'portable',
   basePattern: string,
+  contracts: readonly LocalSourceContract[] = LOCAL_SOURCE_CONTRACTS,
 ): { files: string[]; testNamePattern: string; deferred: readonly LocalSourceContract[] } {
   if (profile !== 'complete' && profile !== 'portable') throw new Error(`Unknown source-contract profile: ${profile}`);
   const normalized = files.map(repositoryPath);
   new RegExp(basePattern);
   if (profile === 'complete') return { files: [...files], testNamePattern: basePattern, deferred: [] };
 
-  const wholeFiles = new Set(LOCAL_SOURCE_CONTRACTS.filter(contract => !contract.testNames).flatMap(contract => contract.files));
-  const mixedNames = LOCAL_SOURCE_CONTRACTS
+  const wholeFiles = new Set(contracts.filter(contract => !contract.testNames).flatMap(contract => contract.files));
+  const mixedNames = contracts
     .filter(contract => contract.files.some(file => normalized.includes(file)))
     .flatMap(contract => contract.testNames ?? []);
   const exclusion = mixedNames.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
@@ -70,7 +28,7 @@ export function selectSourceContractScope(
     files: files.filter((_file, index) => !wholeFiles.has(normalized[index]!)),
     // The lookahead preserves even an unanchored caller pattern's search semantics.
     testNamePattern: exclusion ? `^(?!(?:${exclusion})$)(?=[\\s\\S]*(?:${basePattern}))` : basePattern,
-    deferred: LOCAL_SOURCE_CONTRACTS,
+    deferred: contracts,
   };
 }
 

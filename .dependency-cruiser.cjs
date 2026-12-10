@@ -2,13 +2,6 @@
 module.exports = {
   forbidden: [
     {
-      name: 'suite-console-is-browser-safe',
-      severity: 'error',
-      comment: 'The handbook host uses its browser-safe reader and the pure version admission contract.',
-      from: { path: '^foundry-modules/fvtt-suite-console/src/' },
-      to: { path: '^(node:|bun:|src/|scripts/|apps/|tools/|packages/(?!suite-handbook/|contracts/src/version-admission[.]ts$)|foundry-modules/(?!fvtt-suite-console/))' },
-    },
-    {
       name: 'suite-handbook-is-browser-safe',
       severity: 'error',
       comment: 'The handbook reader is root-local and independent of Node, Foundry and delivery layers.',
@@ -299,47 +292,6 @@ module.exports = {
       to: { path: '^(apps/web/|src/tools/|scripts/)' },
     },
     {
-      name: 'chat-memory-guard-independent-release',
-      severity: 'error',
-      comment: 'Chat Memory Guard bundles only the public browser-safe handbook entry; generator, operator and sibling-module internals remain forbidden.',
-      from: { path: '^foundry-modules/chat-memory-guard/' },
-      to: { path: '^(src/|scripts/|apps/|packages/(?!suite-handbook/src/index\\.ts$)|foundry-modules/(?!chat-memory-guard/))' },
-    },
-    {
-      name: 'session-monitor-independent-release',
-      severity: 'error',
-      comment: 'Session Monitor owns its browser module and companion together; shared hash and the public browser-safe handbook entry are its only cross-package surfaces.',
-      from: { path: '^foundry-modules/session-monitor/', pathNot: '/node_modules/' },
-      to: { path: '^(src/|scripts/|apps/|packages/(?!contracts/|suite-handbook/src/index\\.ts$)|foundry-modules/(?!session-monitor/))' },
-    },
-    {
-      name: 'session-monitor-contract-surface',
-      severity: 'error',
-      comment: 'Session Monitor may consume only the browser-safe hash port from shared contracts.',
-      from: { path: '^foundry-modules/session-monitor/', pathNot: '/node_modules/' },
-      to: { path: '^packages/contracts/(?!src/hash[.]ts$)' },
-    },
-    {
-      name: 'foundry-ops-product-boundary',
-      severity: 'error',
-      comment: 'Foundry Ops uses explicit CLI or package contracts and cannot import generator, application, Web, or Foundry-module internals.',
-      from: {
-        path: '^tools/foundry-ops/',
-        pathNot: '^tools/foundry-ops/src/player-item-repair/recover-blood-hunter[.]mjs$',
-      },
-      to: { path: '^(src/|scripts/|apps/|foundry-modules/|packages/)' },
-    },
-    {
-      name: 'blood-hunter-recovery-public-metadata-only',
-      severity: 'error',
-      comment: 'The historical recovery adapter may consume only the explicit read-only Blood Hunter source metadata contract.',
-      from: { path: '^tools/foundry-ops/src/player-item-repair/recover-blood-hunter[.]mjs$' },
-      to: {
-        path: '^(src/|scripts/|apps/|foundry-modules/|packages/)',
-        pathNot: '^packages/blood-hunter-v14/src/source-metadata[.]ts$',
-      },
-    },
-    {
       name: 'no-crawl-to-main-cli',
       severity: 'error',
       comment: 'Crawl core stays decoupled from the actor conversion CLI.',
@@ -397,11 +349,7 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: '(^|/)node_modules/' },
-    // These Git-ignored directories hold fixed upstream inputs and build output,
-    // not project implementations. Keep owned adapters, patches and tests in scope.
-    exclude: {
-      path: '(^|/)node_modules(/|$)|^foundry-modules/server-next-external-candidates/(?:upstream|sources|dist|item-piles/(?:upstream|sources|dist(?:-local[12])?)|vision-macro/(?:upstream|sources|dist))(/|$)',
-    },
+    exclude: { path: '(^|/)node_modules(/|$)' },
     includeOnly: ['^(src|packages|apps|foundry-modules|tools|scripts|tests)/'],
     tsConfig: { fileName: 'tsconfig.json' },
     tsPreCompilationDeps: true,

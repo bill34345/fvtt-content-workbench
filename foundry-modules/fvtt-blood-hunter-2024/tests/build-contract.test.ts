@@ -42,7 +42,7 @@ describe('module release contract', () => {
   test('manifest retains projection identities while opening the supported runtime majors and Item packs', async () => {
     const manifest = JSON.parse(await Bun.file(resolve(import.meta.dir, '../src/module.json')).text()) as Record<string, any>;
     expect(manifest.id).toBe('fvtt-blood-hunter-2024');
-    expect(manifest.version).toBe('1.1.5');
+    expect(manifest.version).toBe('1.1.6');
     expect(manifest.title).toBe('血猎手 2024');
     expect(manifest.compatibility).toEqual({ minimum: '14.368', verified: '14.368', maximum: '14.999' });
     expect(manifest.relationships.systems).toEqual([{
@@ -119,7 +119,7 @@ describe('module release contract', () => {
   });
 
   test('release count constants reflect the frozen public compiler output without pinning logicalHash', () => {
-    expect([EXPECTED_ACTIVITY_COUNT, EXPECTED_LEDGER_COUNT, EXPECTED_EFFECT_CHANGE_COUNT]).toEqual([117, 94, 72]);
+    expect([EXPECTED_ACTIVITY_COUNT, EXPECTED_LEDGER_COUNT, EXPECTED_EFFECT_CHANGE_COUNT]).toEqual([119, 94, 72]);
     expect(EXPECTED_DND5E_EXTERNAL_UUIDS).toHaveLength(12);
     expect(EXPECTED_OPTIONAL_PHB_FIGHTING_STYLE_UUIDS).toHaveLength(6);
     expect(new Set(EXPECTED_DND5E_EXTERNAL_UUIDS)).toEqual(new Set(EXPECTED_DND5E_EXTERNAL_UUIDS));

@@ -38,7 +38,7 @@ describe('default complete-IR prompts follow the AI/content and program/preserva
   // Guard against accidentally appending the complete legacy instructions.
   // This is a character budget, not a token/cost/quality claim.
   expect(system.length).toBeLessThan(20000);
-  expect(INTAKE_PROMPT_VERSIONS.extract).toBe('monster-intake-extract-v54-prompt-consolidation');
+  expect(INTAKE_PROMPT_VERSIONS.extract).toBe('monster-intake-extract-v55-bilingual-display-names');
  });
  test('review uses program scope even with an empty model coverage ledger',async()=>{
   const ir=buildRatWarlockIr();ir.coverage=[];const {provider,read}=fixture('review',{schemaVersion:1,verdict:'accepted',findings:[]});

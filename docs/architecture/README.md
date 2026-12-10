@@ -10,7 +10,7 @@
 | `apps/cli/` | 命令行入口 | 从终端执行 Markdown → Foundry JSON 转换 |
 | `apps/web/` | Web 入口 | 上传、预览、后台生成和下载 JSON/ZIP |
 | `foundry-modules/` | Forge、Battlefield Painter、Open Session Deck、状态/规则模块及独立补丁 owner | 面向 Foundry 的独立发布单元；本地候选/补丁目录不等于可销售模块 |
-| `tools/foundry-ops/` | Foundry Lab、资产盘点、世界检查、受限生产只读操作 | 管理和检查 Foundry 环境，不属于 JSON 生成器核心 |
+| 私有仓 `I:\OpenCode\fvtt-foundry-ops` | Foundry Lab、MCP、世界审计与生产运维 | 环境管理独立于 JSON 生成器，见 [环境维护](../runbooks/foundry-environment-maintenance.md) |
 | `src/`、`scripts/` | 旧入口兼容层和暂缓迁移功能 | 不是新功能的默认归属地；修改前应先寻找上面的真实 owner |
 
 Monster Spell Resolver 的源码、manifest、构建、本地安装生命周期和测试已经统一归入

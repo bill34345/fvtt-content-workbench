@@ -297,3 +297,18 @@
     grid-template-columns: minmax(0, 1fr) minmax(6rem, 0.8fr) 3rem;
   }
 }
+:where([data-blood-hunter-legacy-rite-loss]) :is(damage-application, midi-damage-application) {
+  display: none !important;
+}
+
+.blood-hunter-rite-payment {
+  margin: 0.4rem 0 0.1rem;
+}
+
+[data-exorcist-no-apply] :is([data-action="applyDamage"], button[id^="apply-"], button[id^="reverse-"], #all-apply, #all-reverse) {
+  display: none !important;
+}
+
+[data-exorcist-no-roll] [data-action^="rollDamage"] {
+  display: none !important;
+}

@@ -77,21 +77,21 @@ test('Company and current full-IR replay retain neutral attack and explicit outg
   expect(result.report.findings).toEqual([]);expect(result.report.status).toBe('ready_for_gm_review');expect(result.prepared?.actors).toHaveLength(1);expect(requests).toHaveLength(1);
   const actor=result.prepared!.actors[0]!.artifact as any,shred=actor.items.find((item:any)=>item.flags?.fvttJsonGenerator?.manualRule?.sourceOperations?.some((op:any)=>op.attack?.type==='melee'));
   expect(shred.type).not.toBe('weapon');const activities=Object.values<any>(shred.system.activities);
-  expect(activities).toHaveLength(2);const roll=activities.find(a=>a.type==='utility')!,damage=activities.find(a=>a.type==='damage')!;
-  expect(roll.roll.formula).toBe('1d20+10');expect(roll.range.value).toBe('0');expect(roll.attack).toBeUndefined();
+  expect(activities).toHaveLength(1);const damage=activities[0]!;
+  expect(damage).toMatchObject({type:'attack',attack:{bonus:'10',flat:true,type:{value:'melee',classification:'weapon'}},range:{value:'0'}});
   expect(damage.damage.parts).toHaveLength(1);expect(damage.damage.parts[0]).toMatchObject({number:10,denomination:8,bonus:'4',types:['slashing']});
   expect(damage.flags.fvttJsonGenerator.sourceOperation.damageAdjustment).toMatchObject({multiplier:0.5,actor:'the company'});
   expect(shred.system.description.value).toContain('Bloodied');expect(shred.system.description.value).toContain('Bonus Action');
-  expect(damage.activation.type).toBe('special');expect(damage.consumption.targets).toEqual([]);
+  expect(damage.activation.type).toBe('action');expect(damage.consumption.targets).toEqual([]);
   const gate=actor.items.find((item:any)=>item.name.includes('Strike-Gate'));expect(gate.system.uses.max).toBe('1');
   const entry=result.report.actors[0]!,generation=entry.generation!,ir=entry.analysis.ir!;
   await assertDefaultFullIrReplay(company.source,ir,{actor,markdown:generation.markdown!});
-  const corrupt=structuredClone(actor),changed=corrupt.items[actor.items.indexOf(shred)];Object.values<any>(changed.system.activities).find(a=>a.roll)!.roll.formula='1d20+99';
+  const corrupt=structuredClone(actor),changed=corrupt.items[actor.items.indexOf(shred)];Object.values<any>(changed.system.activities)[0].attack.bonus='99';
   expect(verifyMonsterIntake(company.source,ir,generation.markdown!,corrupt,{start:0,end:company.source.length}).findings.some(f=>f.blocking)).toBe(true);
   const midi={modules:{get:(id:string)=>id==='midi-qol'?{active:true,version:'14.0.11'}:undefined}};
   const adapted=prepareFoundryImportArtifact(actor,midi) as any;
   const adaptedActivities=Object.values<any>(adapted.items[actor.items.indexOf(shred)].system.activities);
-  expect(adaptedActivities.map(a=>a.type).sort()).toEqual(['damage','utility']);
+  expect(adaptedActivities.map(a=>a.type)).toEqual(['attack']);
   for(const activity of adaptedActivities)expect(activity.midiProperties).toMatchObject({otherActivityCompatible:false,triggeredActivityId:'none'});
   expect(()=>assertActorSemantics(adapted,structuredClone(adapted))).not.toThrow();
   const warnings:string[]=[],unverified=prepareFoundryImportArtifact(actor,{modules:{get:()=>({active:true,version:'unverified'})}},warnings);
@@ -100,9 +100,9 @@ test('Company and current full-IR replay retain neutral attack and explicit outg
     (a:any)=>{Object.values<any>(a.system.activities)[0].flags.fvttJsonGenerator.sourceOperation.role='unknown';},
     (a:any)=>{Object.values<any>(a.system.activities)[0].flags.fvttJsonGenerator.sourceOperation.attackKind='ranged';},
     (a:any)=>{Object.values<any>(a.system.activities)[0].flags.fvttJsonGenerator.sourceOperation.damageAdjustment.multiplier=1;},
-    (a:any)=>{Object.values<any>(a.system.activities).find(x=>x.type==='damage')!.flags.fvttJsonGenerator.sourceOperation.relationship='primary';},
+    (a:any)=>{Object.values<any>(a.system.activities)[0].flags.fvttJsonGenerator.sourceOperation.relationship='follow-up';},
     (a:any)=>{const key=Object.keys(a.system.activities)[0]!;a.system.activities.extra=structuredClone(a.system.activities[key]);},
-    (a:any)=>{const key=Object.keys(a.system.activities).find(key=>a.system.activities[key].type==='damage')!;delete a.system.activities[key];},
+    (a:any)=>{const key=Object.keys(a.system.activities)[0]!;delete a.system.activities[key];},
   ]){
     const bad=structuredClone(actor);mutate(bad.items[actor.items.indexOf(shred)]);const before=structuredClone(bad);
     const retained=prepareFoundryImportArtifact(bad,midi) as any;
@@ -135,7 +135,7 @@ test('whole Company preserves a missing creature target finding alongside the ca
   expect(actor.items.some((item:any)=>Object.values<any>(item.system.activities).some(activity=>activity.type==='save'))).toBe(true);
 },form=>{Object.values<any[]>(form).flat().find(row=>row.名称==='Weaverot Volley').豁免.目标限制=null;}));
 
-test('a neutral attack and native Save share one source pool while the damage follow-up consumes nothing',async()=>{
+test('an unclassified source attack and a Save share one source pool, with no separate hit damage cost',async()=>{
   const source=company.source.replace('Spindly Shred.','Spindly Shred (2/Day). Spindly Shred and Weaverot Volley share 2 daily uses.').replace('Weaverot Volley. A volley','Weaverot Volley (2/Day). A volley');
   await runFixedSource(source,company.recordedBase,(form,units)=>{
     fillCompany(form,units);const rows=Object.values<any[]>(form).flat(),shred=rows.find(row=>row.名称.startsWith('Spindly Shred')),volley=rows.find(row=>row.名称.startsWith('Weaverot Volley'));
@@ -146,9 +146,10 @@ test('a neutral attack and native Save share one source pool while the damage fo
       automationProvider:{generate:async()=>{throw Error('No invented controller');},review:async()=>({verdict:'accepted',findings:[]})}});
     expect(result.report.findings).toEqual([]);expect(result.report.status).toBe('ready_for_gm_review');
     const actor=result.prepared!.actors[0]!.artifact as any,shred=actor.items.find((i:any)=>i.name.startsWith('Spindly Shred')),volley=actor.items.find((i:any)=>i.name.startsWith('Weaverot Volley'));
-    const rolls=Object.values<any>(shred.system.activities),primary=rolls.find(a=>a.type==='utility')!,damage=rolls.find(a=>a.type==='damage')!,save=Object.values<any>(volley.system.activities)[0]!;
+    const rolls=Object.values<any>(shred.system.activities),primary=rolls[0]!,save=Object.values<any>(volley.system.activities)[0]!;
+    expect(rolls).toHaveLength(1);expect(primary.type).toBe('attack');expect(primary.damage.parts).toHaveLength(1);
     expect(primary.consumption.targets).toHaveLength(1);expect(save.consumption.targets).toHaveLength(1);
-    expect(primary.consumption.targets[0].target).toBe(save.consumption.targets[0].target);expect(primary.consumption.targets[0].value).toBe('1');expect(damage.consumption.targets).toEqual([]);
+    expect(primary.consumption.targets[0].target).toBe(save.consumption.targets[0].target);expect(primary.consumption.targets[0].value).toBe('1');
     expect(shred.system.uses.max).toBe('2');expect(volley.system.uses?.max).not.toBe('2');
     const entry=result.report.actors[0]!;
     await assertDefaultFullIrReplay(source,entry.analysis.ir!,{actor,markdown:entry.generation!.markdown!});

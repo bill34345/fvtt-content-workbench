@@ -636,7 +636,7 @@ R11R证明_canControl/_canDrag等真实谓词均true；token.canControl实际und
 
 父任务使用隐藏独立后台Node启动正确原数据目录，无复制/重建，PID43532。已实时核对listener127.0.0.1:30001、命令行连续--dataPath=F:\FoundryLab\foundry-v14\data\server-mirror、API active=true/world=fvtt-v14-module-matrix/system=dnd5e5.3.3/core14.364。serverNext30002仍active cor-cotn/dnd5e6.0.2/core14.368，未改。
 
-常驻证据与交接：F:\FoundryLab\foundry-v14\evidence\server-mirror-resident-20260921\resident-launch.json、resident-verified.json、HANDOFF.md。标准server.pid已写对应新PID。服务不随本轮结束停止，直到用户关机/明确停止，不设置开机自启。tools/foundry-ops/AGENTS.md已记录用户例外和owner边界；E2E任务只复用该服务，不再启停Foundry。四状态剩余水平路径继续，不重跑已PASS项目。
+常驻证据与交接：F:\FoundryLab\foundry-v14\evidence\server-mirror-resident-20260921\resident-launch.json、resident-verified.json、HANDOFF.md。标准server.pid已写对应新PID。服务不随本轮结束停止，直到用户关机/明确停止，不设置开机自启。运维约定已记录用户例外和维护归属；E2E任务只复用该服务，不再启停Foundry。四状态剩余水平路径继续，不重跑已PASS项目。
 
 ## 2026-09-21 R11F最终复核：水平核心规则与常驻服务
 

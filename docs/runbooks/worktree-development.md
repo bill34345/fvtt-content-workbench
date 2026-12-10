@@ -89,13 +89,13 @@ git worktree add -b $branch $worktreePath master
 4. 主索引非空、topic 改动与既有 tracked/untracked 路径重叠，或无法证明 merge 后原基线不变时，停止并报告；不得 stash、自动提交用户改动或在另一 worktree 背后移动 `master` ref。
 5. 安全时在主工作区执行 fast-forward：`git merge --ff-only <topic-branch>`。若不能 fast-forward，回到 topic worktree 完成受控整合和重验，不在脏主树即兴 merge。
 6. 重新采集主工作区 status/diff/untracked，证明发布前用户基线逐字节保持不变。
-7. 本次明确获准推送整个待发范围时，从本地 `master` 执行 `git push origin master`，然后核对两边提交编号。仅本地收口时，报告已合入的提交和推送状态。
+7. 整个待发范围已获准发布且其中每笔提交均可公开时，从本地 `master` 执行 `git push origin master`，然后核对两边提交编号。只获准发布部分改动或某个已审核的完整文件树时，按下文选择发布入口。仅本地收口时，报告已合入的提交和推送状态。
 
 ### 共享主线与定向发布
 
 本地 `master` 与 `origin/master` 共用产品代码和可复用工具。新功能从本地 `master` 开分支，验证后合回本地。机器配置、私有资料和具体环境记录保存在操作者的私用目录或私用维护分支中。需要发布时合入已核对的共享改动；私用分支的历史留在本地。
 
-在主工作区安装一次推送前检查。关联 worktree 共用该检查，已有其他 Git 钩子保留。普通推送用原提交编号快进；工作分支若直接推公开 `master`，需要核对其来源已合入本地。定向发布需要支持 `merge-tree --merge-base` 的 Git。
+在主工作区安装一次推送前检查。关联 worktree 共用该检查，已有其他 Git 钩子保留。推送到 `origin/master` 时，检查逐笔扫描新增可达提交的完整文件树。较早提交中的私有内容即使随后删除，仍会触发拒绝。通过检查的本地 `master` 可以用原提交编号快进。按提交定向发布需要支持 `merge-tree --merge-base` 的 Git。
 
 ```powershell
 bun run publish:github -- install --apply
@@ -116,7 +116,14 @@ bun run publish:github -- <提交编号>... --apply
 bun run publish:github -- <本地提交编号>=<解决后提交编号>
 ```
 
-回归测试使用本机临时仓库和临时裸远端，核对普通推送保留提交编号、未合入提交拒绝、定向发布不夹带文件，以及解决冲突后的实际推送。
+本地历史含私有提交，而某个已合入本地 `master` 的完整文件树获准公开时，使用快照发布。工具核对来源与文件树，以最新 `origin/master` 为唯一父提交生成快照。先预览相对公开基线的新增、修改和删除，再在明确获准后执行预览给出的命令，使用 `--parent` 传入完整父提交 SHA。远端父提交变化后须重新预览。快照的完整文件树与来源精确一致，请确认预览中需要保留的远端文件没有被列为删除。每次推送只包含该快照提交。
+
+```powershell
+bun run publish:github -- snapshot <已审核提交编号> [--message <提交说明>]
+bun run publish:github -- snapshot <已审核提交编号> [--message <提交说明>] --parent <预览给出的完整父提交SHA> --apply
+```
+
+也可单独运行 `bun run hygiene:repository` 检查暂存区，或用 `bun run hygiene:repository -- --tree <ref>` 核对指定文件树。回归测试使用本机临时仓库和临时裸远端，覆盖干净历史直推、私有历史拒绝、定向发布及冲突解决，也核对快照的父提交、树哈希和远端结果。
 
 ```powershell
 bun run test -- src/tools/__tests__/publishGithub.test.ts --max-concurrency 1
@@ -141,9 +148,7 @@ bun run test -- src/tools/__tests__/publishGithub.test.ts --max-concurrency 1
 
 复用既有资产范围盘点定位所有权，再用[保留请求示例](../templates/worktree-preservation.example.json)核对内容。`entries` 的 kind 为 `index`、`worktree`、`untracked` 或 `ignored`，路径为精确仓库相对文件名；与实时 Git 清单逐项对齐。`retain` 的 recovery 指向删除范围外已经存在的文件，或有固定 branch/tag 与 commit 的 Git 文件；工具读回源和目标 SHA-256。`regenerable` 仅接受未跟踪／ignored 文件及具体理由，这是人工声明，不是工具证明可重建。原件没有可核保留位置时保留原工作树；本项目不为凑证据自动制作副本或备份。
 
-```powershell
-bun run foundry:ops acceptance inspect-preservation --input="<保留请求绝对路径>"
-```
+按 [Foundry 运维归属](foundry-environment-maintenance.md#源码归属) 进入私有运维仓，用其 CLI 的 `acceptance inspect-preservation --input="<保留请求绝对路径>"` 核对。
 
 检查直接列出 Git 暂存、工作区、untracked 和 ignored 文件，不保存内容、不执行清理。缺失、失配、未分类、输入 `unknowns` 非空或未集成提交均为 `INCOMPLETE`／退出 2；已读回且声明齐全才是 `EVIDENCE_COMPLETE`／退出 0。删除意图、冲突、链接／子模块和权限／模式变化需单独核对，此最小入口不为它们制造字节 PASS。大目录枚举失败也保留未知。`deletionAuthorized` 始终为 false，清理依据本地目标分支是否已接收本任务提交。检查是时点证据；执行前重核 owner、内容变化与授权。
 

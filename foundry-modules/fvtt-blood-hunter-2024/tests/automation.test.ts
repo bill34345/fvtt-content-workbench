@@ -7,6 +7,35 @@ import type { LegacyIconIndex } from '../src/legacy-icons.ts';
 
 const ID = 'fvtt-blood-hunter-2024';
 
+test('reapplying the ordinary Muddled Mind effect keeps its next actual concentration save as the only early expiry', async () => {
+  const events = new Map<string, Function>();
+  const activity = { id: 'bb8a8e1aafe835bb', item: { system: { identifier: 'blood-curse-of-the-muddled-mind' } } };
+  registerBloodHunterAutomation({
+    Hooks: { on: (event: string, call: Function) => events.set(event, call), once: (event: string, call: Function) => events.set(event, call) },
+    fromUuidSync: () => activity,
+    foundry: { utils: { setProperty: (target: Record<string, unknown>, key: string, value: unknown) => { target[key] = value; } } },
+  });
+  let deleted = false;
+  let patched: Record<string, unknown> = {};
+  const effect = {
+    parent: { documentName: 'Actor' }, system: { origin: { activity: 'muddled-activity' } },
+    flags: { dae: { specialDuration: ['isSave.con', 'shortRest'] } },
+    updateSource: (changes: typeof patched) => { patched = changes; },
+    active: true, getFlag: (module: string, name: string) => patched[`flags.${module}.${name}`],
+    delete: async () => { deleted = true; },
+  };
+  events.get('preCreateActiveEffect')!(effect);
+  expect(patched['flags.dae.specialDuration']).toEqual(['shortRest']);
+  const reapply = { duration: { expired: false } };
+  events.get('preUpdateActiveEffect')!(effect, reapply);
+  expect(reapply).toMatchObject(patched);
+  const subject = { isOwner: true, effects: [effect] };
+  events.get('dnd5e.rollConcentration')!([], { subject });
+  expect(deleted).toBe(false);
+  events.get('dnd5e.rollConcentration')!([{ total: 14 }], { subject });
+  expect(deleted).toBe(true);
+});
+
 function dawnFixture() {
   const effects: any[] = [];
   const actor: any = {

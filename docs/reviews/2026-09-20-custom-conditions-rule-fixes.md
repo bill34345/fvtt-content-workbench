@@ -15,7 +15,7 @@
 | dnd5e | `5.3.3` |
 | 原场景 | `Task8 Bleed Arena` |
 
-依据：`tools/foundry-ops/src/config.ts` 的 serverMirror profile、两个模块安装器的精确 server-mirror 路径，以及 F 盘 `custom-conditions-e2e` 历史报告。本机存在 `server-next` 目录，但上述证据不指向该目录。
+依据：当时运维配置的 serverMirror profile、两个模块安装器的精确 server-mirror 路径，以及 F 盘 `custom-conditions-e2e` 历史报告。本机存在 `server-next` 目录，但上述证据不指向该目录。
 
 ## 验收口径
 

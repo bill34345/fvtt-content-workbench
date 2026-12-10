@@ -9,7 +9,7 @@ import {
   type PortableSpellManifest,
   type SpellHydrationPlan,
 } from '../../../src/core/spell-resolution';
-import { computeManagedSourceHash, generatedResolverDocumentId, type LiteralRestrictionReport } from './cast-activity';
+import { computeManagedSourceHash, currentManagedSourceHash, generatedResolverDocumentId, type LiteralRestrictionReport } from './cast-activity';
 import { createHydrationJournal, hydrateManagedSelection, completeManagedSourceCache, type HydrationJournal } from './hydrator';
 import {
   assertNativeCacheProjectionMatches,
@@ -65,6 +65,7 @@ export interface ExecuteHydrationTransactionInput {
   actor: any;
   manifest: PortableSpellManifest;
   plan: SpellHydrationPlan;
+  spellDisplayNames?: ReadonlyMap<string, string>;
   failureInjector?: (stage: HydrationFailureStage) => void | Promise<void>;
   lifecycleHooks?: ResolverDocumentHookBus;
   /** Host field-operation port; defaults to Foundry's public ForcedReplacement. */
@@ -149,6 +150,7 @@ async function executeLocked(input: ExecuteHydrationTransactionInput): Promise<H
         actor: input.actor,
         manifest: input.manifest,
         selection,
+        spellDisplayName: input.spellDisplayNames?.get(selection.uuid),
         transactionId,
         journal,
         preserveExisting: selection.manualDecision === 'keep',
@@ -274,7 +276,7 @@ function assertPreWriteConflictAuthorization(actor: any, manifest: PortableSpell
     ...managed.spells.map((entry) => ({ value: entry.spell, identity: entry.identity })),
   ]) {
     const stored = document.value.flags?.[RESOLVER_MODULE_ID]?.generatedContentHash;
-    const current = computeManagedSourceHash(documentSource(document.value));
+    const current = currentManagedSourceHash(documentSource(document.value));
     if (stored === current) continue;
     const selection = plan.selections.find((entry) => entry.logicalRefKey === document.identity.logicalRefKey);
     if (selection?.manualDecision !== 'keep' && selection?.manualDecision !== 'overwrite') {
@@ -393,8 +395,8 @@ function validateHydratedState(actor: any, manifest: PortableSpellManifest, plan
 
 function assertStoredContentHash(document: any): void {
   const stored = document.flags?.[RESOLVER_MODULE_ID]?.generatedContentHash;
-  if (typeof stored !== 'string' || stored !== computeManagedSourceHash(documentSource(document))) {
-    throw new Error('Managed document projection hash does not match current structural content.');
+  if (typeof stored !== 'string' || stored !== currentManagedSourceHash(documentSource(document))) {
+    throw new Error(`Managed document projection hash does not match current structural content for ${document.type} ${documentId(document)}.`);
   }
 }
 
@@ -442,9 +444,15 @@ async function rollback(
     }, rollbackErrors);
   }
 
-  // If dnd5e created a cache but ownership marking failed, the exact journal
-  // and native provenance are the only allowed recovery/adoption authority.
-  for (const entry of journal.nativeCaches) {
+  // A native cache can arrive after the last adoption pass. Use only fresh
+  // Items bound by this transaction's activity and its complete getter source.
+  const lateNativeCaches = journal.nativeBindings.flatMap((binding) => iterate(input.actor.items)
+    .filter((item) => item?.type === 'spell' && item.flags?.dnd5e?.cachedFor === binding.cachedFor
+      && item.flags?.[RESOLVER_MODULE_ID] === undefined
+      && !journal.snapshotItemIds.has(documentId(item))
+      && !journal.nativeCaches.some((entry) => entry.id === documentId(item)))
+    .map((item) => ({ ...binding, id: documentId(item) })));
+  for (const entry of [...journal.nativeCaches, ...lateNativeCaches]) {
     await safeRollback(async () => {
       const cache = findItem(input.actor, entry.id);
       if (!cache) return;
@@ -614,7 +622,7 @@ export function projectCurrentManagedContent(actor: any, manifestId: string): Ma
       activities: managed.activities.filter((entry) => entry.identity.logicalRefKey === logicalRefKey)
         .map((entry) => computeManagedSourceHash(documentSource(entry.activity))).sort(),
       spells: managed.spells.filter((entry) => entry.identity.logicalRefKey === logicalRefKey)
-        .map((entry) => computeManagedSourceHash(documentSource(entry.spell))).sort(),
+        .map((entry) => currentManagedSourceHash(documentSource(entry.spell))).sort(),
     })),
   }));
 }

@@ -456,8 +456,7 @@ function isTemporarySource(source: string): boolean {
 function coverageGroup(source: string): string {
   const normalized = source.replaceAll('\\', '/').toLowerCase();
   if (
-    normalized.startsWith('scripts/foundry-lab/')
-    || normalized.startsWith('tools/foundry-ops/')
+    normalized === 'tools/foundrylabconfig.ts'
     || normalized.startsWith('foundry-modules/')
     || normalized.startsWith('packages/blood-hunter-v14/')
   ) return 'foundry-lab';

@@ -10,7 +10,7 @@
 
 ## 实现与已有能力
 
-入口、格式与退出码：[Foundry Ops 说明](../../tools/foundry-ops/README.zh-CN.md#共用验收工具文件侧第一版)、[文件侧请求](../templates/development-feedback-request.example.json)。共用已有的权限目录、路由、路径／junction 检查和 `runCommand()`。子进程入口只增加显式环境与可观察 timeout 字段，既有默认行为和脱敏仍通过回归。
+入口、格式与退出码：[开发反馈流程](../runbooks/development-feedback-loop.md)、[文件侧请求](../templates/development-feedback-request.example.json)。共用已有的权限目录、路由、路径／junction 检查和 `runCommand()`。子进程入口只增加显式环境与可观察 timeout 字段，既有默认行为和脱敏仍通过回归。
 
 - prepare 固定绝对路径、分支、HEAD、指令基线提交、适用 AGENTS／runbook 与候选／执行程序指纹；生成 run／dispatch ID，不手填机器字段。文件 JSON 写入后实际读回。
 - 预检按依赖顺序执行，首个失败后停止后续检查。`dispatchPrepared()` 在核对与原子领取后才调用宿主回调；失败时派发调用次数为 0。

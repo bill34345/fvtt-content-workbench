@@ -19,7 +19,7 @@ import {
   type SpellManualDecision,
   type SpellResolutionConfiguration,
 } from '../../../src/core/spell-resolution';
-import { buildCastActivitySource, computeManagedSourceHash, literalRestrictionChatFlavor } from './cast-activity';
+import { buildCastActivitySource, currentManagedSourceHash, literalRestrictionChatFlavor } from './cast-activity';
 import {planSpellEffectDuration} from './spell-effect-duration';
 import {planSpellConditionalDamage} from './spell-conditional-damage';
 import { isForgeSpellImportPending } from '@fvtt-json-generator/contracts/forge-import-lifecycle';
@@ -272,7 +272,7 @@ export interface ResolverActorServiceDependencies {
   getSetting(key: 'sourcePriority' | 'savedMappings'): unknown;
   setSetting(key: 'savedMappings', value: unknown): Promise<void>;
   fetchSelectedDocument(uuid: string): Promise<any>;
-  execute(actor: any, manifest: PortableSpellManifest, plan: SpellHydrationPlan,options?:{completeSourceCache?:boolean}): Promise<unknown>;
+  execute(actor: any, manifest: PortableSpellManifest, plan: SpellHydrationPlan, options?: { completeSourceCache?: boolean; spellDisplayNames?: ReadonlyMap<string, string> }): Promise<unknown>;
   openReview(model: ResolverReviewModel): Promise<ResolverReviewOutcome>;
   renderTemplate(templatePath: string, context: Record<string, unknown>): Promise<string>;
   showDocument(title: string, html: string): Promise<void>;
@@ -718,6 +718,7 @@ async function applyReadyPlan(
   dependencies: ResolverActorServiceDependencies,
   mappings: SavedSpellMapping[] = [],
 ): Promise<boolean> {
+  const spellDisplayNames = new Map<string, string>();
   for (const selection of plan.selections) {
     const document = await dependencies.fetchSelectedDocument(selection.uuid);
     if (!document || document.documentName !== 'Item' || document.type !== 'spell' || document.uuid !== selection.uuid) {
@@ -727,9 +728,16 @@ async function applyReadyPlan(
       );
     }
     validateSelectedSpellFacts(document, selection, manifest, dependencies);
+    if (/\p{Script=Han}[^\r\n]*[ \t]+\p{Script=Latin}/u.test(document.name)) {
+      spellDisplayNames.set(selection.uuid, document.name);
+    }
   }
+  const options = {
+    ...(needsSourceCacheCompletion(actor) ? { completeSourceCache: true } : {}),
+    ...(spellDisplayNames.size ? { spellDisplayNames } : {}),
+  };
   if (mappings.length === 0) {
-    await dependencies.execute(actor, manifest, plan,needsSourceCacheCompletion(actor)?{completeSourceCache:true}:undefined);
+    await dependencies.execute(actor, manifest, plan,options.completeSourceCache || options.spellDisplayNames ? options : undefined);
     notifyHydrationComplete(dependencies, plan.selections.length);
     return true;
   }
@@ -750,7 +758,7 @@ async function applyReadyPlan(
       throw new MappingStateError(`Saved mapping persistence failed before hydration: ${errorMessage(cause)}. No Actor mutation was attempted.`, false, false, { cause });
     }
     try {
-      await dependencies.execute(actor, manifest, plan,needsSourceCacheCompletion(actor)?{completeSourceCache:true}:undefined);
+      await dependencies.execute(actor, manifest, plan,options.completeSourceCache || options.spellDisplayNames ? options : undefined);
       notifyHydrationComplete(dependencies, plan.selections.length);
     } catch (cause) {
       try {
@@ -970,7 +978,7 @@ function hasManagedDrift(
     if (includeProtectedConflicts && document.value.flags?.[RESOLVER_MODULE_ID]?.protected === true) return true;
     const source = documentSource(document.value);
     const stored = document.value.flags?.[RESOLVER_MODULE_ID]?.generatedContentHash;
-    if (typeof stored !== 'string' || stored !== computeManagedSourceHash(source)) return true;
+    if (typeof stored !== 'string' || stored !== currentManagedSourceHash(source)) return true;
   }
   return false;
 }
@@ -1063,7 +1071,7 @@ function inspectPersistedManagedPair(
     assertResolverDocumentOwnership(actor, activity.feature, spell.value, identity, 'spell', activity.value.relativeUUID);
     const hashesMatch = [activity.value, spell.value].every((document) => {
       const stored = document.flags?.[RESOLVER_MODULE_ID]?.generatedContentHash;
-      return typeof stored === 'string' && stored === computeManagedSourceHash(documentSource(document));
+      return typeof stored === 'string' && stored === currentManagedSourceHash(documentSource(document));
     });
     return { keepable: true, hashesMatch };
   } catch (error) {
@@ -1486,7 +1494,7 @@ function validateSnapshotSource(source: Record<string, any>, type: 'activity' | 
     throw new Error(`Undo snapshot ${type} document shape is invalid.`);
   }
   if (type === 'activity' && source.spell?.uuid !== identity.selectedUuid) throw new Error('Undo snapshot Activity selected UUID differs from ownership.');
-  if (flags.generatedContentHash !== computeManagedSourceHash(source)) throw new Error(`Undo snapshot ${type} generated-content hash is invalid.`);
+  if (flags.generatedContentHash !== currentManagedSourceHash(source)) throw new Error(`Undo snapshot ${type} generated-content hash is invalid.`);
   return identity;
 }
 

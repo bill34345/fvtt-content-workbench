@@ -1,10 +1,12 @@
 # Midi-QOL dnd5e 6 兼容修复计划
 
+本文记录历史候选及其证据名称，后续维护和验收在对应的补丁与运维仓开展。维护入口见 [Foundry 源码归属](../runbooks/foundry-environment-maintenance.md#源码归属)。
+
 当前续接（2026-09-23）：Batch6 DAE/Tidy实际UI发现普通ActiveEffect创建被dnd5e6.0.2无ID状态迁移误判为condition，详见[迁移总报告](./server-mirror-to-server-next.md)的AH段。锁定原上游及既有四补丁不变，新增独立patch0005/local.8候选仅在Midi自有ActiveEffect子类新建无ID非condition效果时先分配ID。构建TypeScript baseline/candidate均0，最终80/80源码测试、更新器预览、模块类型检查和手册一致性检查通过。受限在线更新已仅替换JS/source map/module.json，ZIP SHA256 4E1A222E3D60557D8172164EF71CBC44973027749BFF6997DE59F88093E55A2F、磁盘/HTTP bundle SHA256 2DAB2B3A021FDB603F1680D0FA962E5E68022887A45A0248D997EA48D9AAE6F8，PID43656未变；新客户端浏览器验收尚未执行。local.7旧35项保持其原版本PASS。
 
-最终状态（2026-09-22）：Batch6的Midi-QOL兼容验收及授权清理已完成，[A–G总清单](./midi-qol-ag-acceptance-checklist.md)35/35关闭。AE正常API删除九个root和AA临时宏共10个，父方复核全部absent、配置恢复、无目标/工作流残留、共享状态不变。ServerNext PID34548持续运行；local.7未重装，既有dirty保留，未提交或生产回迁。详见[最终交付](../../foundry-modules/midi-qol/evidence/final-delivery-20260922.md)。本结论仅关闭本轮Midi兼容/清理，不代表后续迁移批次或其他模块资源告警已解决；以下旧状态按日期保留历史。
+最终状态（2026-09-22）：Batch6的Midi-QOL兼容验收及授权清理已完成，[A–G总清单](./midi-qol-ag-acceptance-checklist.md)35/35关闭。AE正常API删除九个root和AA临时宏共10个，父方复核全部absent、配置恢复、无目标/工作流残留、共享状态不变。ServerNext PID34548持续运行；local.7未重装，既有dirty保留，未提交或生产回迁。详见「最终交付」。本结论仅关闭本轮Midi兼容/清理，不代表后续迁移批次或其他模块资源告警已解决；以下旧状态按日期保留历史。
 
-最新状态（2026-09-22 AD/AE复核）：A–G全部已有历史或当次通过证据，总清单33/35。AD单次原生Shield自然到期及当次Z02恢复通过；AE新独立Luna Max / Full Access任务因Chrome提供方缺席未执行清理。仅Z03精确自有对象清理和Z04最终交付未完成，服务PID34548保持运行。当前结论见[A–G总清单](./midi-qol-ag-acceptance-checklist.md)和[AD/AE复核](../../foundry-modules/midi-qol/evidence/ag-review-batch6ad-ae-20260922.md)，下方旧阶段状态保留历史。
+最新状态（2026-09-22 AD/AE复核）：A–G全部已有历史或当次通过证据，总清单33/35。AD单次原生Shield自然到期及当次Z02恢复通过；AE新独立Luna Max / Full Access任务因Chrome提供方缺席未执行清理。仅Z03精确自有对象清理和Z04最终交付未完成，服务PID34548保持运行。当前结论见[A–G总清单](./midi-qol-ag-acceptance-checklist.md)和「AD/AE复核」，下方旧阶段状态保留历史。
 
 当前续接（2026-09-22 08:58）：官方外部Chrome已通过压缩传输修复恢复，真实打开/读取/点击验证通过。全新Luna Max E2E任务 Access/never；只测剩余编号。详见[A–G总清单](./midi-qol-ag-acceptance-checklist.md)最新派发记录。以下故障和旧PID描述按各自时间保留历史。
 
@@ -19,7 +21,7 @@
 
 日期：2026-09-19
 
-历史离线阶段（2026-09-21，后已安装）：local.7附魔clone修复完成构建、70项测试和只读安装预览时尚未安装/E2E，实际服务当时为local.6。该阶段保留在[local.7校验记录](../../foundry-modules/midi-qol/evidence/local7-validation-20260921.md)，不能当作当前未安装结论。后续恢复/清理与浏览器故障以交接和验收总清单为准。
+历史离线阶段（2026-09-21，后已安装）：local.7附魔clone修复完成构建、70项测试和只读安装预览时尚未安装/E2E，实际服务当时为local.6。该阶段保留在「local.7校验记录」，不能当作当前未安装结论。后续恢复/清理与浏览器故障以交接和验收总清单为准。
 
 **实时验收入口：[Midi-QOL A–G 验收总清单](./midi-qol-ag-acceptance-checklist.md)。** 后续派发按该清单的固定编号列出要测、已过不重测和未执行项；父任务复核证据后更新勾选。本文保留开发过程，历史状态不替代总清单。
 

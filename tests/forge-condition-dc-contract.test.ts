@@ -21,8 +21,8 @@ async function project(source:string,op:SourceOperation){
 }
 describe('condition DC roles retain AI-owned mechanics without a new rejection',()=>{
   test('extraction and explicit repair prompts distinguish escape checks from repeated saves',()=>{
-    expect(INTAKE_PROMPT_VERSIONS.extract).toBe('monster-intake-extract-v54-prompt-consolidation');
-    expect(INTAKE_PROMPT_VERSIONS.repair).toBe('monster-intake-repair-v44-prompt-consolidation');
+    expect(INTAKE_PROMPT_VERSIONS.extract).toBe('monster-intake-extract-v55-bilingual-display-names');
+    expect(INTAKE_PROMPT_VERSIONS.repair).toBe('monster-intake-repair-v45-bilingual-display-names');
     for(const prompt of [MONSTER_EXTRACT_PROMPT,MONSTER_REPAIR_PROMPT]){
       expect(prompt).toContain('A repeated saving throw, including a save that ends a condition, is not an escape check');
       expect(prompt).toContain('Never copy a save DC into escapeDc');

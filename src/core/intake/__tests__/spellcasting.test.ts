@@ -1027,7 +1027,8 @@ function buildPreparedCasterCase(): { source: string; ir: ReturnType<typeof buil
   ir.source = { sha256: createHash('sha256').update(source).digest('hex'), length: source.length };
   ir.creature.spellcasting = [{
     groupId: 'prepared-wisdom',
-    featureName: 'Spellcasting',
+    featureName: '施法',
+    featureEnglishName: 'Spellcasting',
     description,
     evidence: [{ start, end: source.length, quote: description }],
     ability: 'wis',

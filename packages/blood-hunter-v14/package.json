@@ -1,11 +1,13 @@
 {
   "name": "@fvtt-json-generator/blood-hunter-v14",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./source-metadata": "./src/source-metadata.ts"
+    "./source-metadata": "./src/source-metadata.ts",
+    "./crimson-rite-cost": "./src/crimson-rite-cost.ts",
+    "./exorcist-activity": "./src/exorcist-activity.ts"
   },
   "scripts": {
     "test": "bun test tests",

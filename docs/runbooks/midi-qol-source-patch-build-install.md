@@ -2,11 +2,7 @@
 
 历史 Midi 6.0.2/local.9 与 ServerNext 外部候选测试需要当时锁定的源码、分发文件、离线候选及对照输入。按[历史测试输入准备流程](legacy-next-test-inputs.md)准备主工作区的本地输入库后，当前 checkout 和新 worktree 自动读取它，不再需要指向旧迁移树。新检出没有这些 ignored 输入时不能宣称通过。
 
-```powershell
-$env:FVTT_LEGACY_NEXT_INPUT_ROOT = $null
-bun run midi-qol:test
-bun run test:classpack-next
-```
+Midi 与 Classpack 的候选测试入口已迁出。按 [Foundry 源码归属](foundry-environment-maintenance.md#源码归属) 使用对应维护仓的说明，以下版本与命令保留为历史记录。
 
 定位器只重定位明确列出的 ignored 缓存路径；测试、实现、lock 和补丁仍从当前候选读取，固定提交、版本及 SHA 检查继续执行。定位器本身不写入输入；一次性准备工具需显式 `--apply`，默认只读。仍可用非空 `FVTT_LEGACY_NEXT_INPUT_ROOT` 指定经过核对的输入根，它优先于自动定位；为空时先查本 checkout 的库，再查主 checkout 的库，没有库时沿用原缓存路径。准备库的完整校验用 `bun run legacy-next-inputs:prepare -- --check`，不读取旧来源。不能把当前运行系统替代历史 6.0.2 来源；通过结论仍须注明输入与本机参考环境，不能当作未准备输入的新克隆通过。
 

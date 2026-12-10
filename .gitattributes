@@ -3,14 +3,6 @@
 foundry-modules/fvtt-json-forge/src/guide/guide.pdf binary
 # Unified diff blank context lines contain one required space; preserve patch bytes.
 references/third-party/midi-qol/patches/2026-10-01-request-bonus.patch whitespace=-blank-at-eol
-# Retained migration patches use the same required unified-diff context spaces.
-foundry-modules/midi-qol/patches/*.patch whitespace=-blank-at-eol
-# This locked patch contains intentional mixed line endings; its SHA covers literal bytes.
-foundry-modules/midi-qol/patches/0001-dnd5e6-active-effect-base-type.patch -text whitespace=-blank-at-eol,cr-at-eol
-foundry-modules/server-next-external-candidates/**/*.patch whitespace=-blank-at-eol,-space-before-tab
-foundry-modules/server-next-external-candidates/*.patch whitespace=-blank-at-eol,-space-before-tab
-# Keep the accepted registration input's existing terminal blank line byte-faithful.
-foundry-modules/server-next-external-candidates/item-piles/register-target-first.js whitespace=-blank-at-eof
 # Preserve the captured Guard source's terminal blank line and source SHA.
 tests/fixtures/forge-heading-coverage/guard.md whitespace=-blank-at-eof
 

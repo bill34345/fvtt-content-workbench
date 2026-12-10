@@ -150,6 +150,21 @@ describe('Blood Hunter Lab safety boundary', () => {
     expect((await verifyBloodHunterInstall(sandbox.config)).packConsistent).toBe(true);
   });
 
+  test('upgrades an owned 1.1.5 installation to the current release', async () => {
+    const sandbox = await makeSandbox();
+    await installBloodHunterModule(sandbox.config, { apply: true });
+    const { destination } = bloodHunterLabPaths(sandbox.config);
+    await writeFile(join(destination, 'data', 'owned-marker.json'), JSON.stringify({
+      schemaVersion: 1, owned: true, moduleId: 'fvtt-blood-hunter-2024', version: '1.1.5',
+    }), 'utf8');
+
+    expect((await dryRunBloodHunterInstall(sandbox.config)).changed).toBe(true);
+    const upgraded = await installBloodHunterModule(sandbox.config, { apply: true });
+    expect(upgraded.changed).toBe(true);
+    expect(upgraded.backupPath).toBeUndefined();
+    expect((await verifyBloodHunterInstall(sandbox.config)).packConsistent).toBe(true);
+  });
+
   test('foreign same-ID and a running-target preflight are fail-closed', async () => {
     const foreign = await makeSandbox();
     const foreignPaths = bloodHunterLabPaths(foreign.config);
@@ -164,18 +179,20 @@ describe('Blood Hunter Lab safety boundary', () => {
     const sandbox = await makeSandbox();
     await installBloodHunterModule(sandbox.config, { apply: true });
     const paths = bloodHunterLabPaths(sandbox.config);
-    await writeFile(join(paths.buildRoot, 'scripts/index.js'), 'export const fixtureVersion = 2;\n');
-    await writeFile(paths.zipPath, await createDeterministicZip(paths.buildRoot));
     const imported = await import(pathToFileURL(CLASSIC_LEVEL_ENTRY).href) as { ClassicLevel: new (path: string, options?: Record<string, unknown>) => any };
     const database = new imported.ClassicLevel(join(paths.destination, 'packs/classes'), { createIfMissing: false, keyEncoding: 'utf8', valueEncoding: 'json' });
     await database.open();
     try {
       const before = await snapshotTreeBytes(paths.destination);
+      await expect(verifyBloodHunterInstall(sandbox.config)).rejects.toThrow(/LOCK is held|locked/);
       await expect(installBloodHunterModule(sandbox.config, { apply: true })).rejects.toThrow(/LOCK is held|locked/);
       expect(await snapshotTreeBytes(paths.destination)).toEqual(before);
     } finally { await database.close(); }
     expect(await readFile(join(paths.destination, 'packs/classes/LOCK'))).toHaveLength(0);
     const closed = await snapshotTreeBytes(paths.destination);
+    expect((await verifyBloodHunterInstall(sandbox.config)).packConsistent).toBe(true);
+    await writeFile(join(paths.buildRoot, 'scripts/index.js'), 'export const fixtureVersion = 2;\n');
+    await writeFile(paths.zipPath, await createDeterministicZip(paths.buildRoot));
     expect((await dryRunBloodHunterInstall(sandbox.config)).changed).toBe(true);
     expect(await snapshotTreeBytes(paths.destination)).toEqual(closed);
     const installed = await installBloodHunterModule(sandbox.config, { apply: true });
@@ -246,7 +263,7 @@ async function makeSandbox(): Promise<Sandbox> {
   const identity = {
     schemaVersion: 1,
     moduleId: 'fvtt-blood-hunter-2024',
-    version: '1.1.5',
+    version: '1.1.6',
     target: { foundry: '14.368', dnd5e: '6.0.2', rules: '2024', effectProfile: 'modded-v14' },
     sourceSha256: 'fixture-source',
     logicalHash: 'fixture-logical-hash',
@@ -258,7 +275,7 @@ async function makeSandbox(): Promise<Sandbox> {
     activityCount: 0,
   };
   await writeFile(join(paths.buildRoot, 'data', 'identity-manifest.json'), `${JSON.stringify(identity, null, 2)}\n`, 'utf8');
-  await writeFile(join(paths.buildRoot, 'data', 'owned-marker.json'), JSON.stringify({ schemaVersion: 1, owned: true, moduleId: 'fvtt-blood-hunter-2024', version: '1.1.5', logicalHash: identity.logicalHash }), 'utf8');
+  await writeFile(join(paths.buildRoot, 'data', 'owned-marker.json'), JSON.stringify({ schemaVersion: 1, owned: true, moduleId: 'fvtt-blood-hunter-2024', version: '1.1.6', logicalHash: identity.logicalHash }), 'utf8');
   await writeFile(join(paths.buildRoot, 'data', 'canonical-package.json'), '{}\n', 'utf8');
   await writeFile(join(paths.buildRoot, 'data', 'migration-contract.json'), '{}\n', 'utf8');
   await writeFile(join(paths.buildRoot, 'data', 'coverage-ledger.json'), '[]\n', 'utf8');

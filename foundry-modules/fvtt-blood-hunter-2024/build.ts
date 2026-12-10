@@ -3,6 +3,7 @@ import { cp, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, unlink, write
 import { basename, dirname, isAbsolute, parse, relative, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
+import { assertNoHeldLevelDbLocks } from '../lab-owned-upgrade.ts';
 
 import {
   BLOOD_HUNTER_DND6_TARGET,
@@ -26,9 +27,9 @@ import { buildLegacyIconIndex } from './legacyIconIndex.ts';
 import type { LegacyIconIndex } from './src/legacy-icons.ts';
 
 export const MODULE_ID = 'fvtt-blood-hunter-2024' as const;
-export const MODULE_VERSION = '1.1.5' as const;
+export const MODULE_VERSION = '1.1.6' as const;
 const SERVER_NEXT_DND5E_COMPATIBILITY_MAXIMUM = '6.999.999' as const;
-export const EXPECTED_ACTIVITY_COUNT = 117;
+export const EXPECTED_ACTIVITY_COUNT = 119;
 export const EXPECTED_LEDGER_COUNT = 94;
 export const EXPECTED_EFFECT_CHANGE_COUNT = 72;
 
@@ -502,7 +503,12 @@ async function removeLevelDbLogs(root: string): Promise<void> {
   }
 }
 
-export async function inspectModuleTree(root: string, config: BloodHunterLabConfig, requireOwnedMarker: boolean): Promise<ModuleInspection> {
+export async function inspectModuleTree(
+  root: string,
+  config: BloodHunterLabConfig,
+  requireOwnedMarker: boolean,
+  { allowClosedPackLocks = false }: { allowClosedPackLocks?: boolean } = {},
+): Promise<ModuleInspection> {
   const stats = await lstat(root).catch(() => undefined);
   if (!stats?.isDirectory() || stats.isSymbolicLink()) throw new Error(`Blood Hunter module tree is missing or unsafe: ${root}`);
   assertNoReparsePathComponents(parse(root).root, root, 'Blood Hunter module tree');
@@ -516,7 +522,7 @@ export async function inspectModuleTree(root: string, config: BloodHunterLabConf
   const manifestDnd5e = asRecord(asArray<Record<string, unknown>>(asRecord(manifest.relationships).systems).find((system) => system.id === 'dnd5e')?.compatibility).verified;
   if (asRecord(identity.target).foundry !== manifestFoundry || asRecord(identity.target).dnd5e !== manifestDnd5e) throw new Error('Blood Hunter manifest target differs from the compiled identity target.');
   const packs: Record<string, Array<Record<string, unknown>>> = {};
-  for (const packName of PACK_NAMES) packs[packName] = await inspectLevelDbPack(resolve(root, 'packs', packName), config);
+  for (const packName of PACK_NAMES) packs[packName] = await inspectLevelDbPack(resolve(root, 'packs', packName), config, allowClosedPackLocks);
   assertIdentityMatchesPacks(identity, packs);
   const files = await hashTree(root);
   const hash = sha256Bytes(Buffer.from(canonicalJson(files)));
@@ -641,11 +647,11 @@ function normalizeEffectDuration(duration: Record<string, unknown>): Record<stri
   };
 }
 
-async function inspectLevelDbPack(path: string, config: BloodHunterLabConfig): Promise<Array<Record<string, unknown>>> {
+async function inspectLevelDbPack(path: string, config: BloodHunterLabConfig, allowClosedPackLocks: boolean): Promise<Array<Record<string, unknown>>> {
   const ClassicLevel = await loadClassicLevel(config.classicLevelEntry);
   const stats = await lstat(path).catch(() => undefined);
   if (!stats?.isDirectory() || stats.isSymbolicLink()) throw new Error(`Blood Hunter LevelDB pack is missing or unsafe: ${path}`);
-  if (await containsLock(path)) throw new Error(`Blood Hunter LevelDB pack is locked or occupied: ${path}`);
+  await assertPackLocks(path, allowClosedPackLocks);
   // classic-level rewrites CURRENT/MANIFEST/log files even when opened with
   // readOnly. Inspect a task-owned copy so validation never changes the bytes
   // that are about to be hashed, archived, installed, or backed up.
@@ -653,7 +659,7 @@ async function inspectLevelDbPack(path: string, config: BloodHunterLabConfig): P
   const inspectionPath = resolve(inspectionRoot, 'pack');
   try {
     await cp(path, inspectionPath, { recursive: true, force: false, errorOnExist: true });
-    if (await containsLock(path)) throw new Error(`Blood Hunter LevelDB pack became locked during inspection: ${path}`);
+    await assertPackLocks(path, allowClosedPackLocks);
     const database = new ClassicLevel(inspectionPath, { createIfMissing: false, readOnly: true, keyEncoding: 'utf8', valueEncoding: 'json' });
     await database.open();
     try {
@@ -743,13 +749,21 @@ export function projectBloodHunterServerNext606Manifest(manifest: Record<string,
   return projected;
 }
 
-async function containsLock(root: string): Promise<boolean> {
-  for (const entry of await readdir(root, { withFileTypes: true })) {
-    const path = resolve(root, entry.name);
-    if (entry.name.toLocaleUpperCase('en') === 'LOCK') return true;
-    if (entry.isDirectory() && !entry.isSymbolicLink() && await containsLock(path)) return true;
+async function assertPackLocks(root: string, allowClosedPackLocks: boolean): Promise<void> {
+  const locks: string[] = [];
+  async function visit(directory: string): Promise<void> {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const path = resolve(directory, entry.name);
+      if (entry.name.toLocaleUpperCase('en') === 'LOCK') {
+        if (!allowClosedPackLocks || !entry.isFile()) throw new Error(`Blood Hunter LevelDB pack is locked or occupied: ${path}`);
+        locks.push(path);
+      } else if (entry.isDirectory() && !entry.isSymbolicLink()) {
+        await visit(path);
+      }
+    }
   }
-  return false;
+  await visit(root);
+  if (locks.length) await assertNoHeldLevelDbLocks(locks);
 }
 
 async function hashTree(root: string): Promise<Array<{ path: string; size: number; sha256: string }>> {
@@ -783,7 +797,9 @@ function assertDeterministicArtifacts(first: ModuleInspection, second: ModuleIns
 
 function assertBrowserBundleSafe(text: string): void {
   const forbidden = [/node:/i, /bun:/i, /compileBloodHunterV14Package/i, /validateNativeBloodHunterPackage/i, /blood-hunter-v14/i, /classic-level/i, /process\.env/i, /readFile/i];
-  const match = forbidden.find((pattern) => pattern.test(text));
+  // Bun labels the public browser-safe source sections in comments.
+  const executable = text.replace(/^\/\/ [^\r\n]*packages[\\/]blood-hunter-v14[\\/]src[\\/](?:crimson-rite-cost|exorcist-activity|constants)\.ts\r?$/gm, '');
+  const match = forbidden.find((pattern) => pattern.test(executable));
   if (match) throw new Error(`Browser Blood Hunter bundle contains forbidden server/compiler dependency: ${match}.`);
 }
 

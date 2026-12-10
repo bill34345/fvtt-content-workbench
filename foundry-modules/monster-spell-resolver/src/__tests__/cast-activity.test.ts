@@ -36,6 +36,40 @@ function ratCases() {
   }));
 }
 
+test('only the native Cast enchantment row ID is transient in a cached spell', () => {
+  const source = {
+    type: 'spell',
+    flags: { dnd5e: { cachedFor: '.Item.FeatureTransact1.Activity.ActivityTrans001' } },
+    effects: [
+      { _id: 'dnd5espellchange', type: 'enchantment', system: { changes: [{ _id: 'OriginalChange01', key: 'system.ability', value: 'cha' }] } },
+      { _id: 'OtherSpellEffect', type: 'base', system: { changes: [{ _id: 'OriginalChange02', key: 'system.ability', value: 'cha' }] } },
+    ],
+  };
+  const refreshed = structuredClone(source);
+  refreshed.effects[0]!.system.changes[0]!._id = 'RefreshedChange1';
+  const expected = computeManagedSourceHash(source);
+  expect(computeManagedSourceHash(refreshed)).toBe(expected);
+  refreshed.effects[1]!.system.changes[0]!._id = 'RefreshedChange2';
+  expect(computeManagedSourceHash(refreshed)).not.toBe(expected);
+  refreshed.effects[1]!.system.changes[0]!._id = 'OriginalChange02';
+  refreshed.effects[0]!.system.changes[0]!.value = 'wis';
+  expect(computeManagedSourceHash(refreshed)).not.toBe(expected);
+});
+
+test('a confirmed compendium display name labels the Cast without rewriting the source reference', () => {
+  const ref: PortableSpellRef = { refId: 'light', identifier: '光亮术', originalName: '光亮术', aliases: [],
+    method: 'at-will', restrictions: [], evidence: [] };
+  const built = buildCastActivitySource({
+    manifestId: 'display-name', featureId: 'Feature000000001',
+    group: { groupId: 'innate', featureItemKey: 'innate', spellRefs: [ref] }, ref,
+    selectedUuid: 'Compendium.dnd5e.spells24.Item.abcdefghijklmnop', spellDisplayName: '光亮术 Light',
+  });
+  expect(built.activity.name).toBe('光亮术 Light');
+  expect(built.activity.spell.uuid).toBe('Compendium.dnd5e.spells24.Item.abcdefghijklmnop');
+  expect(ref.originalName).toBe('光亮术');
+  expect(ref.englishName).toBeUndefined();
+});
+
 describe('native dnd5e 5.3.3 Cast Activity source', () => {
   const componentControl=(text:string,kind:'casting'|'target'='casting',value?:string|number|boolean)=>{
     const ref:PortableSpellRef={...structuredClone(ratCases()[0]!.ref),refId:'component-control',method:'at-will',uses:undefined,

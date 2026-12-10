@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { adaptCastigationItem, bindCastigationEffect, hasCastigationTemplate, prepareCastigationEffect, registerCastigationAutomation, retaliateCastigation, unbindCastigationEffect } from '../src/castigation.ts';
+import { adaptCastigationItem, applyCastigationRetaliation, bindCastigationEffect, hasCastigationTemplate, prepareCastigationEffect, registerCastigationAutomation, retaliateCastigation, unbindCastigationEffect } from '../src/castigation.ts';
 
 const mod = 'fvtt-blood-hunter-2024';
 
@@ -16,7 +16,7 @@ function fixture() {
   const documents = new Map([caster, attacker, casterToken, attackerToken, allyToken, brand].map(doc => [doc.uuid, doc]));
   const origin: any = { uuid: 'ChatMessage.attack', speaker: { scene: 'scene', token: 'branded' }, getAssociatedActivity: () => ({ actor: attacker }), getFlag: () => undefined };
   const root: any = {
-    canvas: { scene }, game: { user: { id: 'gm' } }, fromUuidSync: (uuid: string) => documents.get(uuid),
+    canvas: { scene }, game: { user: { id: 'gm', isActiveGM: true } }, fromUuidSync: (uuid: string) => documents.get(uuid),
     cat: { utils: { tokenUtils: { getDistance: () => 10, canSee: () => true }, rollUtils: { damageRoll: async (formula: string, actor: any, options: any) => ({ formula, total: Number(formula), options, toMessage: async (data: any) => { messages.push(data); } }) } } },
     MidiQOL: { applyTokenDamage: async (...args: any[]) => { applications.push(args); attacker.system.attributes.hp.value -= args[1]; return ['ChatMessage.application']; } },
     ChatMessage: { implementation: { getSpeaker: ({ actor }: any) => ({ actor: actor.uuid }) } }, foundry: { utils: { escapeHTML: (value: string) => value } },
@@ -24,18 +24,31 @@ function fixture() {
   return { caster, attacker, ally, brand, casterToken, attackerToken, allyToken, origin, root, documents, messages, applications, options: { origin, midi: { targetUuid: allyToken.uuid } } };
 }
 
-test('actual damage to the caster retaliates once with Intelligence, even without sight or proximity; every later damage application can trigger again', async () => {
+test('actual damage to the caster offers a manual reprisal even without sight or proximity', async () => {
   const f = fixture();
   f.root.cat.utils.tokenUtils.canSee = () => false;
   f.root.cat.utils.tokenUtils.getDistance = () => 100;
   await retaliateCastigation(f.caster, 7, f.options, f.root);
+  expect(f.applications).toHaveLength(0);
+  expect(f.attacker.system.attributes.hp.value).toBe(100);
+  const flags = f.messages[0].flags[mod];
+  expect(flags.castigationRetaliation).toMatchObject({ status: 'pending', amount: 2, casterUuid: f.caster.uuid, victimUuid: f.caster.uuid });
+  const card = {
+    author: { isGM: true }, isContentVisible: true,
+    getFlag: (_id: string, key: string) => flags[key],
+    setFlag: async (_id: string, key: string, value: any) => { flags[key] = value; },
+  };
+  await Promise.all([applyCastigationRetaliation(card, 5, f.root), applyCastigationRetaliation(card, 7, f.root)]);
+  await applyCastigationRetaliation(card, 5, f.root);
   expect(f.applications).toHaveLength(1);
-  expect(f.applications[0][0]).toEqual([{ damage: 2, type: 'psychic' }]);
+  expect(f.applications[0][0]).toEqual([{ damage: 5, type: 'psychic' }]);
   expect(f.applications[0][3]).toBeNull();
-  expect(f.applications[0][5]).toEqual({ forceApply: true, updateOptions: { awaitDamageApplication: true } });
-  expect(f.messages[0].flags[mod].castigationRetaliation).toMatchObject({ amount: 2, casterUuid: f.caster.uuid, victimUuid: f.caster.uuid, hpBefore: { value: 100, temp: 0 }, hpAfter: { value: 98, temp: 0 } });
+  expect(flags.castigationRetaliation).toMatchObject({
+    status: 'complete', amount: 5, hpBefore: { value: 100, temp: 0 }, hpAfter: { value: 95, temp: 0 },
+  });
   await retaliateCastigation(f.caster, 4, f.options, f.root);
-  expect(f.attacker.system.attributes.hp.value).toBe(96);
+  expect(f.messages[1].flags[mod].castigationRetaliation.status).toBe('pending');
+  expect(f.attacker.system.attributes.hp.value).toBe(95);
 });
 
 test('a visible creature at ten feet qualifies; out of range, blocked sight, negative distance and another scene do not', async () => {
@@ -64,6 +77,21 @@ test('zero damage, healing, anonymous HP changes and the caster attacking the br
   expect(f.messages).toHaveLength(0);
 });
 
+test('Improved Brand doubles the editable reprisal and protects visible creatures at 30 feet', async () => {
+  const f = fixture();
+  f.caster.items = [{ type: 'feat', flags: { fvttJsonGenerator: { bloodHunter2024: { canonicalId: 'e53157e30a1c45a2' } } } }];
+  f.root.cat.utils.tokenUtils.getDistance = () => 30;
+  await retaliateCastigation(f.ally, 3, f.options, f.root);
+  expect(f.messages[0].flags[mod].castigationRetaliation).toMatchObject({ amount: 4, status: 'pending' });
+  f.root.cat.utils.tokenUtils.getDistance = () => 30.01;
+  await retaliateCastigation(f.ally, 3, f.options, f.root);
+  expect(f.messages).toHaveLength(1);
+  f.caster.system.abilities.int.mod = 0;
+  await retaliateCastigation(f.caster, 3, f.options, f.root);
+  expect(f.messages[1].flags[mod].castigationRetaliation.amount).toBe(2);
+  expect(f.applications).toHaveLength(0);
+});
+
 test('minimum one psychic damage, with no critical multiplier; disabled and expired brands do not trigger', async () => {
   const f = fixture();
   f.caster.system.abilities.int.mod = -2;
@@ -74,7 +102,8 @@ test('minimum one psychic damage, with no critical multiplier; disabled and expi
   f.brand.disabled = false;
   f.brand.duration.expired = true;
   await retaliateCastigation(f.caster, 5, f.options, f.root);
-  expect(f.applications).toHaveLength(1);
+  expect(f.messages).toHaveLength(1);
+  expect(f.applications).toHaveLength(0);
 });
 
 test('Midi original-card UUID can identify the source when the optional originatingMessage object was not attached', async () => {

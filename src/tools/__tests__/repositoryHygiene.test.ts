@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'bun:test';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   executeRepositoryHygiene,
   inspectTrackedArtifactPaths,
 } from '../repositoryHygiene';
+import { requireGitText } from '../gitCommand';
+
+const noPrivateReferences = { collectPrivateReferencePaths: () => [] };
 
 describe('repository hygiene gate', () => {
   it('classifies every prohibited artifact boundary while allowing named source and fixture paths', () => {
@@ -69,8 +77,112 @@ describe('repository hygiene gate', () => {
     ]);
   });
 
+  it('rejects migrated private artifacts across checkout path styles and keeps public neighbors', () => {
+    const migrated = [
+      './tools/foundry-ops/src/cli.ts',
+      String.raw`TOOLS\Foundry-MCP\readiness.ts`,
+      'tools/crystalbleed-v12/index.ts',
+      'foundry-modules/server-next-external-candidates/package.json',
+      'foundry-modules/midi-qol/build.mjs',
+      'foundry-modules/chat-memory-guard/src/module.json',
+      'foundry-modules/fvtt-babele-rolltable-embed-translation/src/module.json',
+      'foundry-modules/fvtt-battlefield-painter/src/module.json',
+      'foundry-modules/fvtt-boss-combat-reminders/src/module.json',
+      'foundry-modules/fvtt-exploration-roll-requests/src/module.json',
+      'foundry-modules/fvtt-feature-cinematics/src/module.json',
+      'foundry-modules/fvtt-house-rules/src/module.json',
+      'foundry-modules/fvtt-injury-fading-spirits/src/module.json',
+      'foundry-modules/fvtt-multiattack',
+      'foundry-modules/fvtt-selected-token-sync/src/module.json',
+      'foundry-modules/fvtt-suite-console/src/module.json',
+      'foundry-modules/fvtt-trigger-engine/src/module.json',
+      'foundry-modules/open-session-deck/src/module.json',
+      'foundry-modules/session-monitor/src/module.json',
+      'docs/reviews/2026-12-02-8080-session-console-audit.md',
+      'docs/reviews/2026-12-04-private-ops.md',
+      'docs/reviews/2026-12-05-private-ops.md',
+      'docs/reviews/2026-12-06-exposure-manual-damage.md',
+      'docs/reviews/2026-12-06-eyeless-gm-ruling.md',
+    ];
+    const retained = [
+      'tools/foundryLabConfig.ts',
+      'tools/run-foundry-patch.ts',
+      'tools/foundry-mcp-guide.md',
+      'tools/legacy-next-inputs/manifest.json',
+      'foundry-modules/fvtt-blood-hunter-2024/src/module.json',
+      'references/third-party/midi-qol/README.snapshot.md',
+      'docs/reviews/2026-12-02-public-release.md',
+      'docs/reviews/2026-12-06-public-release.md',
+      'docs/runbooks/foundry-mcp-readiness.md',
+    ];
+
+    const result = executeRepositoryHygiene({ ...noPrivateReferences, collectTrackedPaths: () => [...migrated, ...retained] });
+    expect(result.exitCode).toBe(1);
+    expect(result.findings.map(({ path, rule }) => [path, rule])).toEqual(
+      migrated.map(path => [path.replaceAll('\\', '/').replace(/^\.\//, ''), 'migrated-private-artifact']),
+    );
+  });
+
+  it('scans all indexed and committed text, including source and fixtures', () => {
+    const repositoryRoot = mkdtempSync(join(tmpdir(), 'fvtt-repository-hygiene-'));
+    const git = (...args: string[]) => requireGitText(args, { cwd: repositoryRoot });
+    const script = fileURLToPath(new URL('../repositoryHygiene.ts', import.meta.url));
+    try {
+      git('init', '-q');
+      mkdirSync(join(repositoryRoot, 'src', '__fixtures__'), { recursive: true });
+      writeFileSync(join(repositoryRoot, 'public.md'), [
+        'X:/ExampleRoot/private-tools-notes.txt',
+        'https://example.invalid/private-tools',
+        '127.0.0.1:39999',
+        '127.0.0.2:399999',
+        '1127.0.0.2:39999',
+        'sample-gm-credentials.py',
+      ].join('\n'));
+      git('add', '.');
+      const commit = (message: string) => {
+        git('-c', 'user.name=Hygiene fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', message);
+        return git('rev-parse', 'HEAD');
+      };
+      const clean = commit('Clean boundary');
+
+      const restricted = [
+        ['src/location.ts', ['X:', 'ExampleRoot', 'private-tools', 'helper.py'].join('/')],
+        ['src/windows.ts', ['Y:', 'Example Root', 'Nested', 'PRIVATE-TOOLS', 'helper.py'].join('\\')],
+        ['src/__fixtures__/endpoint.json', ['127.0.0.2', '39999'].join(':')],
+        ['工具手册.html', ['sample', 'gm-credential.py'].join('-')],
+      ] as const;
+      for (const [path, value] of restricted) writeFileSync(join(repositoryRoot, path), value);
+      git('add', '.');
+      const dirty = commit('Restricted references');
+      writeFileSync(join(repositoryRoot, 'src/location.ts'), 'This change has not been staged.');
+
+      const expected = restricted.map(([path]) => [path, 'private-operations-reference']).sort();
+      for (const treeIsh of [undefined, dirty]) {
+        const result = executeRepositoryHygiene({ repositoryRoot, treeIsh });
+        expect(result.exitCode).toBe(1);
+        expect(result.findings.map(({ path, rule }) => [path, rule]).sort()).toEqual(expected);
+      }
+      const cli = (ref: string) => spawnSync(process.execPath, [script, '--tree', ref], {
+        cwd: join(repositoryRoot, 'src'), encoding: 'utf8', windowsHide: true,
+      });
+      const refused = cli(dirty);
+      expect(refused.status).toBe(1);
+      for (const [path, rule] of expected) expect(refused.stderr).toContain(`${path} ${rule}`);
+      expect(cli(clean).status).toBe(0);
+      expect(cli('missing-ref').status).toBe(1);
+
+      for (const [path] of restricted) writeFileSync(join(repositoryRoot, path), 'Public example.');
+      git('add', '.');
+      expect(executeRepositoryHygiene({ repositoryRoot }).exitCode).toBe(0);
+      expect(executeRepositoryHygiene({ repositoryRoot, treeIsh: dirty }).findings).toHaveLength(4);
+    } finally {
+      rmSync(repositoryRoot, { recursive: true });
+    }
+  });
+
   it('passes a nonzero clean tracked tree and reports the checked path count', () => {
     const result = executeRepositoryHygiene({
+      ...noPrivateReferences,
       collectTrackedPaths: () => [
         'AGENTS.md',
         'src/tools/repositoryHygiene.ts',
@@ -124,6 +236,7 @@ describe('repository hygiene gate', () => {
 
   it('fails closed for prohibited paths, zero tracked paths, and Git collection errors', () => {
     const prohibited = executeRepositoryHygiene({
+      ...noPrivateReferences,
       collectTrackedPaths: () => ['src/index.ts', 'output/actor.json'],
     });
     expect(prohibited.exitCode).toBe(1);

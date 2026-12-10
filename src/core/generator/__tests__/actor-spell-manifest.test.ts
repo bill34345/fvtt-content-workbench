@@ -124,6 +124,7 @@ describe('portable Actor spell manifest boundary', () => {
       groupId: 'innate-charisma',
     });
     expect(linked[0].flags.fvttJsonGenerator.spellcastingFeatureKey).toBe('innate-charisma');
+    expect(linked[0].system.identifier).toMatch(/^spellcasting-[a-f0-9]{16}$/);
     expect(linked[0].system.description.value).toContain('Innate Spellcasting');
     expect(actor.items.filter((item: any) => item.type === 'spell')).toHaveLength(0);
     expect(actor.items.flatMap((item: any) => Object.values(item.system?.activities ?? {}))
@@ -147,6 +148,7 @@ describe('portable Actor spell manifest boundary', () => {
     const actor = new ActorGenerator({ fvttVersion: '14' }).generate(parsed, { route: 'chinese' });
     expect(actor.items[0].flags?.[RESOLVER_MODULE_ID]).toBeUndefined();
     expect(actor.items[0].flags?.fvttJsonGenerator?.spellcastingFeatureKey).toBeUndefined();
+    expect(actor.items[0].system.identifier ?? '').toBe('');
     expect(actor.items[0].system.description.value).toContain('same-shaped non-spell trait');
     expect(actor.items[1].flags[RESOLVER_MODULE_ID]).toEqual({ featureItemKey: 'feature-a', groupId: 'group-a' });
     expect(actor.items[1].flags.fvttJsonGenerator.spellcastingFeatureKey).toBe('feature-a');
@@ -174,6 +176,16 @@ describe('portable Actor spell manifest boundary', () => {
       'feature-b',
       'feature-a',
     ]);
+    const identifiers = actor.items.map((item: any) => item.system.identifier);
+    expect(identifiers).toHaveLength(2);
+    expect(new Set(identifiers).size).toBe(2);
+    for (const identifier of identifiers) expect(identifier).toMatch(/^spellcasting-[a-f0-9]{16}$/);
+
+    const renamed = structuredClone(parsed);
+    renamed.structuredActions!.特性!.reverse();
+    renamed.structuredActions!.特性![0]!.name = 'Renamed first group';
+    const regenerated = new ActorGenerator({ fvttVersion: '14' }).generate(renamed, { route: 'chinese' });
+    expect(regenerated.items.map((item: any) => item.system.identifier)).toEqual(identifiers.toReversed());
   });
 
   it('supports a third distinct one-group Wisdom caster without name inference', () => {

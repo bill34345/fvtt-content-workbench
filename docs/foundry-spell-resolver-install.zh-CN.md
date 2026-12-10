@@ -4,8 +4,8 @@
 
 ## 支持边界
 
-- Foundry VTT：仅 `14.364`
-- dnd5e：仅 `5.3.3`
+- 原生 6 路径：Foundry 14.368 起的 14.x，dnd5e 6.0.6 起的 6.x
+- 旧版配对与实机证据见[模块说明](../foundry-modules/monster-spell-resolver/README.zh-CN.md)
 - 解析对象：带有效 `fvtt-json-generator-spell-resolver.spellManifest` 的 Actor
 - 来源：当前世界全部已启用、GM 可读取的 Item Compendium
 - 规则：精确 2024 优先；只有没有同键 2024 候选项时才允许唯一 2014 回退
@@ -17,24 +17,9 @@
 
 ## 项目维护者：构建和本地安装
 
-在仓库根目录运行：
+在仓库根目录用 `bun run build:spell-resolver` 生成确定性的模块目录与 ZIP。配置本地开发目标后，用 `bun run verify:spell-resolver-install` 核对已安装字节，对世界内行为另做验收。
 
-```powershell
-bun run foundry:lab spell-resolver build
-bun run foundry:lab spell-resolver install --apply
-bun run foundry:lab spell-resolver verify-install
-```
-
-`build` 生成确定性模块目录和 ZIP；`install --apply` 只允许写入项目本地 `server-mirror` 的精确模块目录，并为原安装保留可恢复备份；`verify-install` 只证明安装字节与当前构建一致，不证明模块已经运行。
-
-为隔离验收世界启用模块：
-
-```powershell
-bun run foundry:lab spell-resolver prepare-world --world=fvtt-v14-module-matrix --apply
-bun run foundry:lab launch server-mirror
-```
-
-不要把这组命令改指向生产数据目录。生产内容包 inventory/acquire 等只读操作可按 Foundry Ops 的目标核对、`--apply`、`--allow-production-read` 和外部配置门禁自主执行；生产安装、世界迁移、Actor hydration 或其他写入必须再次取得明确授权并独立验收。
+首次安装、覆盖升级、卸载和验收世界的选择按 [Foundry 环境维护](runbooks/foundry-environment-maintenance.md) 执行。旧安装器覆盖已有模块和卸载时会保留备份，须按当前运维约定选择适用入口。
 
 ## 普通 GM 使用流程
 
@@ -88,19 +73,7 @@ Actor 标题栏提供“查看解析报告”“查看来源”“撤销上次�
 
 ## 更新与卸载
 
-更新前停止本地世界，然后重新构建、安装并验证：
-
-```powershell
-bun run foundry:lab spell-resolver build
-bun run foundry:lab spell-resolver install --apply
-bun run foundry:lab spell-resolver verify-install
-```
-
-卸载本地镜像模块：
-
-```powershell
-bun run foundry:lab spell-resolver uninstall --apply
-```
+更新前按上文核对目标实例与现行维护入口，构建候选，安装后用 `bun run verify:spell-resolver-install` 核对字节。
 
 已水合 Actor 的缓存 Spell 是普通嵌入 dnd5e Spell。禁用或卸载 resolver 不应删除它们；但必须在目标世界实际打开并施放代表性 Spell 后，才能把“禁用后仍可使用”记录为通过。
 

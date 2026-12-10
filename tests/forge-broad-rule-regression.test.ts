@@ -550,8 +550,15 @@ test('another Actor shared ledger cannot fund this Actor pool',async()=>{
 });
 
 for(const path of ['ordinary','staged'])test('a translated Actor keeps its source English ledger owner '+path,async()=>{
- const c=round3Case('r12m-srd52-tarrasque-world-shaking-movement');c.creature.identity.englishName=c.creature.identity.name;c.creature.identity.name='撼地兽';c.units[0].text=c.units[0].text.replace('Tarrasque CR 2','撼地兽 (Tarrasque) CR 2');c.source=c.units.map((u:any)=>u.text).join('');
+ const c=round3Case('r12m-srd52-tarrasque-world-shaking-movement');c.creature.identity.englishName=c.creature.identity.name;c.creature.identity.name='撼地兽';c.units[0].text=c.units[0].text.replace('Tarrasque CR 2','撼地兽 (Tarrasque) CR 2');
+ const feature=c.features[0],unit=c.units[2],englishName=feature.name;
+ const bilingualName='震地移动 '+englishName;
+ feature.name=unit.name=bilingualName;
+ feature.text=feature.text.replace(englishName,bilingualName);
+ unit.text=unit.text.replace(englishName,bilingualName);
+ c.source=c.units.map((u:any)=>u.text).join('');
  const r=await chain(c,()=>path==='ordinary'?ordinary(c,raw(c)):staged(c));requireProjectedChain(r);expect(r.ir.creature.legendary?.max).toBe(3);const action=r.ir.creature.legendaryActions[0];assert.ok(action);expect(action.legendaryCost).toBe(1);
+ expect(r.actor.items[0].name).toBe(bilingualName);
 });
 
 test('ledger shortened owners must retain the Actor noun-phrase head',()=>{
@@ -590,10 +597,11 @@ for(const path of ['ordinary','staged']){
   const r=await chain(c,()=>path==='ordinary'?ordinary(c,raw(c)):staged(c));requireProjectedChain(r);
   const item=r.actor.items.find((item:any)=>normalize(item.system.description.value).includes(normalize(c.features[0].text)));expect(item).toBeDefined();
   const acts=Object.values(item.system.activities)as any[];
-  expect(acts.map(a=>a.type)).toEqual(['damage','utility','damage','utility']);
-  expect(acts[0].damage.parts[0].number).toBe(2);expect(acts[2].damage.parts[0].number).toBe(2);
-  for(const roll of [acts[1],acts[3]]){expect(roll.roll.formula).toBe('1d20+8');expect(roll.attack).toBeUndefined();expect(roll.damage).toBeUndefined();}
-  expect(item.type).not.toBe('weapon');expect(item.effects.map((effect:any)=>effect.statuses)).toEqual([['grappled']]);expect(item.effects[0].flags.fvttJsonGenerator.sourceOperationId).toBe('lever-five-down-extended-claw-grapple');expect(item.effects[0].flags.fvttJsonGenerator.conditionLifecycle.mode).toBe('gm');expect(acts[3].effects).toEqual([{_id:item.effects[0]._id}]);
+  expect(acts.map(a=>a.type)).toEqual(['damage','attack','attack']);
+  expect(acts[0].damage.parts[0].number).toBe(2);expect(acts[1].damage.parts[0].number).toBe(2);
+  for(const roll of acts.slice(1))expect(roll.attack).toMatchObject({flat:true,bonus:'8',type:{value:'melee',classification:'weapon'}});
+  expect(acts[2].damage.parts).toEqual([]);
+  expect(item.type).not.toBe('weapon');expect(item.effects.map((effect:any)=>effect.statuses)).toEqual([['grappled']]);expect(item.effects[0].flags.fvttJsonGenerator.sourceOperationId).toBe('lever-five-down-extended-claw-grapple');expect(item.effects[0].flags.fvttJsonGenerator.conditionLifecycle.mode).toBe('gm');expect(acts[2].effects).toEqual([{_id:item.effects[0]._id}]);
   expect(r.actor.system.attributes.ac.override).toBe(c.creature.attributes.ac);expect(r.actor.system.attributes.hp.max).toBe(c.creature.attributes.hp.value);
   expect(c.source).toBe(frozen.source);expect(c.features[0].text).toBe(frozen.features[0].text);expect(JSON.stringify(frozen)).toBe(before);
  });

@@ -10,8 +10,8 @@
 
 - `docs/handbook/catalog.json`：生成器、资料处理、检查与开发工具。
 - `docs/handbook/modules.json`：每个 Foundry 模块的独立用户说明。
-- 已迁移模块的`foundry-modules/<owner>/docs/manual.json`：该模块唯一正文；`modules.json`仅保留`source`指针。当前Deck、框选Token同步、法术解析器、聊天内存保护、会话监测、随机表翻译、Painter、House Rules、Species与Blood Hunter已迁移，其他条目按模块逐个接续。
-- `renderModuleManual(document, manual)`为独立模块的公开正文渲染出口，返回脱离宿主的只读article，命令仅作为文字。TokenSync、Resolver、Chat Guard与Monitor共用此实现，各自仍负责权限、窗口及可选Suite接线；源码依赖随浏览器bundle打包，不增加Foundry必装模块。
+- 使用独立手册源的模块在 `foundry-modules/<owner>/docs/manual.json` 维护正文，`modules.json` 仅保留 `source` 指针。主仓的 Spell Resolver、Homebrew Species 与 Blood Hunter 使用此结构。14 个通用 GM 模块的正文与离线手册在私有仓 `I:\OpenCode\fvtt-gm-modules` 维护。
+- `renderModuleManual(document, manual)` 是 Spell Resolver 使用的正文渲染入口，返回脱离宿主的只读 article，命令仅作为文字。模块负责自己的权限与窗口，源码随浏览器 bundle 打包。
 - `docs/handbook/reviewed.json`：作者对照实现和来源后的核对日期、说明与内容指纹。
 - `docs/handbook/delivery.json`：显式划分Foundry用户条目与离线专用条目，排除项登记原因；每个稳定ID必须且只能登记一次，不影响完整离线目录和watch覆盖。
 - `packages/suite-handbook/`：browser-safe内容契约、搜索、局部导航和阅读视图；只操作传入的root，不访问Foundry数据、URL、存储或全局主题。
@@ -24,7 +24,7 @@
 
 静态HTML与Foundry窗口复用`mountHandbook(root, content, host)`。共享包返回`navigate(entryIdOrRoute, section?)`与`dispose()`；默认宿主使用局部按钮和内存状态。只有standalone adapter负责浏览器URL、标题和主题保存。命令是文字，只能经明确点击复制；阅读/导航不启动工具。
 
-内容只在catalog、尚未迁移的modules条目或owner的manual.json维护。构建使用`schemaVersion: 1`。完整HTML保留已登记的所有稳定ID与来源。Foundry按delivery读取用户条目及其引用的sources/reviews，工程和历史入口在完整离线手册中可查。内部模块ID读取实际manifest（支持src或根module.json）。Midi-QOL显式映射上游ID。外部候选没有单一runtime ID。缺失的内部manifest不猜目录名。
+内容只在catalog、尚未迁移的modules条目或owner的manual.json维护。构建使用`schemaVersion: 1`。完整HTML保留已登记的所有稳定ID与来源。Foundry按delivery读取用户条目及其引用的sources/reviews，工程和历史入口在完整离线手册中可查。内部模块ID读取实际manifest（支持src或根module.json）。缺失或无效的模块 manifest 会阻止生成。
 
 Foundry更新页显示工具用途摘要和说明核对日期，适用版本/实际接受仍由具体条目说明。详细作者review note只进入完整离线投影；Foundry导出将其替换为同条目的用户摘要，保留原核对日期和fingerprint，不把工程过程塞进用户更新卡片，也不改写原始review记录。
 
@@ -37,9 +37,7 @@ bun run handbook:export:foundry
 
 `handbook:export`在人工核对有效时写出`dist/handbook/content.json`，与HTML内嵌JSON相同；`handbook:export:foundry`写出content.foundry.json和projection.foundry.json。投影侧文件登记保留/省略ID和引用/排除来源，未知/重复/未登记ID及无理由省略均拒绝。导出不安装模块、不连接世界、不形成另一份可编辑正文；handbook:check不要求克隆预先有dist。新增共享包/页面/策略由verification-development监测，reviewed.json不进watch避免循环。
 
-H1完成共享包和静态宿主；H2在`foundry-modules/fvtt-suite-console/`接入GM只读ApplicationV2窗口，使用应用根内样式与容器宽度布局。通过`bun run test:suite-console`与`bun run build:suite-console`验证并构建；精确Core14.368的实际接受见执行总账，不能用静态测试追认。安装/启用状态与各模块帮助接通属于H3。
-
-H4通过`release:suite-console`准备本地交付：模块ZIP仅5个白名单文件，独立同字节manifest、完整HTML、SHA256SUMS和release-candidate.json位于本模块dist/release。完整HTML不进入模块ZIP或安装目录。真实build先检查review与根HTML同步，再编译Foundry投影；`verify-release:suite-console`做实际档案/CRC/逐文件字节/hash/两次确定性检查。路径链接/硬链接或未知输出拒绝，不清空目录。正式品牌/授权/渠道/下载地址未定时，只能称本地候选，不能编造在线安装地址或宣称公开发行。
+Suite Console 的 Foundry 窗口、构建、候选发布和实机记录见 `I:\OpenCode\fvtt-gm-modules` 的模块说明与手册。
 
 共享视图的`surface`区分静态与Foundry重开/更新说明；默认静态行为保持。Foundry host只提供根内滚动、内存主题与剪贴板，不提供URL/title/全局shortcut订阅或持久设置写入。新模块需要独立目录条目，已有入口沿用原稳定ID。
 
@@ -50,7 +48,7 @@ H4通过`release:suite-console`准备本地交付：模块ZIP仅5个白名单文
 现有 `watch` 和目录覆盖检查继续保留。已登记实现或来源变化使本次必需的 `handbook:check`／本地综合检查报 stale 时，人工核对所有受影响条目、更新 review 并重新生成页面；没有文义变化可写“不影响说明”的具体理由，不要求为消除 stale 改写正确文字。不得缩小 watch、漏登记内部共享 package 的所属条目，或批量确认未审阅内容。
 
 1. 在同一个功能 worktree 中更新对应条目的用途、选择时机、准备、操作步骤、产物和限制。新增模块必须有独立条目；新增 app/package/tool 必须登记 `watch` 归属。共享实现可被多个条目关注。
-   已迁移的模块只改owner目录内的manual.json；引用必须指向本owner的该文件，watch继续覆盖来源。不得在中央目录增加第二份正文或局部覆盖字段；loader拒绝越界路径、链接、错误owner、未监测来源和重复ID。Deck构建把同一JSON的用户说明编入独立后备窗口。
+   使用独立手册源的模块只改其目录内的 `manual.json`。引用必须指向该文件，`watch` 继续覆盖来源。加载器拒绝越界路径、链接、错误归属、未监测来源、重复 ID 和中央目录中的局部覆盖字段。
 2. 核对 `sources` 中的权威 Markdown 和实际入口。来源出现矛盾时优先查明实现与最新支持边界，在条目中明确限制；不能把历史文档的“通过”提升为当前运行时通过。
 3. `watch` 覆盖对应实现目录或文件。检查读取 Git 已跟踪和未忽略的新文件，忽略测试、scratch、dist；生产逻辑、文档或入口变化会使指纹过期。不要缩小 watch 来绕过检查。
 4. 查看受影响条目：

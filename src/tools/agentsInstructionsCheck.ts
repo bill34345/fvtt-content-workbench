@@ -49,23 +49,13 @@ export const requiredAgentsFiles = [
   'apps/cli/AGENTS.md',
   'apps/web/AGENTS.md',
   'foundry-modules/AGENTS.md',
-  'foundry-modules/chat-memory-guard/AGENTS.md',
-  'foundry-modules/session-monitor/AGENTS.md',
   'foundry-modules/monster-spell-resolver/AGENTS.md',
-  'foundry-modules/fvtt-babele-rolltable-embed-translation/AGENTS.md',
-  'foundry-modules/fvtt-battlefield-painter/AGENTS.md',
   'foundry-modules/fvtt-blood-hunter-2024/AGENTS.md',
   'foundry-modules/fvtt-homebrew-species/AGENTS.md',
-  'foundry-modules/fvtt-house-rules/AGENTS.md',
-  'foundry-modules/fvtt-injury-fading-spirits/AGENTS.md',
   'foundry-modules/fvtt-json-forge/AGENTS.md',
-  'foundry-modules/fvtt-selected-token-sync/AGENTS.md',
   'foundry-modules/fvtt-weapon-mastery-properties/AGENTS.md',
-  'foundry-modules/open-session-deck/AGENTS.md',
   'tools/AGENTS.md',
-  'tools/foundry-ops/AGENTS.md',
   'tools/forge-encounter/AGENTS.md',
-  'tools/crystalbleed-v12/AGENTS.md',
 ] as const;
 
 const ancestorAgentsFiles = new Set([

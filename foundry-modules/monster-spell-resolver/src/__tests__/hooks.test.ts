@@ -220,7 +220,9 @@ describe('Actor-level resolve pipeline', () => {
     expect(fixture.calls.execute).toHaveLength(1);
     expect(fixture.calls.review).toBe(0);
     expect(fixture.target.flags[RESOLVER_MODULE_ID].spellManifest).toEqual(before);
-    expect(fixture.calls.execute[0][2].selections[0].uuid).toBe(fixture.dependencies.getRuntime().sourceIndex.candidates[0].uuid);
+    const candidate = fixture.dependencies.getRuntime().sourceIndex.candidates[0];
+    expect(fixture.calls.execute[0][2].selections[0].uuid).toBe(candidate.uuid);
+    expect(fixture.calls.execute[0][3].spellDisplayNames.get(candidate.uuid)).toBe('辉光护罩 Luminous Ward');
   });
   test('normal service validates an English-only selected Spell using the same indexed English confirmation',async()=>{
     const fixture=localizedServiceFixture(),runtime=fixture.dependencies.getRuntime(),candidate=runtime.sourceIndex.candidates[0];

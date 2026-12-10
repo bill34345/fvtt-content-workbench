@@ -7,8 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('../publishGithub.ts', import.meta.url));
 
-test('publishes selected local changes and verified conflict resolutions while rejecting extra content', () => {
-  const root = mkdtempSync(join(tmpdir(), 'fvtt scoped publish '));
+function createFixture(root: string) {
   const repo = join(root, 'local');
   const remote = join(root, 'public.git');
   const globalConfig = join(root, 'gitconfig');
@@ -42,15 +41,20 @@ test('publishes selected local changes and verified conflict resolutions while r
     return gitAt(cwd, 'rev-parse', 'HEAD');
   }
 
-  try {
-    mkdirSync(repo);
-    git('init', '-b', 'master');
-    git('config', 'user.name', 'Temporary fixture');
-    git('config', 'user.email', 'fixture@example.invalid');
-    const initial = commit('base.txt', 'public baseline\n');
-    git('clone', '--bare', repo, remote);
-    git('remote', 'add', 'origin', remote);
+  mkdirSync(repo);
+  git('init', '-b', 'master');
+  git('config', 'user.name', 'Temporary fixture');
+  git('config', 'user.email', 'fixture@example.invalid');
+  const initial = commit('base.txt', 'public baseline\n');
+  git('clone', '--bare', repo, remote);
+  git('remote', 'add', 'origin', remote);
+  return { repo, remote, initial, run, gitAt, git, tool, commit };
+}
 
+test('publishes selected local changes and verified conflict resolutions while rejecting extra content', () => {
+  const root = mkdtempSync(join(tmpdir(), 'fvtt scoped publish '));
+  try {
+    const { repo, remote, initial, run, gitAt, git, tool, commit } = createFixture(root);
     const checkoutHook = join(repo, '.git', 'hooks', 'post-checkout');
     writeFileSync(checkoutHook, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
     expect(tool('install', '--apply').status).toBe(0);
@@ -154,6 +158,123 @@ test('publishes selected local changes and verified conflict resolutions while r
       'base.txt', 'public-only.txt', 'sample.txt', 'scope.txt',
     ]);
     expect(git('rev-parse', 'master')).toBe(conflicting);
+    expect(git('status', '--porcelain')).toBe('');
+  } finally {
+    rmSync(root, { recursive: true });
+  }
+}, 60_000);
+
+test('blocks dirty outbound history and publishes an audited single-parent boundary snapshot', () => {
+  const root = mkdtempSync(join(tmpdir(), 'fvtt snapshot publish '));
+  try {
+    const { repo, remote, initial, run, gitAt, git, tool, commit } = createFixture(root);
+    const currentPublicTip = () => git('--git-dir', remote, 'rev-parse', 'master');
+    expect(tool('install', '--apply').status).toBe(0);
+
+    commit('public.txt', 'first clean change\n');
+    const clean = commit('base.txt', 'second clean change\n');
+    git('push', 'origin', 'master');
+    expect(currentPublicTip()).toBe(clean);
+
+    mkdirSync(join(repo, 'docs', 'private'), { recursive: true });
+    const privateCommit = commit('docs/private/handoff.md', 'local-only operation\n');
+    git('rm', 'docs/private/handoff.md');
+    const source = commit('new-public.txt', 'audited tree\n');
+    expect(git('ls-tree', '-r', '--name-only', source)).not.toContain('handoff.md');
+
+    const direct = run('git', ['push', 'origin', 'master']);
+    expect(direct.status).toBe(1);
+    expect(direct.stderr).toContain(privateCommit);
+    expect(direct.stderr).toContain('docs/private/handoff.md private-operations-state');
+    expect(currentPublicTip()).toBe(clean);
+
+    const dirtySource = tool('snapshot', privateCommit);
+    expect(dirtySource.status).toBe(1);
+    expect(dirtySource.stderr).toContain('docs/private/handoff.md private-operations-state');
+
+    const snapshotTree = git('rev-parse', `${source}^{tree}`);
+    const message = 'Publish audited boundary';
+    const preview = tool('snapshot', source.slice(0, 12), '--message', message);
+    if (preview.status !== 0) throw new Error(preview.stderr || preview.stdout);
+    expect(preview.stdout).toContain(`A\tnew-public.txt\n发布预览的远端父提交 ${clean}`);
+    expect(preview.stdout).toContain(`bun run publish:github -- snapshot ${source} --parent ${clean} --apply`);
+    const candidate = preview.stdout.match(/→ ([a-f0-9]{40,64})/u)?.[1];
+    if (!candidate) throw new Error(`Missing preview commit: ${preview.stdout}`);
+    expect(git('rev-list', '--parents', '-n', '1', candidate)).toBe(`${candidate} ${clean}`);
+    expect(git('rev-parse', `${candidate}^{tree}`)).toBe(snapshotTree);
+    expect(git('show', '-s', '--format=%B', candidate)).toBe(
+      `${message}\n\nLocal-Master-Snapshot: ${source} ${snapshotTree}`,
+    );
+    expect(currentPublicTip()).toBe(clean);
+
+    const pushCandidate = (sha: string) => run('git', ['push', 'origin', `${sha}:master`]);
+    const dirtyTree = git('rev-parse', `${privateCommit}^{tree}`);
+    const restrictedCandidate = git('commit-tree', dirtyTree, '-p', clean,
+      '-m', `Restricted snapshot\n\nLocal-Master-Snapshot: ${privateCommit} ${dirtyTree}`);
+    const blocked = pushCandidate(restrictedCandidate);
+    expect(blocked.status).toBe(1);
+    expect(blocked.stderr).toContain(restrictedCandidate);
+    expect(blocked.stderr).toContain('docs/private/handoff.md private-operations-state');
+
+    const staleTree = git('rev-parse', `${clean}^{tree}`);
+    const unchanged = git('commit-tree', staleTree, '-p', clean,
+      '-m', `False source\n\nLocal-Master-Snapshot: ${source} ${staleTree}`);
+    const wrongTrailer = git('commit-tree', snapshotTree, '-p', clean,
+      '-m', `False tree\n\nLocal-Master-Snapshot: ${source} ${staleTree}`);
+    const extraParent = git('commit-tree', snapshotTree, '-p', clean, '-p', initial,
+      '-m', `False parent\n\nLocal-Master-Snapshot: ${source} ${snapshotTree}`);
+    for (const [invalid, diagnostic] of [
+      [unchanged, '不一致'], [wrongTrailer, '不一致'], [extraParent, '一个父提交'],
+    ]) {
+      const rejected = pushCandidate(invalid);
+      expect(rejected.status).toBe(1);
+      expect(rejected.stderr).toContain(invalid);
+      expect(rejected.stderr).toContain(diagnostic);
+    }
+    expect(currentPublicTip()).toBe(clean);
+
+    const scopedPrefix = git('commit-tree', staleTree, '-p', clean,
+      '-m', `Replay clean source\n\nLocal-Master-Source: ${clean}`);
+    const chainedSnapshot = git('commit-tree', snapshotTree, '-p', scopedPrefix,
+      '-m', `Chained snapshot\n\nLocal-Master-Snapshot: ${source} ${snapshotTree}`);
+    const chained = pushCandidate(chainedSnapshot);
+    expect(chained.status).toBe(1);
+    expect(chained.stderr).toContain(`${chainedSnapshot} 的快照必须单独推送`);
+    expect(currentPublicTip()).toBe(clean);
+
+    for (const parentArgs of [[], ['--parent', clean.slice(0, 12)], ['--parent', 'z'.repeat(40)]]) {
+      const invalidParent = tool('snapshot', source, ...parentArgs, '--apply');
+      expect(invalidParent.status).toBe(1);
+      expect(invalidParent.stderr).toContain('快照发布需要 --parent');
+      expect(currentPublicTip()).toBe(clean);
+    }
+
+    const publicClone = join(root, 'public');
+    git('clone', remote, publicClone);
+    gitAt(publicClone, 'config', 'user.name', 'Temporary fixture');
+    gitAt(publicClone, 'config', 'user.email', 'fixture@example.invalid');
+    const advancedTip = commit('public-only.txt', 'added after preview\n', publicClone);
+    gitAt(publicClone, 'push', 'origin', 'master');
+
+    const stale = tool('snapshot', source, '--parent', clean, '--apply');
+    expect(stale.status).toBe(1);
+    expect(stale.stderr).toContain(`预览 ${clean}，当前 ${advancedTip}`);
+    expect(stale.stderr).toContain('请重新预览');
+    expect(currentPublicTip()).toBe(advancedTip);
+    expect(git('--git-dir', remote, 'show', 'master:public-only.txt')).toBe('added after preview');
+
+    const refreshed = tool('snapshot', source, '--message', message);
+    expect(refreshed.status).toBe(0);
+    expect(refreshed.stdout).toContain('D\tpublic-only.txt');
+    expect(refreshed.stdout).toContain(`bun run publish:github -- snapshot ${source} --parent ${advancedTip} --apply`);
+    const published = tool('snapshot', source, '--message', message, '--parent', advancedTip, '--apply');
+    if (published.status !== 0) throw new Error(published.stderr || published.stdout);
+    const publishedTip = currentPublicTip();
+    expect(published.stdout).toContain(`公开 master 已更新至 ${publishedTip}`);
+    expect(git('rev-list', `${advancedTip}..${publishedTip}`)).toBe(publishedTip);
+    expect(git('rev-list', '--parents', '-n', '1', publishedTip)).toBe(`${publishedTip} ${advancedTip}`);
+    expect(git('rev-parse', `${publishedTip}^{tree}`)).toBe(snapshotTree);
+    expect(git('rev-parse', 'master')).toBe(source);
     expect(git('status', '--porcelain')).toBe('');
   } finally {
     rmSync(root, { recursive: true });

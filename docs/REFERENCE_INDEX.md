@@ -77,7 +77,7 @@ Any mismatch leaves the existing target in place and reports an error; bootstrap
 
 ## Current target and historical v14 evidence
 
-Current generation identity is Core `14.370` / dnd5e `6.0.6`. The second development environment at `server-mirror / 30001` has its own actual runtime identity, currently dnd5e `6.0.6+local.3`; the local tooltip, activity-template-expiry and inventory-resize patches are maintained under `foundry-modules/server-next-external-candidates/system-runtime`. Compare official source, patch locks and actual installed files when a change involves those behaviors. Current source and runtime acceptance are recorded in the [unification review](reviews/2026-11-06-core14-dnd6-unification.md), not inferred from a checkout or a passing static test.
+Current generation identity is Core `14.370` / dnd5e `6.0.6`. The second development environment at `server-mirror / 30001` has its own actual runtime identity, currently dnd5e `6.0.6+local.3`. The sibling repository at `I:\OpenCode\foundry-compat-patches` maintains the source patches, version locks and tests for tooltip behavior, activity-template expiry and inventory resizing. The private operations repository at `I:\OpenCode\fvtt-foundry-ops` maintains operations notes and instance deployments. Compare official source, patch locks and actual installed files when a change involves those behaviors. Current source and runtime acceptance are recorded in the [unification review](reviews/2026-11-06-core14-dnd6-unification.md), not inferred from a checkout or a passing static test.
 
 The following exact versions and hash describe historical evidence and are retained unchanged:
 

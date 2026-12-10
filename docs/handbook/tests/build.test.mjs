@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync, linkSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync, linkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -213,15 +213,13 @@ test('content export and HTML use one schema and preserve every stable entry ID'
   assert.equal(readFileSync(output, 'utf8'), first);
 });
 
-test('runtime IDs come from manifests, with root manifests and explicit external owners supported', t => {
+test('runtime IDs come from manifests, including root manifests', t => {
   const f = fixture(t);
   const moduleEntry = { ...f.entry, module: 'source-folder' };
   f.put('foundry-modules/source-folder/src/module.json', { id: 'actual-runtime-id' });
   assert.equal(projectContent(f.repo, [moduleEntry], {}).entries[0].foundryModuleId, 'actual-runtime-id');
   f.put('foundry-modules/root-folder/module.json', { id: 'root-runtime-id' });
   assert.equal(projectContent(f.repo, [{ ...f.entry, module: 'root-folder' }], {}).entries[0].foundryModuleId, 'root-runtime-id');
-  assert.equal(projectContent(f.repo, [{ ...f.entry, module: 'midi-qol' }], {}).entries[0].foundryModuleId, 'midi-qol');
-  assert.equal(projectContent(f.repo, [{ ...f.entry, module: 'server-next-external-candidates' }], {}).entries[0].foundryModuleId, null);
   assert.throws(() => projectContent(f.repo, [{ ...f.entry, module: 'unknown' }], {}), /没有 manifest/);
   assert.throws(() => projectContent(f.repo, [{ ...f.entry, module: '../private' }], {}), /目录名无效/);
   f.put('foundry-modules/source-folder/src/module.json', { id: '' });
@@ -274,17 +272,29 @@ test('binary payload hashes preserve byte differences including CRLF',t=>{
 });
 
 
-test('delivery policy partitions every real ID and retains all legacy content offline', () => {
+test('delivery policy partitions every real ID and lists only public owners', () => {
   const entries = loadCatalog(root);
   const reviews = Object.fromEntries(entries.map(e => [e.id, { fingerprint:'fixture', reviewedOn:'2026-10-12', note:'test' }]));
   const full = projectForSurface(root, entries, reviews, 'standalone');
   const foundry = projectForSurface(root, entries, reviews, 'foundry');
   assert.deepEqual(full.content, projectContent(root, entries, reviews));
-  assert.equal(full.content.entries.length, 38);
-  assert.equal(foundry.content.entries.length, 28);
-  assert.equal(foundry.projection.omittedEntryIds.length, 10);
+  assert.equal(full.content.entries.length, 23);
+  assert.equal(foundry.content.entries.length, 17);
+  assert.equal(foundry.projection.omittedEntryIds.length, 6);
   assert.deepEqual(new Set([...foundry.projection.entryIds, ...foundry.projection.omittedEntryIds]), new Set(entries.map(e=>e.id)));
-  assert.equal(foundry.content.entries.filter(e=>e.foundryModuleId).length, 17);
+  const moduleEntries = foundry.content.entries.filter(e => e.foundryModuleId);
+  assert.deepEqual(Object.fromEntries(moduleEntries.map(e => [e.entryId, e.foundryModuleId])), {
+    'fvtt-blood-hunter-2024': 'fvtt-blood-hunter-2024',
+    'fvtt-homebrew-species': 'fvtt-homebrew-species',
+    'fvtt-custom-conditions': 'fvtt-custom-conditions',
+    'fvtt-json-forge': 'fvtt-json-forge',
+    'monster-spell-resolver': 'fvtt-json-generator-spell-resolver',
+    'fvtt-weapon-mastery-properties': 'fvtt-weapon-mastery-properties',
+  });
+  for (const entry of moduleEntries) {
+    assert.equal(entry.ownerDirectory, `foundry-modules/${entry.entryId}`);
+    assert.ok(existsSync(join(root, entry.ownerDirectory)));
+  }
   assert.deepEqual(Object.keys(foundry.content.reviews).sort(), foundry.projection.entryIds.toSorted());
   for(const e of foundry.content.entries) {
     assert.equal(foundry.content.reviews[e.id].note,e.summary);
@@ -293,11 +303,14 @@ test('delivery policy partitions every real ID and retains all legacy content of
   }
   const referenced = [...new Set(foundry.content.entries.flatMap(e=>e.sources))].sort();
   assert.deepEqual(Object.keys(foundry.content.sources), referenced);
-  for (const id of ['foundry-ops','verification-development','legacy-text','crystalbleed-v12','foundry-mcp-readiness']) {
+  for (const id of ['verification-development', 'legacy-text', 'legacy-next-test-inputs', 'foundry-combat-compatibility']) {
     assert.ok(full.content.entries.some(e=>e.id===id));
     assert.ok(!foundry.content.entries.some(e=>e.id===id));
   }
-  for (const id of ['version-selection','fvtt-json-forge','open-session-deck','fvtt-suite-console']) assert.ok(foundry.content.entries.some(e=>e.id===id));
+  assert.ok(foundry.content.entries.some(e => e.id === 'version-selection'));
+  for (const id of ['foundry-ops', 'foundry-mcp-readiness', 'crystalbleed-v12', 'midi-qol', 'midi-qol-server-next-patch', 'server-next-external-candidates']) {
+    assert.ok(!full.content.entries.some(e => e.id === id), id);
+  }
 });
 
 test('delivery policy refuses unknown, overlapping, unassigned IDs and undocumented exclusions', t => {

@@ -47,7 +47,7 @@ Next 最终服务PID11320，回环端口30002，数据路径 `F:/FoundryLab/foun
 - 固定本机CLI：`F:/FoundryLab/foundry-v14/tools/foundry-mcp/codex-readiness.ts`，SHA256 `4dc048a25c735480f3a5359b7965d46cc45c9b35c5c487055f52e12a3a491c13`；与仓库实现同字节，实际复用准备已通过。
 - 安装器只接受已核基线、完整注入标记与已知本任务旧helper；未知文件拒绝覆盖，不创建备份。
 
-实现：[readiness.ts](../../tools/foundry-mcp/readiness.ts)、[bridge-recovery.mjs](../../tools/foundry-mcp/bridge-recovery.mjs)、[install-recovery.mjs](../../tools/foundry-mcp/install-recovery.mjs)。使用入口：[准备流程](../runbooks/foundry-mcp-readiness.md)。上游版本和第一手案例来源沿用优化评审；没有将旧版Mac/HTTPS使用案例当作本地Windows修复依据。
+环境核对、连接恢复及安装器的实现和使用入口见 [MCP 准备流程](../runbooks/foundry-mcp-readiness.md)。上游版本和第一手案例来源沿用优化评审；没有将旧版Mac/HTTPS使用案例当作本地Windows修复依据。
 
 ## 验证与剩余工作
 

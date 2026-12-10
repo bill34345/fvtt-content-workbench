@@ -1,11 +1,15 @@
 import { accessSync, constants, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { requireGitText, runGitCommand } from './gitCommand';
+import { executeRepositoryHygiene } from './repositoryHygiene';
 
 const master = 'refs/heads/master';
 const remoteMaster = 'refs/remotes/origin/master';
 const sourceTrailer = 'Local-Master-Source: ';
+const snapshotTrailer = 'Local-Master-Snapshot: ';
+const snapshotUsage = 'bun run publish:github -- snapshot <已审核提交编号> [--message <说明>] [--parent <完整父提交 SHA> --apply]';
 const hookMarker = '# fvttV12JsonGenerator scoped GitHub publication';
 const objectId = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
 
@@ -19,10 +23,14 @@ function singleParent(commit: string): string {
   return parent;
 }
 
-function requireLocalSource(commit: string, localTip: string): string {
+function requireLocalAncestor(commit: string, localTip: string): void {
   if (!objectId.test(commit) || !isAncestor(commit, localTip)) {
     throw new Error(`${commit} 尚未合入本地 master。`);
   }
+}
+
+function requireLocalSource(commit: string, localTip: string): string {
+  requireLocalAncestor(commit, localTip);
   return singleParent(commit);
 }
 
@@ -54,6 +62,23 @@ function publicationTree(source: string, sourceParent: string, targetParent: str
 
 function tree(commit: string): string {
   return requireGitText(['rev-parse', `${commit}^{tree}`]);
+}
+
+function requireCleanTree(commit: string): void {
+  const result = executeRepositoryHygiene({ treeIsh: commit });
+  if (result.exitCode !== 0) throw new Error([commit, ...result.stderr].join('\n'));
+}
+
+function checkSnapshot(commit: string, parent: string, localTip: string, provenance: string): void {
+  const [source, expectedTree, ...extra] = provenance.split(' ');
+  if (!source || !expectedTree || !objectId.test(source) || !objectId.test(expectedTree) || extra.length
+    || resolveCommit(source) !== source) {
+    throw new Error(`${commit} 的快照来源记录无效。`);
+  }
+  requireLocalAncestor(source, localTip);
+  if (singleParent(commit) !== parent || tree(commit) !== expectedTree || tree(source) !== expectedTree) {
+    throw new Error(`${commit} 的快照基线或内容与来源 ${source} 不一致。`);
+  }
 }
 
 function hookPath(): string {
@@ -110,12 +135,20 @@ function checkPush(remote: string, location: string, updates: string): void {
     }
 
     const localTip = requireGitText(['rev-parse', '--verify', master]);
-    if (sourceRef === master && tip === localTip) continue;
+    const directMaster = sourceRef === master && tip === localTip;
     const commits = requireGitText(['rev-list', '--reverse', `${previous}..${tip}`]).split('\n').filter(Boolean);
     let parent = previous;
     for (const commit of commits) {
+      requireCleanTree(commit);
+
       const message = requireGitText(['show', '-s', '--format=%B', commit]);
       const trailer = message.split('\n').at(-1) ?? '';
+      if (trailer.startsWith(snapshotTrailer)) {
+        if (commits.length !== 1) throw new Error(`${commit} 的快照必须单独推送。`);
+        checkSnapshot(commit, previous, localTip, trailer.slice(snapshotTrailer.length));
+        continue;
+      }
+      if (directMaster) continue;
       if (!trailer.startsWith(sourceTrailer)) {
         throw new Error(`推送缺少 ${commit} 的本地来源。先合入本地 master，再用 bun run publish:github 选提交。`);
       }
@@ -145,15 +178,7 @@ function publish(selected: string[], apply: boolean): void {
     const commit = resolveCommit(id);
     return { commit, parent: requireLocalSource(commit, localTip), resolved: resolution && resolveCommit(resolution) };
   });
-  if (apply && !hookInstalled(hookPath())) {
-    throw new Error('请先从主工作区运行 bun run publish:github -- install --apply。');
-  }
-
-  const fetchUrl = requireGitText(['remote', 'get-url', 'origin']);
-  const pushUrl = requireGitText(['remote', 'get-url', '--push', '--all', 'origin']);
-  if (fetchUrl !== pushUrl) throw new Error('origin 的拉取地址和推送目标需一致，才能确认发布基线。');
-  requireGitText(['fetch', '--no-tags', '--no-write-fetch-head', 'origin', `+${master}:${remoteMaster}`]);
-  const base = requireGitText(['rev-parse', '--verify', remoteMaster]);
+  const base = publicationBase(apply);
   let tip = base;
   for (const { commit, parent, resolved } of sources) {
     const candidate = publicationTree(commit, parent, tip, resolved);
@@ -164,13 +189,67 @@ function publish(selected: string[], apply: boolean): void {
     const message = requireGitText(['show', '-s', '--format=%B', commit]);
     const provenance = resolved ? `${commit} ${resolved}` : commit;
     tip = requireGitText(['commit-tree', candidate, '-p', tip, '-m', `${message}\n\n${sourceTrailer}${provenance}`]);
+    requireCleanTree(tip);
     console.log(`${commit} → ${tip}`);
   }
 
-  if (tip === base) return;
-  console.log(requireGitText(['diff', '--name-status', base, tip]));
+  if (tip !== base) finishPublication(base, tip, apply);
+}
+
+function snapshot(args: string[]): void {
+  const { positionals, values } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { message: { type: 'string' }, parent: { type: 'string' }, apply: { type: 'boolean' } },
+  });
+  const [id] = positionals;
+  if (!id || positionals.length !== 1) {
+    throw new Error(`用法 ${snapshotUsage}`);
+  }
+  const { apply = false, parent: expectedParent } = values;
+  if (apply && (!expectedParent || !objectId.test(expectedParent))) {
+    throw new Error('快照发布需要 --parent <预览给出的完整 40 或 64 位父提交 SHA>。请先重新预览。');
+  }
+
+  const source = resolveCommit(id);
+  requireLocalAncestor(source, requireGitText(['rev-parse', '--verify', master]));
+  requireCleanTree(source);
+
+  const base = publicationBase(apply);
+  if (apply && base !== expectedParent) {
+    throw new Error(`远端父提交与预览不一致（预览 ${expectedParent}，当前 ${base}）。请重新预览并核对差异后再发布。`);
+  }
+
+  const treeSha = tree(source);
+  const message = values.message ?? '发布已审核的本地 master 快照';
+  const tip = requireGitText([
+    'commit-tree', treeSha, '-p', base, '-m', `${message}\n\n${snapshotTrailer}${source} ${treeSha}`,
+  ]);
+  console.log(`${source} → ${tip}`);
+  finishPublication(base, tip, apply, [
+    `发布预览的远端父提交 ${base}`,
+    `bun run publish:github -- snapshot ${source} --parent ${base} --apply`,
+    ...(values.message === undefined ? [] : ['执行时请沿用本次的 --message。']),
+  ].join('\n'));
+}
+
+function publicationBase(apply: boolean): string {
+  if (apply && !hookInstalled(hookPath())) {
+    throw new Error('请先从主工作区运行 bun run publish:github -- install --apply。');
+  }
+
+  const fetchUrl = requireGitText(['remote', 'get-url', 'origin']);
+  const pushUrl = requireGitText(['remote', 'get-url', '--push', '--all', 'origin']);
+  if (fetchUrl !== pushUrl) throw new Error('origin 的拉取地址和推送目标需一致，才能确认发布基线。');
+  requireGitText(['fetch', '--no-tags', '--no-write-fetch-head', 'origin', `+${master}:${remoteMaster}`]);
+  return requireGitText(['rev-parse', '--verify', remoteMaster]);
+}
+
+function finishPublication(base: string, tip: string, apply: boolean, previewMessage = '发布预览。加 --apply 才推送。'): void {
+  const changes = requireGitText(['diff', '--name-status', base, tip]);
+  if (changes) console.log(changes);
   if (!apply) {
-    console.log('发布预览。加 --apply 才推送。');
+    console.log(previewMessage);
     return;
   }
   const pushed = runGitCommand(['push', '--no-follow-tags', 'origin', `${tip}:${master}`]);
@@ -186,6 +265,10 @@ function main(args: string[]): void {
     checkPush(remote, location, readFileSync(0, 'utf8'));
     return;
   }
+  if (action === 'snapshot' && !(args.length === 2 && remote === '--help')) {
+    snapshot(args.slice(1));
+    return;
+  }
   const apply = args.includes('--apply');
   const selected = args.filter(arg => arg !== '--apply');
   if (selected.length === 1 && selected[0] === 'install') {
@@ -193,7 +276,11 @@ function main(args: string[]): void {
   } else if (selected.length && !selected.includes('--help')) {
     publish(selected, apply);
   } else {
-    console.log('bun run publish:github -- install [--apply]\nbun run publish:github -- <提交编号>[=<解决后提交>]... [--apply]');
+    console.log([
+      'bun run publish:github -- install [--apply]',
+      'bun run publish:github -- <提交编号>[=<解决后提交编号>]... [--apply]',
+      snapshotUsage,
+    ].join('\n'));
   }
 }
 

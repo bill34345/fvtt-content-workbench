@@ -1,4 +1,5 @@
 import type { FvttTargetVersion } from './target';
+import { createStableDocumentId } from './stableId';
 import { hashManifest } from '@fvtt-json-generator/spell-manifest-contracts/hash-manifest';
 import {
   findForbiddenTargetWorldIdentifiers,
@@ -130,6 +131,8 @@ export function buildActorSpellManifest(
       // uses remain on their own Cast Activities. No extra placeholder Item.
       item.system.uses={spent:0,max:String(value),recovery:[{period:spellRecoveryPeriods[recovery],type:'recoverAll'}]};
     }
+    // The native Cast cache requires a source Item identifier even when its display name has no ASCII slug.
+    item.system.identifier ||= `spellcasting-${createStableDocumentId(group.featureItemKey)}`;
     item.flags = item.flags ?? {};
     // source-derived: this stable project-owned marker preserves the exact
     // structured feature key independently of display names and descriptions.

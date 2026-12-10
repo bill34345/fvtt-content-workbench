@@ -6,6 +6,8 @@ import {normalizeMonsterIntakeProposal, OpenAICompatibleMonsterIntakeProvider} f
 import {validateMonsterIntakeIR} from '@fvtt-json-generator/intake-ai/validator';
 import type {MonsterIntakeIR} from '@fvtt-json-generator/intake-ai/types';
 import {inlineDeclaredSpellCatalogs} from '../packages/intake-ai/src/spell-ref-identities';
+import {analyzeBrowserActorSourceWithAi,generateBrowserActorIntakeCandidate} from '@fvtt-json-generator/forge-browser-runtime/ai';
+import {validatePortableSpellManifest} from '@fvtt-json-generator/spell-manifest-contracts/validator';
 
 const SOURCE='Citation only. This source deliberately contains no spell names, daily quotas or spell-list grammar.';
 const evidence={start:0,end:SOURCE.length,quote:SOURCE};
@@ -168,12 +170,82 @@ describe('explicit same-parent spell catalog formatting',()=>{
     expect(original).toEqual(before);
   });
 
-  test('the public provider preserves the model catalog with specific diagnostics without mutating its raw reply',async()=>{
+  test('the public provider and saved-draft normalization both inline a valid spell catalog',async()=>{
     const original=catalogFixture(),before=structuredClone(original),{provider,requests}=providerFixture(original);
     const result=await provider.extract({source:SOURCE,sourceSha256:sha256(SOURCE),candidate:{id:'catalog',label:'AI catalog',start:0,end:SOURCE.length,quote:SOURCE}});
-    expect(requests).toHaveLength(1);expect(result).toEqual(normalizeMonsterIntakeProposal(SOURCE,original));
-    expect(groups(result)[0].spellRefs).toEqual(groups(before)[0].spellRefs);
-    expect(validateMonsterIntakeIR(SOURCE,result).blocking).toContainEqual(expect.objectContaining({code:'UNKNOWN_PROPERTY',path:'/creature/spellcasting/0/spellRefs'}));expect(original).toEqual(before);
+    expect(requests).toHaveLength(1);
+    expectExpanded(before,result);
+    expect(normalizeMonsterIntakeProposal(SOURCE,original)).toEqual(result);
+    expect(normalizeMonsterIntakeProposal(SOURCE,result)).toEqual(result);
+    expect(validateMonsterIntakeIR(SOURCE,result).blocking).toEqual([]);
+    expect(original).toEqual(before);
+  });
+
+  test.each([true, false])('Forge preserves Chinese catalog grants with English display titles supplied=%s', async (bilingual) => {
+    const intro='试验法师以魅力施放下列一个法术（法术豁免 DC 15），无需材料成分。';
+    const atWill='- **随意：** 舞光术。';
+    const daily='- **各 1 次／日：** 黑暗术、妖火、浮空术（仅自身）。';
+    const source=['# 试验法师','','### 动作','','**施法。** '+intro,'',atWill,daily].join('\n');
+    const quote=(text:string)=>({start:-1,end:-1,quote:text});
+    const names=[
+      ['dancing-lights','舞光术','Dancing Lights'],
+      ['darkness','黑暗术','Darkness'],
+      ['faerie-fire','妖火','Faerie Fire'],
+      ['levitate','浮空术','Levitate'],
+    ];
+    const reply=catalogFixture();
+    reply.source={sha256:sha256(source),length:source.length};
+    reply.creature.identity.name='试验法师';
+    if (bilingual) reply.creature.identity.englishName='Test Mage';
+    else delete reply.creature.identity.englishName;
+    reply.creature.spellcasting=[{
+      groupId:'fixture-innate',featureName:'施法',...(bilingual ? {featureEnglishName:'Spellcasting'} : {}),description:[intro,atWill,daily].join('\n'),evidence:[quote(intro)],
+      ability:'cha',abilityEvidence:[quote('魅力')],saveDc:15,saveDcEvidence:[quote('DC 15')],
+      componentWaivers:[{component:'material',evidence:[quote('无需材料成分')]}],
+      spellRefs:names.map(([refId,originalName,englishName])=>({
+        refId,originalName,englishName,aliases:[],evidence:[quote(originalName!)],
+        restrictions:refId==='levitate'?[{kind:'target',text:'仅自身',evidence:[quote('仅自身')]}]:[],
+      })),
+      usageGroups:[
+        {usage:'at-will',evidence:[quote(atWill)],spellRefs:['dancing-lights']},
+        {usage:'1/day-each',evidence:[quote(daily)],spellRefs:['darkness','faerie-fire','levitate']},
+      ],
+    }];
+    const {provider,requests}=providerFixture(reply);
+    const input={source,sourceName:'试验法师',sourceScope:'single' as const,requestId:'forge-chinese-spell-catalog',
+      fvttVersion:'14.370',systemVersion:'6.1.1'};
+    const analysis=await analyzeBrowserActorSourceWithAi(input,provider);
+    const generation=await generateBrowserActorIntakeCandidate(input,analysis,provider);
+    expect(requests).toHaveLength(1);
+    expect(generation.candidateAvailable).toBe(true);
+    const actor=generation.actorProjection as any;
+    const manifest=actor.flags['fvtt-json-generator-spell-resolver'].spellManifest;
+    const checked=validatePortableSpellManifest(manifest,source);
+    expect(checked).toEqual({ok:true,value:manifest});
+    const spellcasting=manifest.spellcastingGroups[0];
+    const feature=actor.items.find((item:any)=>item.flags?.['fvtt-json-generator-spell-resolver']?.featureItemKey===spellcasting.featureItemKey);
+    expect(feature.name).toBe(bilingual ? '施法 Spellcasting' : '施法');
+    const missingTitle = generation.findings.filter(finding => finding.code === 'BILINGUAL_DISPLAY_NAME_MISSING');
+    if (bilingual) expect(missingTitle).toEqual([]);
+    else {
+      expect(missingTitle.map(finding => finding.message)).toEqual([
+        '「试验法师」缺少完整的中文 English 显示名，请核对名称。',
+        '「施法」缺少完整的中文 English 显示名，请核对名称。',
+      ]);
+      expect(generation.intakeVerificationStatus).toBe('needs_review');
+    }
+    expect(feature.system.identifier).toMatch(/^spellcasting-[a-f0-9]{16}$/);
+    expect(spellcasting).toMatchObject({ability:'cha',saveDc:15});
+    expect(spellcasting.spellRefs.map((spell:any)=>({
+      name:spell.originalName,quote:spell.evidence[0]?.quote,
+      method:spell.method,uses:spell.uses??null,ignoresMaterialComponents:spell.ignoresMaterialComponents,
+    }))).toEqual(names.map(([refId,name])=>({
+      name,quote:name,method:refId==='dancing-lights'?'at-will':'innate',
+      uses:refId==='dancing-lights'?null:{value:1,recovery:'day',shared:false},ignoresMaterialComponents:true,
+    })));
+    expect(spellcasting.spellRefs[3].restrictions).toContainEqual(expect.objectContaining({
+      kind:'target',text:'仅自身',evidence:[expect.objectContaining({quote:'仅自身'})],
+    }));
   });
 
   test('the public provider retains a dangling catalog for explicit structural rejection instead of repairing it',async()=>{

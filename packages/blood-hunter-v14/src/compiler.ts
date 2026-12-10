@@ -1,5 +1,7 @@
 import { asArray, asRecord, clone, htmlFromEntries, normalizeName, sha256, stableId, stringValue } from './internals';
 import { BLOOD_HUNTER_MODULE_ID, BLOOD_HUNTER_MODULE_VERSION } from './constants';
+import { crimsonRiteCostUpdate, RITE_COST } from './crimson-rite-cost';
+import { EXORCIST_DAMAGE_ID, exorcistDamageActivity } from './exorcist-activity';
 import { projectDnd6Advancements } from './dnd6-projection';
 import { bloodHunterActivityName, bloodHunterDisplayName, bloodHunterIcon } from './presentation';
 import { refreshNativeBloodHunterItemLogicalHash } from './item-hash';
@@ -524,6 +526,26 @@ function buildFeatureDocument(feature: CollectedBloodHunterFeature, id: string, 
     midi.onUseMacroName = String(midi.onUseMacroName ?? '').split(',').filter((entry) => entry !== '[postActiveEffects]ActivityMacro-6f6ad7b229d76963').join(',');
     document.flags['midi-qol'] = midi;
   }
+  if (feature.entry.ENG_name === 'Blood Curse of the Exorcist') {
+    const midi = asRecord(document.flags['midi-qol']);
+    const emitted = new Set(Object.keys(activities));
+    midi.onUseMacroName = String(midi.onUseMacroName ?? '').split(',').filter(entry =>
+      !emitted.has(entry.split(']ActivityMacro-').at(-1) ?? '')).join(',');
+    document.flags['midi-qol'] = midi;
+  }
+  const rite = crimsonRiteCostUpdate(document);
+  if (rite) {
+    activities[rite.cost.enchantId] = rite.enchant;
+    activities[rite.cost.lossId] = rite.loss;
+    document.flags[BLOOD_HUNTER_MODULE_ID] = {
+      ...asRecord(document.flags[BLOOD_HUNTER_MODULE_ID]), [RITE_COST]: rite.cost,
+    };
+    if (rite.onUseMacroName !== undefined) {
+      const midi = asRecord(document.flags['midi-qol']);
+      midi.onUseMacroName = rite.onUseMacroName;
+      document.flags['midi-qol'] = midi;
+    }
+  }
   attachMetadata(document, feature.sourceKey, feature.sourceIdentity, deriveAutomation(feature, side, activities, effects));
   bloodHunterMetadata(document).prerequisiteProjection = {
     sourcePresent: sourcePrerequisites.length > 0,
@@ -659,6 +681,30 @@ function projectFeaturePrerequisites(
 }
 
 function applyFeatureSemantics(feature: CollectedBloodHunterFeature, system: JsonObject, effects: JsonObject[]): void {
+  if (feature.entry.ENG_name === 'Blood Curse of the Exorcist') {
+    const activities = asRecord(system.activities);
+    const hasAmplified = Object.values(activities).some(activity => asRecord(activity).type === 'save');
+    for (const activity of Object.values(activities)) {
+      const data = asRecord(activity);
+      if (data.type === 'save') {
+        data.type = 'utility';
+        delete data.save;
+        delete data.damage;
+        delete data.macroData;
+        delete data.midiProperties;
+        data.description = { ...asRecord(data.description), chatFlavor: '选中被魅惑、恐慌或附身的生物并发动，解除其实际状态。施咒者再从原卡选择原控制者，掷 3d6 心灵伤害。GM 从伤害卡应用，再回原卡掷该生物的感知豁免。豁免失败时震慑至施咒者下回合结束。' };
+      } else if (data.type === 'damage') {
+        data.type = 'utility';
+        delete data.damage;
+        delete data.macroData;
+        data.midiProperties = { automationOnly: true };
+        data.description = { ...asRecord(data.description), chatFlavor: '此旧辅助活动仅供来源追溯。增幅失血由原施放卡结算。' };
+      } else {
+        data.description = { ...asRecord(data.description), chatFlavor: '先选中被魅惑、恐慌或附身的生物。发动后结束目标承受的实际效果。' };
+      }
+    }
+    if (hasAmplified) activities[EXORCIST_DAMAGE_ID] = exorcistDamageActivity();
+  }
   if (feature.entry.ENG_name === 'Brand of Castigation') {
     const effectId = stableId('effect', feature.sourceKey, 'brand-of-castigation');
     effects.push({

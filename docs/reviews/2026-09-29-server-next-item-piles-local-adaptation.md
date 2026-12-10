@@ -1,5 +1,7 @@
 # Item Piles 首次本地适配证据（2026-09-29）
 
+本文记录历史候选及其证据名称，后续维护和验收在对应的补丁与运维仓开展。维护入口见 [Foundry 源码归属](../runbooks/foundry-environment-maintenance.md#源码归属)。
+
 本页保存具体来源、缺陷和候选证据；当前进度只在[唯一清单](../plan/server-next-migration-handoff-20260927.md)。目标精确为Foundry14.368/dnd5e6.0.2，无全功能兼容声明。
 
 ## 固定来源与候选变化
@@ -19,7 +21,7 @@
 
 ## 构建与限定验收
 
-源码/固定资产锁/最小补丁在[候选目录](../../foundry-modules/server-next-external-candidates/item-piles)。基础用固定package-lock执行npm ci及上游Vite生产构建，331模块，构建通过；保留上游Svelte可访问性/未用CSS、Sass和browserslist警告，没有修改无关UI。六项离线测试通过，覆盖实际重建基础bundle和适配包、payload保持、容器/货币、工具误目标拒绝及started操作不重放。安装器`--verify-only`通过，未提前修改运行中的Next。
+源码/固定资产锁/最小补丁在「候选目录」。基础用固定package-lock执行npm ci及上游Vite生产构建，331模块，构建通过；保留上游Svelte可访问性/未用CSS、Sass和browserslist警告，没有修改无关UI。六项离线测试通过，覆盖实际重建基础bundle和适配包、payload保持、容器/货币、工具误目标拒绝及started操作不重放。安装器`--verify-only`通过，未提前修改运行中的Next。
 
 本批[契约](<F:/FoundryLab/foundry-v14/evidence/server-next-migration/item-piles-20260929/current-chrome-dispatch.json>)要求：先正常Return to Setup，再按活进程身份安装/恢复；真实UI领取一个Loose物品；模块公开API分别转移同调物品、3gp2sp、嵌套容器；核数量/货币守恒和完整物品差异，重登持久化。API不冒充UI。比较只放行已知新ID和精确_stats时间/修改者字段，以及本操作预期数量/持有人状态/父容器映射；任何其他flags/effects/权限差异都保留为失败证据。成功后仅清理本批两人物、一个文件夹、嵌入物品及Controls Macro；若部分失败则保留给父任务诊断，不盲重放。
 

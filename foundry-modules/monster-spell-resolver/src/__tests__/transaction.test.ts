@@ -612,6 +612,45 @@ describe('Actor-local atomic hydration transaction', () => {
     }
   });
 
+  test('waits for the dnd5e 6 rule-row refresh before partial hydration can roll back', async () => {
+    const actor = new TransactionActor(true, 'system');
+    const hooks = actor.lifecycleHooks = new TransactionHookBus();
+    actor.rematerializeNativeRows = true;
+
+    await expect(executeHydrationTransaction({
+      actor, manifest: manifest(), plan: readyPlan(), lifecycleHooks: hooks,
+      failureInjector(stage) {
+        if (stage !== 'after-partial-cache-creation') return;
+        expect(actor.completedNativeRowWrites).toBeGreaterThan(0);
+        expect(actor.pendingNativeRowWrites).toBe(0);
+        throw new Error('Interrupted after the first verified cache');
+      },
+    })).rejects.toMatchObject({
+      message: expect.stringContaining('Interrupted after the first verified cache'),
+      rollbackSucceeded: true,
+      residualDifferences: [],
+    });
+    expect(actor.items.some((item) => item.type === 'spell')).toBe(false);
+    expect(actor.items[0]!.system.activities.size).toBe(0);
+  });
+
+  test('rollback removes a late native duplicate bound to this transaction', async () => {
+    const actor = new TransactionActor(true);
+    const feature = actor.items[0]!;
+    await expect(executeHydrationTransaction({
+      actor, manifest: manifest(), plan: readyPlan(),
+      async failureInjector(stage) {
+        if (stage === 'after-partial-cache-creation') throw new Error('Interrupt before completing all references');
+        if (stage !== 'during-rollback') return;
+        const activity = [...feature.system.activities.values()][0];
+        const cache = await activity.getCachedSpellData();
+        await actor.createEmbeddedDocuments('Item', [{ ...cache, _id: 'LateCache0000001' }]);
+      },
+    })).rejects.toMatchObject({ rollbackSucceeded: true, residualDifferences: [] });
+    expect(actor.items.some((item) => item.type === 'spell')).toBe(false);
+    expect(feature.system.activities.size).toBe(0);
+  });
+
   test('a public lifecycle timeout is failed recovery with an exact rollback error, never a silent success', async () => {
     const actor = new TransactionActor(false);
     const hooks = new TransactionHookBus();
@@ -751,7 +790,7 @@ describe('Actor-local atomic hydration transaction', () => {
   });
 
   test.each([[false], [true]] as const)(
-    'Keep restores the exact manual cached Spell after both dnd5e Activity lifecycle writes with native auto-cache=%s',
+    'Keep restores the exact manual cached Spell after dnd5e refreshes the Activity with native auto-cache=%s',
     async (autoCache) => {
       const actor = new TransactionActor(autoCache);
       await executeHydrationTransaction({ actor, manifest: manifest(), plan: readyPlan() });
@@ -784,7 +823,7 @@ describe('Actor-local atomic hydration transaction', () => {
       expect(keptCacheProjection(caches[0])).toEqual(before);
       expect(caches[0]!.flags[RESOLVER_MODULE_ID].protected).toBe(true);
       expect(actor.calls.slice(callStart).filter((call: any) => call[0] === 'nativeRefreshCachedEnchantment'
-        && call[1] === cache.id)).toHaveLength(2);
+        && call[1] === cache.id)).toHaveLength(1);
     },
   );
 
@@ -996,6 +1035,9 @@ class TransactionActor {
   stripNextSpellOwnership = false;
   lifecycleHooks?: TransactionHookBus;
   nativeCreateDelayMs = 0;
+  rematerializeNativeRows = false;
+  pendingNativeRowWrites = 0;
+  completedNativeRowWrites = 0;
   withDurationEffect = false;
   withUsageChat = false;
   withConditionalDamage = false;
@@ -1225,7 +1267,8 @@ class TransactionActor {
             identifier: 'disguise-self', duration: { value: '1', units: 'hour' }, activities: { utility: { type: 'utility', effects: [{ _id: 'SrIb7dbaZs5F4zi9' }] } },
           } : {}) },
           effects: [...(actor.withConditionalDamage&&source.flags[RESOLVER_MODULE_ID].refId==='light-ref'?conditionalSpellFixture().effects:[]),...(actor.withDurationEffect ? [{ _id: 'SrIb7dbaZs5F4zi9', type: 'base', transfer: false, duration: { value: 3600, units: 'seconds' } }] : []), actor.nativeEffectLayout === 'system'
-            ? { _id: 'dnd5espellchang', type: 'enchantment', system: { origin: { activity: activity.relativeUUID }, changes: [] }, transfer: true }
+            ? { _id: 'dnd5espellchang', type: 'enchantment', system: { origin: { activity: activity.relativeUUID }, changes: actor.rematerializeNativeRows
+              ? [{ _id: 'OriginalChange01', key: 'system.ability', value: 'cha' }] : [] }, transfer: true }
             : { _id: 'dnd5espellchang', type: 'enchantment', origin: activity.relativeUUID, changes: [] }],
           flags: { dnd5e: { cachedFor: activity.relativeUUID } }, _stats: { compendiumSource: source.spell.uuid },
         };
@@ -1255,6 +1298,19 @@ class TransactionActor {
     const cache = this.items.find((item) => item.flags?.dnd5e?.cachedFor === activity.relativeUUID);
     const enchantment = cache?.effects?.find((effect: any) => effect._id === 'dnd5espellchang');
     if (!cache || !enchantment) return;
+    if (this.rematerializeNativeRows) {
+      this.pendingNativeRowWrites++;
+      setTimeout(() => {
+        const changes = [{ ...enchantment.system.changes[0], _id: 'RefreshedChange1' }];
+        enchantment.system.changes = changes;
+        this.pendingNativeRowWrites--;
+        this.completedNativeRowWrites++;
+        this.lifecycleHooks?.emit('updateActiveEffect', {
+          ...structuredClone(enchantment), id: enchantment._id, parent: cache,
+        }, { system: { changes } }, {}, 'CurrentUser00001');
+      }, 25);
+      return;
+    }
     if (this.nativeEffectLayout === 'system') enchantment.system.changes = [];
     else enchantment.changes = [];
     const changes = this.nativeEffectLayout === 'system' ? enchantment.system.changes : enchantment.changes;

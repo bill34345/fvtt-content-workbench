@@ -1,5 +1,5 @@
 import { displayName } from '@fvtt-json-generator/models/display-name';
-import {hasSourceCandidateFindings,sourceOperationTargetType,sourceOperationTargetCount,sourceOperationSelfTarget,sourceOperationSelfArea,isNeutralSourceAttack,sourceActorNameMatches} from '@fvtt-json-generator/models/source-operations';
+import {hasSourceCandidateFindings,sourceOperationTargetType,sourceOperationTargetCount,sourceOperationSelfTarget,sourceOperationSelfArea,isNeutralSourceAttack,sourceActorNameMatches,sourceAttackDamageModes} from '@fvtt-json-generator/models/source-operations';
 import {generateGmAttackActivities,sourceAttackActivityRange} from './gm-attack-activities';
 import {applySourceAttackDamageModes} from './source-attack-modes';
 import { ActionParser } from '@fvtt-json-generator/parser/action';
@@ -1131,25 +1131,30 @@ export class ActorGenerator {
       const operationKinds=[...new Set(operations.flatMap(op=>[op.type,...(op.damage?.length?['damage']:[])]))];
       if(action.uses||action.recharge)operationKinds.push('resource');
       const sourceText=action.describe??'',contextText=(action.sourceContext??[]).join('\n');
+      const damageModes=sourceAttackDamageModes(sourceText,operations,action.name);
       const outerStatuses=new Set((action.embeddedEffects??[]).flatMap(effect=>effect.statuses??[normalizeEmbeddedEffectStatus(effect.type)??effect.type]));
       for(const op of operations){
         if(op.damageAdjustment&&!sourceActorNameMatches(op.damageAdjustment.actor,activityContext.sourceActorName)){item.system.description.value+='\nGM伤害调整：'+JSON.stringify(op.damageAdjustment);delete op.damageAdjustment;}
-        const neutral=isNeutralSourceAttack(op),recipientType=sourceOperationTargetType(sourceText,op)??(neutral?'any':'creature');
+        const neutral=isNeutralSourceAttack(op);
+        // A conditional replacement already has a choice of post-hit damage rolls.
+        const gmAttack=neutral&&(!this.isV14()||op.attack?.type==='unclassified'||damageModes?.attackId===op.id);
+        const attackType=op.attack?.type==='melee'?'mwak':op.attack?.type==='ranged'?'rwak':op.attack?.type;
+        const recipientType=sourceOperationTargetType(sourceText,op)??(neutral?'any':'creature');
         const damage=(op.damage??[]).map(part=>({formula:part.formula,type:part.type,...(part.types?{types:part.types}:{})}));
         const range=op.attack?.range!==undefined?`${op.attack.range}${op.attack.longRange?'/'+op.attack.longRange:''} ft.`:op.attack?.reach!==undefined?`reach ${op.attack.reach} ft.`:'';
         const data:ActionData={name:op.name,type:op.type,logicalPath:logicalPath+'/source-operation/'+op.id,desc:'',damage,
           ...(op.healing?{healing:op.healing}:{}),
-          ...(op.attack&&!neutral?{attack:{...op.attack,type:op.attack.type as NonNullable<ActionData['attack']>['type'],range,reach:op.attack.reach===undefined?undefined:String(op.attack.reach),damage}}:{}),
+          ...(op.attack&&!gmAttack?{attack:{...op.attack,type:attackType as NonNullable<ActionData['attack']>['type'],range,reach:op.attack.reach===undefined?undefined:String(op.attack.reach),damage}}:{}),
           ...(op.save?{save:{dc:op.save.dc,ability:op.save.abilities[0]!,dcSourceKind:'literal',outcome:op.save.outcome}}:{})};
         // Literal printed values must not be reinterpreted as ability-derived
         // bonuses. They have already passed their own source proof.
-        const activities=neutral?generateGmAttackActivities(op,logicalPath+'/source-operation/'+op.id,part=>this.activityGenerator.formatDamage(part)):this.activityGenerator.generate(data,{});
+        const activities=gmAttack?generateGmAttackActivities(op,logicalPath+'/source-operation/'+op.id,part=>this.activityGenerator.formatDamage(part)):this.activityGenerator.generate(data,{});
         for(const activity of Object.values(activities) as any[]){
-          const role=neutral?activity.flags.fvttJsonGenerator.sourceOperation.role:undefined;
-          const attackMode=neutral?activity.flags.fvttJsonGenerator.sourceOperation.attackMode:undefined;
+          const role=gmAttack?activity.flags.fvttJsonGenerator.sourceOperation.role:undefined;
+          const attackMode=gmAttack?activity.flags.fvttJsonGenerator.sourceOperation.attackMode:undefined;
           const followUp=op.relationship==='follow-up'||role==='damage';
           const modeLabel=attackMode==='melee'?'近战':attackMode==='ranged'?`远程 ${op.attack!.range}${op.attack!.longRange!==undefined?'/'+op.attack!.longRange:''} 尺`:'';
-          activity.name=op.name+(neutral?(role==='damage'?'（命中后伤害）':`（${modeLabel?modeLabel+' · ':''}GM攻击检定）`):'');
+          activity.name=op.name+(gmAttack?(role==='damage'?'（命中后伤害）':`（${modeLabel?modeLabel+' · ':''}GM攻击检定）`):'');
           const condition=[contextText,op.condition,sourceText].filter(Boolean).join('\n');
           activity.activation=followUp?{type:'special',value:null,override:true,condition}:{...base.activation,condition};
           activity.consumption=followUp?{targets:[],spellSlot:false,scaling:{allowed:false,max:''}}:structuredClone(base.consumption??{targets:[],spellSlot:false,scaling:{allowed:false,max:''}});
@@ -1160,7 +1165,7 @@ export class ActorGenerator {
           // Schema-derived: dnd5e 5.3.3 defines includeBase only on Attack.
           // Save/Damage roll their explicit parts; unsupported fields are
           // discarded by the native DataModel and cannot be emitted here.
-          if(activity.damage&&op.type==='attack'&&!neutral)activity.damage.includeBase=false;
+          if(activity.damage&&op.type==='attack'&&!gmAttack)activity.damage.includeBase=false;
           if(op.range!==undefined)activity.range={override:true,value:op.range,units:'ft',special:''};
           if(op.aoe){
             // schema-derived: 5.3.3 names the square template square; explicit
@@ -1185,16 +1190,16 @@ export class ActorGenerator {
           if(op.targetSpecial){activity.target??={override:true,prompt:true,template:{type:'',units:'ft'},affects:{count:'',type:recipientType,choice:false,special:''}};activity.target.affects.type=recipientType;activity.target.affects.special=op.targetSpecial;activity.target.override=true;}
           if(!op.healing&&!op.proof.upgrade&&activity.target?.affects)activity.target.affects.count=sourceOperationTargetCount(sourceText,op)??'';
           if(op.attack){
-            if(!neutral)activity.attack.type.value=op.attack.type.startsWith('r')?'ranged':'melee';
+            if(!gmAttack)activity.attack.type.value=op.attack.type.startsWith('r')?'ranged':'melee';
             activity.range=sourceAttackActivityRange(op.attack,attackMode);
           }
-          const boundary=neutral?'GM辅助攻击：分类未注明；通用检定不使用武器/法术攻击钩子。优势、劣势、命中与暴击由GM按原文处理。':'';
+          const boundary=gmAttack?'GM辅助攻击：分类未注明；通用检定不使用武器/法术攻击钩子。优势、劣势、命中与暴击由GM按原文处理。':'';
           const adjustment=op.damageAdjustment?'来源角色处于Bloodied时，本次造成的伤害减半。只掷骰一次，由GM结算；不自动改变生命值。':'';
           activity.description={chatFlavor:formatMixedRuleHtml([boundary,adjustment,contextText,sourceText].filter(Boolean).join('\n\n'),false,operationKinds)};
           activity.flags={fvttJsonGenerator:{sourceLogicalPath:logicalPath+'/source-operation/'+op.id,sourceOperation:{id:op.id,relationship:followUp?'follow-up':op.relationship,sourceText:op.sourceText,
-            ...(neutral?{role,...(attackMode?{attackMode}:{}),attackClassification:'unspecified',attackKind:op.attack!.type}:{}),...(op.damageAdjustment?{damageAdjustment:structuredClone(op.damageAdjustment)}:{})}}};
+            ...(neutral?{attackClassification:'unspecified',attackKind:op.attack!.type}:{}),...(gmAttack?{role,...(attackMode?{attackMode}:{})}:{}),...(op.damageAdjustment?{damageAdjustment:structuredClone(op.damageAdjustment)}:{})}}};
           item.system.activities[activity._id]=activity;
-          if(!neutral&&op.attack?.reach!==undefined&&op.attack.range!==undefined&&op.attack.type.startsWith('m')){
+          if(!gmAttack&&op.attack?.reach!==undefined&&op.attack.range!==undefined&&op.attack.type.startsWith('m')){
             activity.name=op.name+' (近战)';activity.range={override:true,units:'ft',value:op.attack.reach,special:''};
             const ranged=structuredClone(activity);ranged._id=createStableDocumentId({kind:'activity',path:logicalPath+'/source-operation/'+op.id+'/ranged'});
             ranged.name=op.name+' (远程)';ranged.attack.type.value='ranged';ranged.range=sourceAttackActivityRange(op.attack,'ranged');
@@ -1203,13 +1208,13 @@ export class ActorGenerator {
         }
         const ownActivities=Object.values<any>(item.system.activities).filter(activity=>activity.flags?.fvttJsonGenerator?.sourceOperation?.id===op.id);
         const hitDamage=ownActivities.filter(activity=>activity.flags.fvttJsonGenerator.sourceOperation.role==='damage');
-        const selected=neutral?(hitDamage.length?hitDamage:ownActivities.filter(activity=>activity.flags.fvttJsonGenerator.sourceOperation.role==='attack-roll')):ownActivities;
-        const conditions=operationAppliedConditions(sourceText,op,operations).map(condition=>({...condition,statuses:op.appliedConditions?condition.statuses:condition.statuses.filter(status=>!outerStatuses.has(status)),...(neutral?{condition:[condition.condition,'DM确认此GM攻击已命中后应用状态模板。'].filter(Boolean).join('\n')}: {})})).filter(condition=>condition.statuses.length);
+        const selected=gmAttack?(hitDamage.length?hitDamage:ownActivities.filter(activity=>activity.flags.fvttJsonGenerator.sourceOperation.role==='attack-roll')):ownActivities;
+        const conditions=operationAppliedConditions(sourceText,op,operations).map(condition=>({...condition,statuses:op.appliedConditions?condition.statuses:condition.statuses.filter(status=>!outerStatuses.has(status)),...(neutral?{condition:[condition.condition,'DM确认此攻击已命中后应用状态模板。'].filter(Boolean).join('\n')}: {})})).filter(condition=>condition.statuses.length);
         const before=item.effects.length;
         this.attachConditionTemplates(item,conditions,[contextText,operationConditionSource(sourceText,op,operations)||op.sourceText||sourceText,op.condition].filter(Boolean).join('\n'),logicalPath+'/source-operation/'+op.id,selected);
         for(const effect of item.effects.slice(before))effect.flags.fvttJsonGenerator.sourceOperationId=op.id;
       }
-      applySourceAttackDamageModes(item,sourceText,operations,action.name,logicalPath,part=>this.activityGenerator.formatDamage(part));
+      applySourceAttackDamageModes(item,operations,damageModes,logicalPath,part=>this.activityGenerator.formatDamage(part));
       if(action.embeddedEffects?.length)attachEmbeddedEffectsExt(item,action.embeddedEffects);
       this.attachSubActivities(item,action.subActions);
       item.system.description={value:formatMixedRuleHtml([contextText,sourceText].filter(Boolean).join('\n\n'),true,operationKinds),chat:''};

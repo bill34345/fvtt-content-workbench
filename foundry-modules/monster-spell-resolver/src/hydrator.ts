@@ -10,6 +10,7 @@ import {
   SPELL_RECOVERY_PERIODS,
   literalRestrictionChatFlavor,
   computeManagedSourceHash,
+  currentManagedSourceHash,
   generatedResolverDocumentId,
   type LiteralRestrictionReport,
   type ResolverManagedIdentity,
@@ -69,6 +70,7 @@ export interface HydrateManagedSelectionInput {
   actor: any;
   manifest: PortableSpellManifest;
   selection: SpellHydrationSelection;
+  spellDisplayName?: string;
   transactionId: string;
   journal: HydrationJournal;
   preserveExisting?: boolean;
@@ -141,6 +143,7 @@ export async function hydrateManagedSelection(input: HydrateManagedSelectionInpu
     group,
     ref,
     selectedUuid: input.selection.uuid,
+    spellDisplayName: input.spellDisplayName,
     activationType: feature.flags?.fvttJsonGenerator?.spellcastingActivationType,
     ...(parentUses?{useParentItemPool:true}:{}),
     ...(feature.flags?.fvttJsonGenerator?.spellcastingActivationType==='legendary'?{activationCost:feature.flags?.fvttJsonGenerator?.spellcastingActivationCost}:{}),
@@ -378,7 +381,7 @@ async function projectOwnedSourceCache(input:HydrateManagedSelectionInput,prepar
     ...(midi?.active?{midiVersion:String(midi.version??'')}:{}),
   });
   if(Object.keys(conditional.updates).length){
-    if(onlyIfChanged&&!input.preserveExisting&&input.selection.manualDecision!=='overwrite'&&cache.flags?.[RESOLVER_MODULE_ID]?.generatedContentHash!==computeManagedSourceHash(documentSource(cache))){
+    if(onlyIfChanged&&!input.preserveExisting&&input.selection.manualDecision!=='overwrite'&&cache.flags?.[RESOLVER_MODULE_ID]?.generatedContentHash!==currentManagedSourceHash(documentSource(cache))){
       throw Error('Manually changed conditional Spell cache requires explicit Overwrite before isolation.');
     }
     changed=true;
@@ -595,6 +598,7 @@ async function refreshPreparedActivityHash(
 ): Promise<{ feature: any; activity: any }> {
   const actor = input.actor;
   const hash = computeManagedSourceHash(documentSource(activity));
+  if (activity.flags?.[RESOLVER_MODULE_ID]?.generatedContentHash === hash) return { feature, activity };
   const beforeCache = cachesForActivity(actor, activity)[0];
   const lifecycle = new NativeCacheLifecycleCapture(resolverDocumentHooks(input.lifecycleHooks));
   try {
@@ -785,10 +789,12 @@ async function waitForActivityCacheLifecycle(
       ? documentSource(currentCache).effects
       : [];
     const currentEnchantment = currentEffects.find((effect: any) => effect?._id === enchantment._id);
-    // Document.update() is a no-op when dnd5e's computed changes already
-    // equal the persisted enchantment. Foundry emits no updateActiveEffect
-    // hook in that case, and no delayed semantic mutation remains to await.
-    if (currentEnchantment && nativeEffectChangesEqual(readNativeEffectChanges(currentEnchantment, location), expectedChanges)) return;
+    // dnd5e 6 submits new change rows without IDs even when the rules match.
+    // Core assigns fresh IDs, so this is still a native write to await.
+    const rewritesRowIds = location === 'system.changes' && Array.isArray(expectedChanges)
+      && expectedChanges.some((change) => isRecord(change) && typeof change._id === 'string');
+    if (!rewritesRowIds && currentEnchantment
+      && nativeEffectChangesEqual(readNativeEffectChanges(currentEnchantment, location), expectedChanges)) return;
     const currentUserId = typeof (globalThis as any).game?.user?.id === 'string'
       ? (globalThis as any).game.user.id
       : undefined;

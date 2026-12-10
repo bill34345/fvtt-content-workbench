@@ -41,6 +41,10 @@ export async function runLocalSourceContracts(options: {
   reportPath?: string;
   environment?: Record<string, string | undefined>;
 } = {}): Promise<void> {
+  if (options.contractIds === undefined && LOCAL_SOURCE_CONTRACTS.length === 0) {
+    console.log('No local source contracts are registered in this checkout.');
+    return;
+  }
   const plan = createLocalSourceContractPlan(options.contractIds);
   const reportPath = resolve(options.reportPath ?? resolve(repositoryRoot, 'coverage/local-source-contracts.json'));
   const report = {

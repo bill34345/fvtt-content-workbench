@@ -1,29 +1,31 @@
 # Midi-QOL A–G 验收总清单
 
-最终状态（2026-09-22）：**35/35全部关闭，本轮Midi-QOL A–G验收、恢复、精确自有对象清理及交付完成。** AE经外部Chrome正常API删除九个root，另补清AA临时读回宏，共10个；父方原始证据复核确认全部absent、配置恢复、targets/workflow为空、共享状态不变。ServerNext PID34548持续运行，local.7哈希保持。详见[最终交付](../../foundry-modules/midi-qol/evidence/final-delivery-20260922.md)。以下各阶段状态为历史，已通过编号保留原版本证据。
+本文记录历史候选及其证据名称，后续维护和验收在对应的补丁与运维仓开展。维护入口见 [Foundry 源码归属](../runbooks/foundry-environment-maintenance.md#源码归属)。
 
-最新复核（2026-09-22，AD/AE）：**33/35有通过证据，A–G全部关闭；仅Z03清理和Z04最终交付未完成。** AD单次原生Shield应用/自然到期及当次Z02恢复已经主任务完整原文复核。AE新独立Luna Max / Full Access任务未取得Chrome提供方，未执行删除或世界修改，也未取得当前客户端读回。ServerNext PID34548保持loopback30002运行。详见[AD/AE主任务复核](../../foundry-modules/midi-qol/evidence/ag-review-batch6ad-ae-20260922.md)。以下各阶段状态按时间保留，不替代本段最新结论。
+最终状态（2026-09-22）：**35/35全部关闭，本轮Midi-QOL A–G验收、恢复、精确自有对象清理及交付完成。** AE经外部Chrome正常API删除九个root，另补清AA临时读回宏，共10个；父方原始证据复核确认全部absent、配置恢复、targets/workflow为空、共享状态不变。ServerNext PID34548持续运行，local.7哈希保持。详见「最终交付」。以下各阶段状态为历史，已通过编号保留原版本证据。
 
-当前执行：全新AD任务 **01a0c747-1c5f-7300-8671-ad4d6cd0105f** 已经父方从真实turn_context核实Luna Max / Full Access / never，按[AD执行单](../../foundry-modules/midi-qol/evidence/batch6ad-single-native-shield-e2e-20260922.md)只验证最后C06和当次Z02。单次原生Apply、即时自有Combat守卫、完整真实AC值变化；不再混用Midi和原生两个应用入口。G03/G04/G05已关闭不机械重测；总清单32/35，Z03/Z04仍由根负责。
+最新复核（2026-09-22，AD/AE）：**33/35有通过证据，A–G全部关闭；仅Z03清理和Z04最终交付未完成。** AD单次原生Shield应用/自然到期及当次Z02恢复已经主任务完整原文复核。AE新独立Luna Max / Full Access任务未取得Chrome提供方，未执行删除或世界修改，也未取得当前客户端读回。ServerNext PID34548保持loopback30002运行。详见「AD/AE主任务复核」。以下各阶段状态按时间保留，不替代本段最新结论。
+
+当前执行：全新AD任务 **01a0c747-1c5f-7300-8671-ad4d6cd0105f** 已经父方从真实turn_context核实Luna Max / Full Access / never，按「AD执行单」只验证最后C06和当次Z02。单次原生Apply、即时自有Combat守卫、完整真实AC值变化；不再混用Midi和原生两个应用入口。G03/G04/G05已关闭不机械重测；总清单32/35，Z03/Z04仍由根负责。
 
 最新父方复核：**32/35有历史或本次通过证据**，G04/G05已用AB/AC真实原生记录关闭，仍待C06、Z03、Z04；Z02的历史勾选不代表AC效果基线完全恢复（旧自有效果已被清理，已明确记录漂移）。AC实际双入口应用、后续Scene导航使Combat视图回shared，不能判作单次Midi应用缺陷。上游于2026-09-22T03:27:40Z重新复核，dnd6未推进，未改Midi源码。AD将只验证单原生Apply和到期，日志随该操作保留，不重跑已关闭G03。
 
-最新执行：AC全新任务 **01a0c709-7a36-7723-b8b6-fc2c2080e132**，根从真实turn_context核实Luna Max / never / danger-full-access后放行。[AC执行单](../../foundry-modules/midi-qol/evidence/batch6ac-shield-apply-observability-20260922.md)只补C06完整Cast→勾选效果/目标→最终Apply→原生到期，以及未截断Console/Network、Z02。AB缺少最终Apply已定位为测试流程缺步；G03已PASS不重跑。总清单30/35，详见[AB根复核](../../foundry-modules/midi-qol/evidence/ag-review-batch6ab-20260922.md)。Z03/Z04继续由根收尾。
+最新执行：AC全新任务 **01a0c709-7a36-7723-b8b6-fc2c2080e132**，根从真实turn_context核实Luna Max / never / danger-full-access后放行。「AC执行单」只补C06完整Cast→勾选效果/目标→最终Apply→原生到期，以及未截断Console/Network、Z02。AB缺少最终Apply已定位为测试流程缺步；G03已PASS不重跑。总清单30/35，详见「AB根复核」。Z03/Z04继续由根收尾。
 
 当前父方复核：**30/35有通过证据，G03已依据AB当次原始组件与Apply/恢复链关闭。** C06/G04/G05/Z03/Z04仍未关闭；AB Z02本次完整baseline/final字段已对照恢复。AB实际证据目录名包含-native-observability-e2e-，先前回传漏写-e2e-已纠正；permission-verification在最初不含-e2e-的准备目录。下方29/35均为此前历史阶段。
 
-当前执行（2026-09-22 09:52）：全新AB任务 **01a0c6cf-d8d2-78f1-90e8-682a6ce8fe73** 已创建，父方从其真实turn_context核实Luna/max、never、danger-full-access。按[AB执行单](../../foundry-modules/midi-qol/evidence/batch6ab-native-observability-e2e-20260922.md)补C06/G03/G04/G05及当次Z02，原始消息ID和官方Console/CDP为证据；主动回传本主任务。执行中不是PASS，仍29/35。PID34548持续监听loopback30002。
+当前执行（2026-09-22 09:52）：全新AB任务 **01a0c6cf-d8d2-78f1-90e8-682a6ce8fe73** 已创建，父方从其真实turn_context核实Luna/max、never、danger-full-access。按「AB执行单」补C06/G03/G04/G05及当次Z02，原始消息ID和官方Console/CDP为证据；主动回传本主任务。执行中不是PASS，仍29/35。PID34548持续监听loopback30002。
 
-AA补件父方结论：C06真实到期有证据，但duration/start为空，聚合false已定位到执行器变体错字段；G03补件own/offscene实际来自9/21旧Q，不能追认AA通过；G04/G05旧collector缺失日志归因。总清单29/35不变。[新AB执行单](../../foundry-modules/midi-qol/evidence/batch6ab-native-observability-e2e-20260922.md)使用固定脚本、真实消息UUID和官方Console/CDP，须全新Luna Max/Full Access任务执行。
+AA补件父方结论：C06真实到期有证据，但duration/start为空，聚合false已定位到执行器变体错字段；G03补件own/offscene实际来自9/21旧Q，不能追认AA通过；G04/G05旧collector缺失日志归因。总清单29/35不变。「新AB执行单」使用固定脚本、真实消息UUID和官方Console/CDP，须全新Luna Max/Full Access任务执行。
 
 ## 2026-09-22 AA首次回传复核（原始证据待补）
 
-执行器回传C06/G03/G04/Z02 PASS及G05 PARTIAL，但落盘主要为整理摘要。主任务发现C06混合不同运行时间且false聚合解释未有源码支持，G04没有日志内容，G03场景字段语义及Z02完整baseline需原始报告。暂不增加PASS；已要求该新任务只补已有原始证据、不要重跑玩法/改世界。详见[AA父方复核](../../foundry-modules/midi-qol/evidence/ag-review-batch6aa-20260922.md)。Z03等待证据与浏览器释放后由主任务执行，原历史29/35保持。
+执行器回传C06/G03/G04/Z02 PASS及G05 PARTIAL，但落盘主要为整理摘要。主任务发现C06混合不同运行时间且false聚合解释未有源码支持，G04没有日志内容，G03场景字段语义及Z02完整baseline需原始报告。暂不增加PASS；已要求该新任务只补已有原始证据、不要重跑玩法/改世界。详见「AA父方复核」。Z03等待证据与浏览器释放后由主任务执行，原历史29/35保持。
 ## 2026-09-22 全新E2E任务派发
 
 新任务 `01a0c69d-c094-79f3-9acd-eb55b8d64fec`，非旧任务续跑。主任务从其真实rollout的turn_context核实model=gpt-5.6-luna、effort=max、approval_policy=never、sandbox_policy.type=danger-full-access，达到实际Full Access。证据：`F:\FoundryLab\foundry-v14\evidence\server-next-migration\batch6AA-midi-qol-local7-new-thread-e2e-20260922\permission-verification.json`。
 
-本轮仅C06/G03/G04/G05及当次Z02，依[X执行单](../../foundry-modules/midi-qol/evidence/batch6x-final-functional-checks-20260922.md)。不重测未受影响历史PASS；Z03/Z04留主任务。回传必须到本主任务`01a0c666-44c3-7010-8d64-7eb1582a5d7f`。已派发不等于通过，仍29/35，等待执行器主动回传后复核。
+本轮仅C06/G03/G04/G05及当次Z02，依「X执行单」。不重测未受影响历史PASS；Z03/Z04留主任务。回传必须到本主任务`01a0c666-44c3-7010-8d64-7eb1582a5d7f`。已派发不等于通过，仍29/35，等待执行器主动回传后复核。
 ## 2026-09-22 08:54 浏览器已实际恢复
 
 主任务已对实际CUA service的唯一Statsig初始化传输入口应用Brotli请求/解码修复，保留原trusted fetch、身份/URL/Ready/Recognized检查及10秒预算。15项离线测试和独立审查通过；官方cua_repl重置后成功在外部Chrome打开并读取Example Domain，正常点击Learn more至IANA Example Domains并读回，随后关闭自建验证标签。没有进入Foundry或运行玩法，所以29/35历史PASS不变。
@@ -54,7 +56,7 @@ AA补件父方结论：C06真实到期有证据，但duration/start为空，聚�
 
 **验收仍29/35历史PASS，C06/G03/G04/G05/Z03/Z04未关闭。Z02仍为历史收尾，未做本次客户端实时读回。** 本次服务恢复和磁盘/HTTP校验不替代玩法证据；尚未满足Chrome恢复前提，未派发E2E。
 
-39份总清单明确引用的JSON证据已检查存在且可解析（仅文件完整性复核，不重判玩法语义）；见本次`evidence-reference-check.json`。新的[X执行单](../../foundry-modules/midi-qol/evidence/batch6x-final-functional-checks-20260922.md)已更新回传ID、启动门禁、编号、对象归属和恢复要求，尚未派发。
+39份总清单明确引用的JSON证据已检查存在且可解析（仅文件完整性复核，不重判玩法语义）；见本次`evidence-reference-check.json`。新的「X执行单」已更新回传ID、启动门禁、编号、对象归属和恢复要求，尚未派发。
 
 本次证据：`F:\FoundryLab\foundry-v14\evidence\server-next-migration\batch6X-main-takeover-20260922`，其中`preflight.json`、`launch.json`、`verified-runtime.json`、`browser-probe.json`分别记录接手、启动、运行身份和官方工具返回。
 
@@ -85,7 +87,7 @@ AA补件父方结论：C06真实到期有证据，但duration/start为空，聚�
 - **L**：`F:\FoundryLab\foundry-v14\evidence\server-next-migration\batch6L-midi-qol-local6-ag-completion-20260921`，actual local.6。
 - **M**：`F:\FoundryLab\foundry-v14\evidence\server-next-migration\batch6M-midi-qol-local6-diagnostics-20260921`，本次回传目录。其 results-by-id.md 实际仍按大组汇报且存在版本/覆盖错误，以下父方逐项结论优先，不直接照抄整组 PASS。
 - **P**：`F:\FoundryLab\foundry-v14\evidence\server-next-migration\batch6P-midi-qol-local7-ag-20260921`，actual local.7；**Q**：同证据根的 `batch6Q-midi-qol-local7-remaining-20260921`。
-- 下文 `K/文件名`、`L/文件名`、`M/文件名`、`P/文件名`、`Q/文件名` 均指以上绝对目录内文件。父方纠正记录：[batch6L 复核](../../foundry-modules/midi-qol/evidence/ag-review-batch6l-20260921.md)。
+- 下文 `K/文件名`、`L/文件名`、`M/文件名`、`P/文件名`、`Q/文件名` 均指以上绝对目录内文件。父方纠正记录：「batch6L 复核」。
 
 ## A — 攻击
 
@@ -158,19 +160,19 @@ T全局库存查询、U重置REPL直接绑定、V桌面重启后绑定、主任�
 
 ### 待恢复执行单：batch6T
 
-执行 [T功能与日志观测单](../../foundry-modules/midi-qol/evidence/batch6t-final-functional-checks-20260921.md)。只做G03/C06、测试期间透传日志采集和Z02；用户已明确非E2E由父方负责，Z03移交父方正式清理，不再让执行器重复询问。
+执行 「T功能与日志观测单」。只做G03/C06、测试期间透传日志采集和Z02；用户已明确非E2E由父方负责，Z03移交父方正式清理，不再让执行器重复询问。
 
 ### 历史派发单：batch6R
 
-使用 [R精确组件与清理执行单](../../foundry-modules/midi-qol/evidence/batch6r-exact-surfaces-20260921.md)。仅C06/G03/G04/G05/Z02/Z03；父方已给到期诊断、伤害tray读回和白名单清理脚本，E03已过不重测。
+使用 「R精确组件与清理执行单」。仅C06/G03/G04/G05/Z02/Z03；父方已给到期诊断、伤害tray读回和白名单清理脚本，E03已过不重测。
 
 ### 历史派发单：batch6Q
 
-具体操作及已验证API见 [Q纠正执行单](../../foundry-modules/midi-qol/evidence/batch6q-corrected-e2e-20260921.md)。只补C06/E03/G03/G04/G05与Z02/Z03收尾，B04/C03/C04已过不重测。父方提供可直接使用的tracker preflight宏，执行器无需探索API。
+具体操作及已验证API见 「Q纠正执行单」。只补C06/E03/G03/G04/G05与Z02/Z03收尾，B04/C03/C04已过不重测。父方提供可直接使用的tracker preflight宏，执行器无需探索API。
 
 ### 历史派发单：batch6P
 
-local.7 已安装；明确执行步骤见 [P 执行单](../../foundry-modules/midi-qol/evidence/batch6p-local7-e2e-handoff-20260921.md)。本次：B04、C03、C04、C06、E03、G03、G04、G05、Z02、Z03。配置以 O 已恢复的 none/none/10 为基线，六项指纹确认后再测。
+local.7 已安装；明确执行步骤见 「P 执行单」。本次：B04、C03、C04、C06、E03、G03、G04、G05、Z02、Z03。配置以 O 已恢复的 none/none/10 为基线，六项指纹确认后再测。
 
 ### 历史派发单：batch6M（保留原记录）
 

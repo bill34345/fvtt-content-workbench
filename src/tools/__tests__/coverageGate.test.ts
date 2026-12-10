@@ -90,7 +90,7 @@ describe('production coverage gate', () => {
       'LF:10',
       'LH:7',
       'end_of_record',
-      'SF:packages\\models\\src\\item.ts',
+      'SF:packages\\models\\src\\item-uses.ts',
       'FNF:4',
       'FNH:3',
       'LF:10',
@@ -111,7 +111,7 @@ describe('production coverage gate', () => {
       productionSourceInventory: [
         'packages/generation/src/actor.ts',
         'packages/parser/src/itemParser.ts',
-        'packages/models/src/item.ts',
+        'packages/models/src/item-uses.ts',
       ],
     });
 

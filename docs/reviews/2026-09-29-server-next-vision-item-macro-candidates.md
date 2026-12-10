@@ -1,12 +1,14 @@
 # Vision 5e / Item Macro 精确候选证据（2026-09-29）
 
+本文记录历史候选及其证据名称，后续维护和验收在对应的补丁与运维仓开展。维护入口见 [Foundry 源码归属](../runbooks/foundry-environment-maintenance.md#源码归属)。
+
 本页是来源与实现证据，不保存另一份总状态。当前进度仍只在[迁移清单](../plan/server-next-migration-handoff-20260927.md)。目标Foundry14.368/dnd5e6.0.2；本文所记阶段未安装这两个候选。
 
 ## 上游固定与差异
 
 - [Vision5e v3.2.2](https://github.com/dev7355608/vision-5e/releases/tag/v3.2.2)：完整release正文为Fixed #192，发布2026-08-06，commit `0876fbb32eb43bd4562683d80dedfdd9fb62fbcf`；正式ZIP SHA-256 `c7a9bac2d6b0791fe777fde5a56f76cf0f43f543f78e721dd0dfec8966003058`。已有Foundry14分支未否认；系统manifest仍verified5.3.3。
 - [Item Macro v3.0.1](https://github.com/Foundry-Workshop/Item-Macro/releases/tag/v3.0.1)：正式release正文为空，发布2025-07-10，commit `035ade6a94a6b2e433b1a1f64432af3d6b87434a`；正式ZIP SHA-256 `1b14538a7e809ce97e395616bfb069609c3833053dd1b07f16f6c2c912724714`，真实ID为`itemacro`。24个mjs逐文件证明正式ZIP与固定tag代码相同。
-- 两者MIT许可保留。[upstream-lock.json](../../foundry-modules/server-next-external-candidates/vision-macro/upstream-lock.json)存完整来源、固定commit及资产hash。没有重做全套Issue调查；以本日已有专题证据为起点刷新精确发行资产。
+- 两者MIT许可保留。「upstream-lock.json」存完整来源、固定commit及资产hash。没有重做全套Issue调查；以本日已有专题证据为起点刷新精确发行资产。
 
 ## 目标源码与已复现缺口
 
@@ -27,7 +29,7 @@ Item Macro已有`preUseActivity`和续用代码。本机6.0.2 `dnd5e.mjs:17633`�
 
 Vision按固定package-lock依赖及上游Rollup构建；Item Macro按固定源码及正式包目录组织打包，逐个mjs与修复源核对。声明资源、打包manifest一致性及9项针对检查通过（源码读取/实际Macro执行作用域/同步Hook续用/Token固定ID/异步活动完成等待）。安装器verify-only通过；没有对运行中Next写包。
 
-[candidate-inventory.json](../../foundry-modules/server-next-external-candidates/vision-macro/candidate-inventory.json)存逐文件hash。候选ZIP分别为`228e237a24d1ea9d003cbc324bb3ca46c6c22c1c9096cb4d3782439cf3a7c901`和`56c4148e69e750beafe5e768d8bd8cd681379cbcdcf18ee25941432bc81a5b80`。
+「candidate-inventory.json」存逐文件hash。候选ZIP分别为`228e237a24d1ea9d003cbc324bb3ca46c6c22c1c9096cb4d3782439cf3a7c901`和`56c4148e69e750beafe5e768d8bd8cd681379cbcdcf18ee25941432bc81a5b80`。
 
 ## 已准备的限定运行验收
 

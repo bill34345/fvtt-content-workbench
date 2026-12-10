@@ -854,7 +854,7 @@ owner 和迁移约束。
 - world audit 与两个历史 production migration 脚本都只处理本地/离线副本，因此归为 local mutation，
   不再因名称被误解为会修改线上服务器；
 - `scripts/foundry-lab/config.ts` 变成兼容 adapter；权威配置、路径安全和生产连接 fail-closed 检查位于
-  `tools/foundry-ops/src/config.ts`。lab/evidence/backup/Foundry ZIP/default world root 均可由外部变量配置；
+  当时的 Foundry Ops 配置。lab/evidence/backup/Foundry ZIP/default world root 均可由外部变量配置；
 - dependency-cruiser 禁止 Foundry Ops 直接导入 generator、Web、Foundry module 或旧 operator 私有实现；
   当前统一 CLI 只通过明确的 CLI entrypoint contract 路由旧实现；
 - open finding owner 保持不变：`BH-ACT-003`、`SEQ-MEM-001`、`WORLD-ASSET-001` 属于 Foundry Ops，
@@ -1082,7 +1082,7 @@ owner 和迁移约束。
   输出不得落入源世界等原门禁不变；
 - dnd5e Classpack v14 工具（只为该模块准备本地 v14 兼容文件，并只修改一次性测试世界的启用状态）现在统一
   从配置投影 module、manifest、macro、runtime、ClassicLevel 和一次性世界路径。审查还发现 runtime 源文件
-  的仓库归属断言仍指向迁移前旧目录；已修正为实际的 `tools/foundry-ops/src/lab/assets`，源码继续固定在仓库，
+  的仓库归属断言仍指向迁移前旧目录；当时已修正至 Foundry Ops 的 Lab 资产目录，源码继续由运维工具管理，
   只有运行副本随 lab root 移动；
 - Monster Spell Resolver（构建、安装、校验、卸载本项目的法术解析模块，并为一次性测试世界准备启用设置）
   的安装目录、临时安装目录、Foundry/dnd5e 运行时、ClassicLevel 和一次性世界均改为精确配置路径。构建产物

@@ -1,7 +1,7 @@
 import { lstat, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { resolveConfiguredClassicLevelEntry } from '../../tools/foundry-ops/src/config';
+import { resolveConfiguredClassicLevelEntry } from '../../tools/foundryLabConfig';
 
 const SANDBOX_PREFIX = 'fvtt-ci-sandbox-';
 const FOUNDRY_OPS_PREFIX = 'FVTT_OPS_';

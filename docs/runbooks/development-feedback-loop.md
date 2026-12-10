@@ -82,7 +82,7 @@
 
 这张表不豁免项目明确门禁或用户要求的接受范围。完整 `ci:verify`、全覆盖率和大 UI 矩阵不能仅因“上一条通过了，继续再查一层”而加入；已有充分结果且没有新失效理由时进入收尾。合同因指令／候选身份变化而失效，需要重建执行身份，不等于所有历史业务证据失效；依照具体行为的相关依赖决定复用或补测。
 
-共用请求的可选 `validationSelection` 已接入 `prepare` 命令前及 `ready`／真实领取入口。启用时同时声明每条命令的 `validationCases`，专属 runtime 声明 `executionCases`；复用／不做项不能出现在执行覆盖中。旧小任务合同保持兼容，既有批次采用时应明确启用，不能只附加计划后原样执行全套。完整字段和局限见 [本批验证选择](../../tools/foundry-ops/README.zh-CN.md#本批验证选择)。声明与证据绑定可机械检查，实际脚本覆盖、依赖边界和人工影响分析仍由 owner 核对。
+共用请求的可选 `validationSelection` 已接入 `prepare` 命令前及 `ready`／真实领取入口。启用时同时声明每条命令的 `validationCases`，专属 runtime 声明 `executionCases`；复用／不做项不能出现在执行覆盖中。旧小任务合同保持兼容，既有批次采用时应明确启用，不能只附加计划后原样执行全套。完整字段和局限见 本批验证选择（见私有运维仓的说明）。声明与证据绑定可机械检查，实际脚本覆盖、依赖边界和人工影响分析仍由 owner 核对。
 
 已知慢测试只调整对应预算并先跑相关文件；同类问题集中修完后，到必要整合边界再跑一次相关组或规定的整合门禁。单个测试预算、覆盖率 watchdog 和宿主等待输出的 yield 分开记录，不全局加时、不盲目 retry，也不以每修一例再跑全仓来发现下一例。
 
@@ -113,11 +113,7 @@
 3. 对每个已替代的 STOP，在 `resume.supersedes` 绑定旧原件路径和哈希，并用 `resume.decision` 指向明确接续／父审决定。决定必须有同一任务、case、候选、审查者、授权引用、被替代原件和唯一下一步；[决定格式](../templates/development-task-decision.example.json)仅用于新的结构化记录。较晚时间戳不能替代授权或接受；旧格式原件继续人工读回，不为通过检查改写旧收据。
 4. 读取独立接受的原件及其限定范围。自动层仍是 INCOMPLETE／PENDING 时，保留原标签，并采用有据可核的限定父审结果。客户端／目标未变且证据充分的已闭合行为不重放。新候选、范围或实际缺陷另按影响分析列出需复验路径；未知影响不擅自免测。
 
-结构化当前合同可只读运行：
-
-```powershell
-bun run foundry:ops acceptance inspect-state --input="<当前任务合同绝对路径>"
-```
+可在私有运维仓用其 CLI 运行 `acceptance inspect-state --input="<当前任务合同绝对路径>"`，只读核对当前结构化合同。
 
 此入口复用现有身份与文件指纹能力，只核对当前身份、引用读回、接续绑定和声明的本地集成；不调用合同命令、不更新原件。退出 0 表示这些机械核对一致，不是新增父审或授权。缺件、身份／指纹不符、无决定的 supersedes 退出 2。`resume` 仍处理单次运行的领取／收据状态；跨聊天先读任务当前源，不能用 `resume` 的 REVIEW 覆盖已有独立接受。决定文件中的身份声明需与人类授权和原始审查记录对照，检查器不认证聊天作者，也不自动判断截图或玩法含义。
 
@@ -125,16 +121,18 @@ bun run foundry:ops acceptance inspect-state --input="<当前任务合同绝对�
 
 规范/可复用工具改动尽量作为可独立审查的小增量集成。commit/合并/push仍遵既有明确授权；未合并的worktree规则不宣称全项目生效。全局skill或memory不在本次候选中修改。
 
-## 8. 文件侧工具第一版
+## 8. 文件侧验收工具
 
-已有安全测试命令够用时直接运行，不必包装进 acceptance。需要固定文件侧执行身份和收据时，可用 `bun run foundry:ops acceptance run --input=<绝对请求路径>` 连续完成 prepare／execute／collect；需要分阶段审查或宿主派发时继续用原有 `prepare|ready|execute|collect|resume`。已有合同用 `run --contract=<绝对合同路径>`：已有回执只复读，不重新预检／执行业务；已领取却无回执保持 INSPECT，不能自动重放。新 `--input` 明确表示新执行，不会按请求哈希推断旧结果仍有效。
+文件侧验收由 [私有运维仓](foundry-environment-maintenance.md#源码归属) 的 CLI 执行。
 
-单命令入口只支持普通本地文件合同，外部批次与 runtime 仍走原专用门禁。它保留选择、身份、授权与自动判定的原有边界；`manual` 和格式不完整的证据不会因组合命令变成 PASS。请求格式、退出码和具体步骤见 [Foundry Ops 说明](../../tools/foundry-ops/README.zh-CN.md#共用验收工具文件侧第一版)与[请求示例](../templates/development-feedback-request.example.json)。
+已有安全测试命令够用时直接运行，不必包装进 acceptance。需要固定文件侧执行身份和收据时，可用 `acceptance run --input=<绝对请求路径>` 连续完成 prepare／execute／collect；需要分阶段审查或宿主派发时继续用原有 `prepare|ready|execute|collect|resume`。已有合同用 `run --contract=<绝对合同路径>`：已有回执只复读，不重新预检／执行业务；已领取却无回执保持 INSPECT，不能自动重放。新 `--input` 明确表示新执行，不会按请求哈希推断旧结果仍有效。
+
+单命令入口只支持普通本地文件合同，外部批次与 runtime 仍走原专用门禁。它保留选择、身份、授权与自动判定的原有边界；`manual` 和格式不完整的证据不会因组合命令变成 PASS。请求格式、退出码和具体步骤见 Foundry Ops 说明（见私有运维仓的说明）与[请求示例](../templates/development-feedback-request.example.json)。
 
 完整任务合同的 runtime、fixture、callback 和人工介入计量仍是后续能力；本版不执行 Chrome、不修改世界、不替模块判定玩法。父宿主可通过 `dispatchPrepared()` 接入实际派发，在失败时回调调用次数为零。只运行 `ready` 再自行派发的宿主仍需自己处理两步之间的身份变化，不能宣称已完成该集成。
 
-后续增量已有 Vision5e + Item Macro 的离线批次 adapter、跨工作树只读来源绑定及参考收据导入。具体步骤见 [第二个消费者](../../tools/foundry-ops/README.zh-CN.md#第二个消费者vision5e--item-macro-离线接入)。`ready` 表示文件检查可运行；`ready-batch` 的运行派发门禁单独报告。离线合同保留原暂停状态、运行授权 NONE 与回调归属，不能把离线准备或数据标签升级为真实批次接受。明确恢复后的限定实机链、独立父审和精确清理已完成，证据与剩余范围见 [实机闭合记录](../reviews/2026-09-30-development-feedback-next-vm-runtime.md)；其他迁移批次仍暂停。
+后续增量已有 Vision5e + Item Macro 的离线批次 adapter、跨工作树只读来源绑定及参考收据导入。具体步骤见 第二个消费者（见私有运维仓的说明）。`ready` 表示文件检查可运行；`ready-batch` 的运行派发门禁单独报告。离线合同保留原暂停状态、运行授权 NONE 与回调归属，不能把离线准备或数据标签升级为真实批次接受。明确恢复后的限定实机链、独立父审和精确清理已完成，证据与剩余范围见 [实机闭合记录](../reviews/2026-09-30-development-feedback-next-vm-runtime.md)；其他迁移批次仍暂停。
 
-已明确恢复的同一批次可用 `prepare-runtime`／`ready-runtime`／`claim-runtime` 建立独立运行合同，核对最新执行聊天配置及现存服务身份后领取一次宿主派发；旧文件侧合同不会升级权限。`collect-runtime` 保存原生观察与实际证据指纹，保持父审待完成，界面和完整清理由父任务独立核对。说明见 [已恢复的实机批次](../../tools/foundry-ops/README.zh-CN.md#已明确恢复的-vision5e--item-macro-实机批次)。该增量不安装、不启停服务、不直接操作 Chrome，也不替代跨线程运输回执。
+已明确恢复的同一批次可用 `prepare-runtime`／`ready-runtime`／`claim-runtime` 建立独立运行合同，核对最新执行聊天配置及现存服务身份后领取一次宿主派发；旧文件侧合同不会升级权限。`collect-runtime` 保存原生观察与实际证据指纹，保持父审待完成，界面和完整清理由父任务独立核对。说明见 已恢复的实机批次（见私有运维仓的说明）。该增量不安装、不启停服务、不直接操作 Chrome，也不替代跨线程运输回执。
 
 接续前先读任务的当前状态，再对照对应独立验收记录。共用收据的 INCOMPLETE／PENDING 是自动层的判定边界；父审可以另行接受已核对的限定行为、恢复和清理，而无需改写原收据。已闭合批次不因自动层仍待人工判定而重放；历史合同、失败包和原件继续只读保留。新的候选、范围或实际缺陷按新的任务边界处理。

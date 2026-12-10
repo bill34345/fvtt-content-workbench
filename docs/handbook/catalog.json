@@ -185,7 +185,7 @@
       },
       {
         "title": "执行整理并阅读审查结果",
-        "text": "移除--dry-run运行整理，按返回actorPath获取实际候选。对照原文、Markdown、Actor与问题列表；needs_review或后置检查失败不撤回已有文件。"
+        "text": "移除--dry-run运行整理，按返回actorPath获取实际候选。对照原文、Markdown、Actor与问题列表。原文只有中文时，AI 同次整理为角色与独立特性补英文名；缺名会标出具体条目。needs_review或后置检查失败不撤回已有文件。"
       },
       {
         "title": "恢复需要审查的任务",
@@ -209,7 +209,7 @@
       "发现按成员定位，坏分区与未分配原文明确显示，其余成员继续；不以50个候选等人工数量限制否决内容，不静默截断。网络请求仍遵当批调用额度，额度不限制已有回答的本地生成和获取。此文本入口不做PDF／图片OCR。",
       "AI自己声明的不确定保留原严重程度。坏JSON、未知字段或操作类型、非有限数、无效骰式、重复或失效引用及无法投影的组合仍具体报告；不会用空Utility冒充已有基础攻击、伤害或豁免。",
       "使用次数、充能、激活、条件、状态、法术授予与共享池由AI明确提供。程序只在入口整理已给数据的表示、技术ID和引文；明确次数组恢复引文可映射day/shortRest/longRest，不从原文另建法术清单、补数值或推导新的资源池。",
-      "普通多段伤害作为完整数组投影；条件／替代分支保留各自完整结算，共同伤害进入适用分支。未分类攻击保留原类别；后续活动不重复消耗主资源。局部组合问题不取消其他操作。",
+      "普通多段伤害作为完整数组投影；条件／替代分支保留各自完整结算，共同伤害进入适用分支。原文仅注明近战或远程时保留来源分类，v14 的原生 Attack 默认选武器；后续活动不重复消耗主资源。局部组合问题不取消其他操作。",
       "法术使用已有portable manifest／Resolver。每组与每个引用保持唯一身份，明确独立次数与共享次数分别保留；等待匹配、水合或GM处理的状态与结构／转换结果分开记录，不生成假施法按钮。",
       "固定AC与AI显式数值照常投影。生物主类型与类型备注分别保留，“邪魔”不会被“恶魔”备注覆盖；已有Actor不会自动迁移。固定命中不按属性巧合反推攻击属性；集群个体体型与整体体型分别保留，HP同时保留已给数值及骰式。",
       "AI明确声明的攻击模式、目标选择豁免、伤害类型择一、治疗／临时生命、区域及后续操作按已支持字段保留。触发资格、额外结束规则和未表达后果的完整正文继续供GM处理，不自动监听回合、吞咽或附身。",
@@ -669,122 +669,6 @@
     ]
   },
   {
-    "id": "foundry-ops",
-    "title": "Foundry 环境与资产检查",
-    "category": "maintain",
-    "summary": "统一查看本地 Lab、资产清单、离线世界审计与受限生产只读工具。",
-    "when": "想知道环境有哪些资产、命令会读写什么，或准备排查本地 Foundry 环境时使用。",
-    "requires": [
-      "先明确实际目标、路径、进程和占用者；不要停止他人正在用的 Lab。",
-      "读取生产需走明确目标与外部配置门禁；生产写入需要当次授权。"
-    ],
-    "steps": [
-      {
-        "title": "先看命令目录",
-        "text": "catalog 会标注目标与最大权限，用来判断只读、修改本地或不受支持的生产写入。",
-        "command": "bun run foundry:ops catalog"
-      },
-      {
-        "title": "检查本地资产范围",
-        "text": "scope 枚举已登记、隐私排除和待人工判断项；只生成报告，不因此移动或删除资产。",
-        "command": "bun run foundry:ops assets scope"
-      },
-      {
-        "title": "需要字节清单时盘点",
-        "text": "读取注册的本地资产并写审计报告，包含相对路径和 SHA-256；清单不构成清理授权。",
-        "command": "bun run foundry:ops assets inventory --hash-concurrency=4"
-      },
-      {
-        "title": "准备文件侧验收合同",
-        "text": "已有安全测试命令足够时直接使用；需要固定执行身份与收据时，按说明填写绝对路径及已审核命令，run 一次完成文件侧 prepare、execute、collect。ID 和候选／指令指纹自动取得。新 input 表示新执行；已有合同使用 run --contract 读回已完成收据，已领取却无结果时保持检查状态，不自动重跑。需分阶段审查仍用原分步入口。",
-        "command": "bun run foundry:ops acceptance run --input=\"<请求 JSON 的绝对路径>\""
-      },
-      {
-        "title": "分阶段准备验收合同",
-        "text": "需要保留逐步审核时，按说明准备带绝对路径和已审核命令的请求 JSON。预检失败即停止；成功后使用返回的合同路径依次 ready、execute、collect，需要接续时 resume。run、dispatch、receipt ID 和候选／指令身份自动取得。",
-        "command": "bun run foundry:ops acceptance prepare --input=\"<请求 JSON 的绝对路径>\""
-      },
-      {
-        "title": "批次先选复用、补测与不做项",
-        "text": "复杂批次显式启用 validationSelection，引用旧分项证据、相关上下文及具体失效理由，并让每条命令的 validationCases 对应本批 check 清单；专属 runtime 使用 executionCases。准备阶段先阻止无理由重复和覆盖 reuse/defer 的命令，ready/领取前复核证据。旧小请求仍兼容；此检查不证明人工影响分析或任意脚本内部语义正确。",
-        "command": "bun run foundry:ops acceptance ready --contract=\"<已准备的本批合同绝对路径>\""
-      },
-      {
-        "title": "预览 ServerNext 自有模块首次安装",
-        "text": "先完成候选构建及目标归属核对，在本进程显式设置 FVTT_OPS_LAB_ROOT=F:/FoundryLab/foundry-v14。此命令默认只核对清单，只有加入 --apply 才首次安装到 ServerNext；拒绝已有目标、链接、陈旧 manifest 或缺失资源，不创建备份。白名单支持TE、CC、WMP、Selected Token Sync及fvtt-suite-console首次安装；IFS 既有包升级须走单独的完整旧树校验流程。安装不等于启用或玩法接受。",
-        "command": "bun run foundry:ops lab install-server-next-owned-module --module-id=fvtt-trigger-engine --version=0.2.0"
-      },
-      {
-        "title": "接入已准备的 ServerNext 批次",
-        "text": "按说明填写本任务工作树、旧批次合同和离线授权引用。工具固定跨工作树只读来源并自动绑定回执；ready 只代表文件检查可运行，ready-batch 独立报告运行门禁。源批次暂停和回调归属保留。",
-        "command": "bun run foundry:ops acceptance prepare-batch --input=\"<批次请求 JSON 的绝对路径>\""
-      },
-      {
-        "title": "领取明确恢复的实机批次",
-        "text": "仅支持已有 ServerNext 的 Vision5e + Item Macro。用户明确恢复后，保存本轮授权、执行器实际上下文和服务收据，使用 prepare-runtime、ready-runtime、claim-runtime。普通 Chrome 默认 gpt-6.1-sol / medium，主控配置独立；授权记录中的模型／effort必须匹配执行器实际上下文。工具核对源批次、权限、服务和候选字节，领取一次宿主派发；聊天消息仍由获准宿主发送。",
-        "command": "bun run foundry:ops acceptance prepare-runtime --input=\"<运行请求 JSON 的绝对路径>\""
-      },
-      {
-        "title": "接续前核对当前状态与独立验收记录",
-        "text": "同一任务由一个 owner 维护当前入口，跨项目台账只指向它。按任务合同记录候选和唯一下一步，inspect-state 只读核对身份、旧 STOP 的显式替代及父审引用。报告完成、父审、集成和发布分开；自动收据仍 PENDING 不触发已接受行为重放，较晚时间戳不产生权限。",
-        "command": "bun run foundry:ops acceptance inspect-state --input=\"<当前任务合同绝对路径>\""
-      },
-      {
-        "title": "先确定实机批次的最终读回方式",
-        "text": "在既有合同和授权内安排恢复、精确清理及最终读回。删除唯一审计宏或关闭唯一证据入口前，确认完整数据与入口自身删除的最终核对方式；目录当前显示数量不能代替完整集合，清理前快照不能冒充清理后结果。仅合并已授权连续执行的收尾步骤，既有分阶段父审和停止点继续遵守；真实失败或权限、用户输入缺口也应中断。公共文件检查不会自动执行这些步骤。"
-      },
-      {
-        "title": "清理前读回内容保留证据",
-        "text": "按 worktree runbook 列明已提交、暂存、工作区、untracked 和 ignored 内容。inspect-preservation 只读匹配保留范围外的现存文件或可达 Git 文件；未知、缺件和字节失配保持 INCOMPLETE。Git clean、类似主线实现与检查通过均不授予删除权限，不自动复制或清理。",
-        "command": "bun run foundry:ops acceptance inspect-preservation --input=\"<保留请求绝对路径>\""
-      },
-      {
-        "title": "选择已核对的本地实例",
-        "text": "开发和验收使用适合任务的现有本地实例 30001 或 30002。按操作者配置和维护记录核对实例、PID、实际路径及占用，包安装和启停使用所选实例的已验入口。"
-      }
-    ],
-    "outputs": [
-      ".local 中的本地资产或范围报告、完整性状态与待判断项。",
-      "目标 worktree 的 .local/development-feedback/<runId>/ 内保存合同、一次执行原件、收据和独立摘要。",
-      "白名单自有模块首次安装的干跑/安装路径和逐文件 SHA-256 对账结果。"
-    ],
-    "limits": [
-      "本机与线上均不创建备份；旧文档里会创建快照、备份或迁移副本的路径不作为本手册的推荐操作。",
-      "本地launcher使用精确小写--nobackups，旧--noBackups仅在传参时规范化，显式禁用或冲突参数会拒绝；修正只对新启动生效。已有服务须在其owner批准的维护范围核对实际备份控件，不能仅凭命令中出现字符串声称生效。",
-      "E2E 复用操作者的常驻开发服务并清理本轮测试对象。核对实际 dataPath、端口和活动世界，启动参数使用连续的 --key=value。",
-      "不得编辑运行中世界 LevelDB；本地检查不证明线上环境正常。",
-      "手册不执行运维命令，安装、重启、迁移和清理都需要按各自范围处理。",
-      "共用验收第一版只做已授权的本地文件检查：保存成功与行为通过分开；空输出、仅有 PASS 标签和无 adapter 的语义保持 INCOMPLETE。已领取操作不能自动重放，父审保持待完成。",
-      "文件侧工具不提供 Foundry 玩法、Chrome、跨线程回调或对象清理验收，合同中的命令也不会获得额外权限。",
-      "run 只接受普通文件侧合同；外部批次和 runtime 使用原专用入口。新模块可使用已有测试命令或小型专用检查，缺少公共 adapter 不要求先扩建平台；manual 结果仍需人工语义判断，不能当作业务 PASS。",
-      "Vision5e + Item Macro 离线收据导入仅作参考，不恢复暂停状态；单独运行合同必须有明确恢复授权与实际权限/服务证据。collect-runtime 只收集观察，仍保持父审待完成；数据判断不替代 UI、加载哈希、角色/重载和完整清理。",
-      "旧版本的 Mirror 和目录名用于追溯。按当前实例配置检查身份、进程和目录后再启动或安装。",
-      "原迁移树的首次安装入口保留；本轮已装模块不能用首次安装命令更新。新版本更新须另核候选、当前安装与授权；旧固定版本示例不代表当前6.0.5已装版本。"
-    ],
-    "keywords": [
-      "Lab",
-      "环境",
-      "运维",
-      "盘点",
-      "资产",
-      "诊断",
-      "世界",
-      "性能",
-      "共用验收",
-      "合同",
-      "收据"
-    ],
-    "sources": [
-      "tools/foundry-ops/README.zh-CN.md",
-      "docs/runbooks/development-feedback-loop.md",
-      "docs/runbooks/worktree-development.md",
-      "docs/runbooks/foundry-environment-maintenance.md"
-    ],
-    "watch": [
-      "tools/foundry-ops/"
-    ]
-  },
-  {
     "id": "verification-development",
     "title": "验证工具与开发资料",
     "category": "maintain",
@@ -796,13 +680,23 @@
     ],
     "steps": [
       {
+        "title": "核对本仓 Lab 配置与测试隔离",
+        "text": "检查本仓保留的 Lab 配置、路径与测试环境隔离。真实实例、MCP 和资产运维按 Foundry 环境维护文档进入私有运维仓。",
+        "command": "bun run test:foundry-lab-config\nbun run test-isolation:check"
+      },
+      {
         "title": "用 rng-vfx 制作项目动效",
         "text": "在已包含该项目技能的工作区选择或输入 $rng-vfx。先用真实地图和棋子缩放草演关键动作，再做透明前后图层，并用同机位原速比较首版和候选。配套离线工具需 Python、Pillow 与 FFmpeg，运行时接入的结果另行验证。旧流程与案例可查阅归档。"
       },
       {
         "title": "从共享 master 发布",
-        "text": "在主工作区安装本仓库的推送前检查。功能在工作分支验证后合回本地 master，整批获准发布时直接用 git push origin master，提交编号原样保留。只有部分已合入提交获准发布时，使用 publish:github 按编号预览和定向推送。个人环境和自用资料保存在本地。",
+        "text": "在主工作区安装推送前检查。推送到 origin/master 时检查每笔新可达提交的完整文件树。整个范围均获准公开并通过检查时，可用 git push origin master 保留提交编号。只有部分已合入提交获准发布时，使用 publish:github 按编号预览和定向推送。",
         "command": "bun run publish:github -- install --apply"
+      },
+      {
+        "title": "发布已审核的文件树快照",
+        "text": "已合入本地 master 的完整文件树获准公开时，可以在最新 origin/master 上创建单父快照。先预览文件变动，特别核对删除项。确认获准发布后，运行预览给出的 --parent <完整父提交 SHA> --apply 命令。自定义提交说明时沿用原来的 --message。远端父提交变化后须重新预览。需要独立核对指定树时，运行 bun run hygiene:repository -- --tree <ref>。",
+        "command": "bun run publish:github -- snapshot <已审核提交编号>"
       },
       {
         "title": "收尾清理本地遗留物",
@@ -835,7 +729,7 @@
       },
       {
         "title": "到整合边界运行完整门禁",
-        "text": "明确要求全仓整合检查，或变化的共享依赖／接口需要该覆盖时手动运行。保留已有相关通过结果；局部修复先完成同类定点检查，再运行所需整合门禁。GitHub自动CI及专用配置已移除；未设置profile的本地入口仍使用完整库存。显式portable只检查可移植范围，独立历史源码组标为NOT_EXECUTED；本地检查不替代Foundry接受。",
+        "text": "明确要求全仓整合检查，或变化的共享依赖／接口需要该覆盖时手动运行。保留已有相关通过结果；局部修复先完成同类定点检查，再运行所需整合门禁。GitHub自动CI及专用配置已移除；当前主仓两种测试 profile 使用同一库存；迁出的历史源码回归在各自所属仓运行。Foundry 实机接受单独记录。",
         "command": "bun run ci:verify"
       },
       {
@@ -857,11 +751,6 @@
         "title": "离线验证失败回信留存",
         "text": "用本地假客户端验证服务报错、坏JSON、乱码、空答案、异常结构与断流前缀，经正式Forge入口写出、读回并重放安全证据。检查来源/请求/阶段绑定，及保存失败、未配置、适配器没有原始正文的明确提示。此检查不调用真实模型，不能补回历史缺失回信或代替真实生成。",
         "command": "bun run test:forge-failure-evidence"
-      },
-      {
-        "title": "验证共用验收工具",
-        "text": "直接使用 bun，最低版本见根 README 的安装说明；本批子进程沿用同一运行时。安全包装入口覆盖选择声明/执行范围、旧证据、旧请求兼容及路径/超时边界。test:acceptance-workflow 定点验证文件侧执行、收据读回和未知执行不重放；test:acceptance-inspection 只跑状态与保留检查，三个慢Git用例各有15秒预算。先修同类定点问题，再按必要整合边界运行相关组；Next批次和清理归属仍可分别使用原聚焦入口，均不因此执行真实清理。",
-        "command": "bun run test:acceptance-tools"
       },
       {
         "title": "查阅锁定参考",
@@ -969,11 +858,6 @@
         "command": "bun run legacy-next-inputs:prepare -- --check\nbun run test:legacy-next-inputs"
       },
       {
-        "title": "运行严格本地历史源码门",
-        "text": "按明确清单执行依赖第三方原包、合集、私有分析数据及本机固定Core/Node的原有真实回归，保持版本、哈希和断言。来源缺失、身份不符或测试失败均非零退出，结果写入coverage/local-source-contracts.json。完整本地库存继续包含混合文件的普通用例；原始材料留在Git外。",
-        "command": "bun run test:local-source-contracts"
-      },
-      {
         "title": "查阅生物创作研究依据",
         "text": "历史研究保留外部工具的固定来源、能力与许可边界，以及2024资料块的官方呈现依据。Actor蓝图和可读预览已进入主线；Item配方、CR设计辅助及反派/巢穴等仍是研究提案，不因归档新增开发任务。"
       },
@@ -984,8 +868,8 @@
       },
       {
         "title": "准备两种手册交付",
-        "text": "人工核对delivery策略与来源后生成完整离线HTML和Foundry用户投影，再准备模块ZIP、独立manifest/HTML及校验清单。模块ZIP不带完整工程HTML；这些命令不安装、不启动服务或发布，先通过手册同步门。",
-        "command": "bun run handbook:build\nbun run handbook:export\nbun run handbook:export:foundry\nbun run release:suite-console\nbun run verify-release:suite-console"
+        "text": "人工核对交付策略与来源后，生成完整离线 HTML 和 Foundry 用户投影。Suite Console 的模块包与发布校验从私有仓 I:/OpenCode/fvtt-gm-modules 执行。",
+        "command": "bun run handbook:build\nbun run handbook:export\nbun run handbook:export:foundry"
       },
       {
         "title": "只读核对独立模块包",
@@ -1031,6 +915,8 @@
       "docs/acceptance/current-support-matrix.md",
       "docs/REFERENCE_INDEX.md",
       "docs/runbooks/handbook-maintenance.md",
+      "docs/runbooks/foundry-environment-maintenance.md",
+      "docs/runbooks/foundry-mcp-readiness.md",
       "docs/runbooks/dnd5e-version-following.md",
       "docs/runbooks/foundry-v14-development-source-routing.md",
       "docs/reviews/2026-10-01-next-605-release-integration.md",
@@ -1054,6 +940,8 @@
       "docs/reviews/2026-11-26-rng-vfx-adoption.md",
       "package.json",
       "src/tools/",
+      "tools/foundryLabConfig.ts",
+      "tools/tsconfig.json",
       "scripts/",
       "packages/forge-browser-runtime/",
       "packages/spell-manifest-contracts/",
@@ -1077,7 +965,7 @@
     "when": "需要单只怪物的完整GM裁定说明，或龙兽和晶体、召唤者和红龙等多个关联生物及配套控制入口时。",
     "requires": [
       "每种生物的完整规则；如有召唤需明确关系，通用状态需明确命中、时长及再次豁免属性/DC。未知规则保留给GM。",
-      "AI整理完整生物资料，入口统一处理技术ID、空容器和局部格式。已有攻击、全部伤害段、豁免、次数、法术及完整GM规则保留；未知状态或局部资源／引用问题不取消整只。未分类攻击用通用检定，条件和替代伤害分别结算，不猜武器类别、不复制攻击或重复消耗。",
+      "AI整理完整生物资料，入口统一处理技术ID、空容器和局部格式。已有攻击、全部伤害段、豁免、次数、法术及完整GM规则保留；未知状态或局部资源／引用问题不取消整只。原文仅注明近战或远程时，v14 生成原生 Attack，分类默认选武器，固定命中与普通命中的全部伤害放在同一活动。另有条件或时机的伤害按各自规则结算，明确替代伤害保留原有选择。",
       "Forge 新生成的 v14 生物能力采用本地内容图标，不增加 AI 调用；图标不改变规则审核、GM 裁定或导入启动边界。",
       "本地默认DS API deepseek-flash（V4.1 Flash）；当前普通CLI/Web/Forge直接生成14.370/6.0.6原生数据，不要求nativeProjection端口。Forge0.6.0准入Core14.368及以后14.x、dnd5e6.0.6及以后6.x；实际实机接受按当前记录，旧533控制器验收保持历史身份。"
     ],
@@ -1255,133 +1143,6 @@
     ]
   },
   {
-    "id": "crystalbleed-v12",
-    "title": "晶血龙兽 V12 配套宏与来源",
-    "category": "convert",
-    "summary": "从两份批准来源经正式生成链制作 V12 Actor，并构建独立战斗控制宏；本轮是未发布整合候选。",
-    "when": "要复核或重新生成历史 Foundry 12.331／dnd5e 4.3.9 的晶血龙兽与月石晶体交付时使用。",
-    "requires": [
-      "Foundry 12.331 / dnd5e 4.3.9；运行须由一个 GM 客户端负责",
-      "先核对包内来源、GM 辅助规则和运行目标；新版产物尚未重新实机接受"
-    ],
-    "steps": [
-      {
-        "title": "运行来源与宏回归",
-        "text": "核对 save 成功伤害、独立腐化阶段、来源效果期限与纯逻辑规则。",
-        "command": "bun run test:crystalbleed-v12"
-      },
-      {
-        "title": "生成两份 Actor",
-        "text": "正式 Actor 由 CLI/workflow 生成。GM 辅助／外部规则使结果保持 needs_review；不能称完整自动化已接受。",
-        "command": "bun run src/index.ts \"obsidian/dnd数据转fvttjson/input/crystalbleed-drakon-v12-rework.md\" -o \"obsidian/dnd数据转fvttjson/output/crystalbleed-v12-rework/dragon.json\" --fvtt-version 12 --effect-profile modded-v12 --icon-mode off\nbun run src/index.ts \"obsidian/dnd数据转fvttjson/input/moonstone-salvo-crystal-v12.md\" -o \"obsidian/dnd数据转fvttjson/output/crystalbleed-v12-rework/crystal.json\" --fvtt-version 12 --effect-profile modded-v12 --icon-mode off"
-      },
-      {
-        "title": "对照来源并构建配套宏",
-        "text": "逐份运行来源 verifier，再人工核对各 Activity。宏构建只读取已生成的 Actor 并输出宏与哈希清单，不修改 Actor JSON。",
-        "command": "bun run verify:actor \"obsidian/dnd数据转fvttjson/input/crystalbleed-drakon-v12-rework.md\" \"obsidian/dnd数据转fvttjson/output/crystalbleed-v12-rework/dragon.json\"\nbun run verify:actor \"obsidian/dnd数据转fvttjson/input/moonstone-salvo-crystal-v12.md\" \"obsidian/dnd数据转fvttjson/output/crystalbleed-v12-rework/crystal.json\"\nbun run build:crystalbleed-v12"
-      },
-      {
-        "title": "按目标版本使用",
-        "text": "导入、宏启动与实际效果需要相应世界的接受。保留原怪，使用带来源行为标记的新生物；GM 负责未自动表达的方向、目标和反应决策。"
-      }
-    ],
-    "outputs": [
-      "正式生成链的 review-required Actor JSON",
-      "battle-control.js、Macro JSON 与 SHA-256 manifest"
-    ],
-    "limits": [
-      "9 月 9 日原件证明历史 V12 宏交付；本轮新 Actor JSON 哈希不同，独立状态 ID 沿用当前 master，不能用旧哈希或旧实机结果称新版运行通过。",
-      "核心修复是把来源 onSave 结果保留至各目标版本；没有手工补最终 JSON。",
-      "V14 Forge bundle 是独立导入／绑定链，不将 V12 证据或旧 V14 直导宏接受外推至该链、6.0.5 或生产。",
-      "宏需一个 GM 客户端负责，页面刷新后重启；多客户端、跨场景与长时范围没有本轮接受。"
-    ],
-    "keywords": [
-      "晶血龙兽",
-      "月石晶体",
-      "V12",
-      "Crystalbleed",
-      "onSave"
-    ],
-    "sources": [
-      "tools/crystalbleed-v12/README.zh-CN.md",
-      "docs/acceptance/2026-09-09-crystalbleed-v12-runtime.md",
-      "docs/acceptance/2026-09-09-crystalbleed-v12-source-audit.md"
-    ],
-    "watch": [
-      "tools/crystalbleed-v12/",
-      "obsidian/dnd数据转fvttjson/input/crystalbleed-drakon-v12-rework.md",
-      "obsidian/dnd数据转fvttjson/input/moonstone-salvo-crystal-v12.md"
-    ]
-  },
-  {
-    "id": "midi-qol-server-next-patch",
-    "title": "Midi-QOL ServerNext 兼容候选",
-    "category": "maintain",
-    "summary": "查阅原6.0.2版本的锁定源码构建／补丁工具，核对它与当前6.0.5／local.10安装的边界。",
-    "when": "维护原锁定源码或评估新适配时使用；当前6.0.5不能直接运行旧安装路径覆盖已接受候选。",
-    "requires": [
-      "工具锁定历史Foundry14.368／dnd5e6.0.2；当前服务是6.0.5／local.10，须按唯一总表核对。",
-      "ServerNext应保持运行；完整安装器保持停止门禁。local.7的A–G/Z35项和local.9基础isDamaged手动APPLY为历史6.0.2证据，不推广到当前版本。server-mirror始终只读。"
-    ],
-    "steps": [
-      {
-        "title": "检查官方更新",
-        "text": "在 README 指定的历史提交工作区查询官方 release、分支和开放 MR。构建仍使用来源锁定中的完整提交 SHA。",
-        "command": ""
-      },
-      {
-        "title": "测试并构建历史锁定候选",
-        "text": "在 README 指定的历史提交工作区使用这些入口，仍绑定原6.0.2来源，不是完整local.10构建路线。维护原来源时从锁定源码重建依赖、比较补丁前后诊断并打包；历史回归可直接使用已核对的独立测试输入库，当前与新worktree自动定位，不再指向旧迁移树。不得用结果覆盖当前6.0.5安装；固定6.0.2分发源不替换为现行系统文件。",
-        "command": ""
-      },
-      {
-        "title": "区分旧资源更新与 local.9 精确离线更新",
-        "text": "browser-update.ts 只锁定历史 local.7→local.8。local.9 与上一安装包只有三个非pack资源不同，但已安装pack数据库布局不同；专用runbook记录了正常关闭世界、确认锁释放后精确替换三项并保留pack的实际操作，不能用整目录安装器或旧脚本覆盖。"
-      },
-      {
-        "title": "准备 C/F 运行时夹具",
-        "text": "在同一历史工作区生成可导入的测试宏；通过正常 API 创建标记临时对象，读回 1 分钟、Circle 30 ft、creature 和模板提示后才允许走实际 activity.use。核对 effect 类型与依赖删除，不以缺少 toast 判通过。",
-        "command": ""
-      },
-      {
-        "title": "分层验收",
-        "text": "核对精确版本、安装文件/HTTP哈希，再读取实际客户端代码和原生伤害结果；local.9基础isDamaged手动APPLY的9月25日代表场景已有真实HP40→28、效果移除和测试对象清理证据。临时HP、取消/重复操作和带类型效果未随这一场景自动通过。local.7历史35项不冒充local.9全量新测。"
-      }
-    ],
-    "outputs": [
-      "锁定来源、独立补丁和上游核查证据。",
-      "本地候选 ZIP、构建结果和安装哈希。",
-      "ServerNext A–G 的 PASS / FAIL / NOT_EXECUTED 报告。"
-    ],
-    "limits": [
-      "当前候选只声明支持固定的 ServerNext 目标，不代表 dnd5e 5.x 或其他版本兼容。",
-      "安装不创建备份、不修改世界数据库，也不授权 commit、push、公开发布或生产回迁。Windows进程占用查询最多等待10秒；超时回收查询子进程并中止，不视为空闲，先排查系统进程查询。",
-      "ServerNext/30002 应保持常驻；E2E 使用现有服务与自己标记的临时文档，结束不得停服。本次local.9仅在正常关闭世界、确认锁释放后替换三项已核对资源并恢复服务，保留已安装pack；不得使用整目录安装器或旧浏览器更新脚本。",
-      "local.9的手动带类型isDamaged.<type>效果尚无实际伤害类型贡献证明，暂不自动到期；静态测试和代码复审不等于目标世界运行通过。",
-      "手动伤害按钮存在本身不是 natural 1 失败；失败依据是错误自动命中、自动伤害或 HP 应用。",
-      "本条保留原6.0.2／local.9源码工具。当前服务为6.0.5／local.10；本轮只发布两请求handler增量及限定验收，旧构建／安装入口不能视为完整local.10构建路线，不能用旧包覆盖已接受安装。"
-    ],
-    "keywords": [
-      "Midi-QOL",
-      "ServerNext",
-      "dnd5e 6",
-      "ActiveEffect",
-      "第三方补丁",
-      "迁移"
-    ],
-    "sources": [
-      "foundry-modules/midi-qol/README.md",
-      "docs/runbooks/midi-qol-source-patch-build-install.md",
-      "docs/runbooks/legacy-next-test-inputs.md",
-      "docs/plan/midi-qol-dnd6-bugfix-development.md",
-      "docs/reviews/2026-10-01-next-605-midi-request-bonus-gap.md"
-    ],
-    "watch": [
-      "foundry-modules/midi-qol/",
-      "docs/plan/midi-qol-dnd6-bugfix-development.md"
-    ]
-  },
-  {
     "id": "version-selection",
     "title": "选择 Foundry 与 dnd5e 版本",
     "category": "maintain",
@@ -1442,7 +1203,7 @@
     "id": "legacy-next-test-inputs",
     "title": "ServerNext 历史回归测试输入",
     "category": "maintain",
-    "summary": "独立保存固定版本测试材料，让主工作区和新 worktree 不再依赖旧迁移树。",
+    "summary": "定位和核对历史固定输入，供外部候选回归与兼容补丁重用。",
     "when": "运行历史 Midi、DAE、Classpack 或外部候选回归，或检查本地测试材料是否完整时使用。",
     "requires": [
       "接收目录是项目 Git checkout；准备来源须持有清单内全部合法来源文件。",
@@ -1459,14 +1220,14 @@
         "text": "按来源文档填写绝对来源路径；默认只读计划，显式 --apply 才写入新输入库。写前及写后均核对清单；拒绝覆盖已有库。主工作区准备后，新 sibling worktree 自动共享。"
       },
       {
-        "title": "运行当前候选回归",
-        "text": "清除非空的历史输入根覆盖后运行当前候选；测试、补丁、锁定和报告来自当前 checkout，材料来自独立输入库。",
-        "command": "bun run test:legacy-next-inputs\nbun run test:classpack-next"
+        "title": "检查本仓输入工具",
+        "text": "检查清单校验、定位与输入库准备过程。外部候选的功能回归在各自的维护仓运行。",
+        "command": "bun run test:legacy-next-inputs"
       },
       {
-        "title": "运行严格本地历史源码门",
-        "text": "GitHub自动CI已停用。这个本地入口继续运行清单中的全部原有来源回归，来源缺失、身份不符或断言失败均非零退出；报告写入coverage/local-source-contracts.json，材料继续留在Git外。显式portable检查中的NOT_EXECUTED不计为历史回归通过。",
-        "command": "bun run test:local-source-contracts"
+        "title": "复核已准备的输入库",
+        "text": "从接收库所在的工作区核对其清单、固定 Git 对象和 ready 标记。",
+        "command": "bun run legacy-next-inputs:prepare -- --check"
       }
     ],
     "outputs": [
@@ -1474,8 +1235,8 @@
       "本地 .local/legacy-next-test-inputs/data 测试目录及只读校验结果。"
     ],
     "limits": [
-      "只消除旧 worktree 依赖；现有 F 盘 Core、Node、系统方法、TCoE 来源和部分接受收据依赖仍保留。",
-      "非空 FVTT_LEGACY_NEXT_INPUT_ROOT 仍优先；默认回归应按来源说明清除它。",
+      "候选测试仍可能需要授权的第三方文件与固定版本环境，具体要求见对应仓库。",
+      "非空 FVTT_LEGACY_NEXT_INPUT_ROOT 优先于已准备的输入库。",
       "离线回归不代表现行版本玩法、安装或部署接受；不操作运行中世界或服务。"
     ],
     "keywords": [
@@ -1563,12 +1324,12 @@
   },
   {
     "id": "foundry-combat-compatibility",
-    "title": "Foundry 14 战斗兼容补丁",
+    "title": "Foundry 14 兼容补丁",
     "category": "maintain",
-    "summary": "让开战只切一次聊天，减少批量先攻和 3D 骰首次显示时的短停。",
+    "summary": "核对 Monk’s Combat Details、dnd5e 和 Dice So Nice 的版本，并从生成器仓调用保留的补丁检查。",
     "when": "正在维护与实测版本一致的 Foundry 14.370 环境，并遇到对应问题时。",
     "requires": [
-      "按需准备 Monk’s Combat Details 14.03、dnd5e 6.0.6 或 Dice So Nice 6.4.4 的官方文件。各组件分别核对版本与来源。",
+      "按补丁仓说明准备匹配版本的官方原包或系统源码。",
       "准备同级 foundry-compat-patches 补丁仓库，或将 FVTT_PATCH_ROOT 设为其绝对路径。在补丁仓库运行 npm ci。系统补丁按说明另备 Node 22 或以上和 Rollup。"
     ],
     "steps": [
@@ -1585,6 +1346,10 @@
         "title": "生成 Dice So Nice 的首次绘制补丁",
         "text": "在官方 6.4.4 原包上合成两项前置修复和材质优化。输出三个文件，需配套使用。",
         "command": "bun run prepare:dsn-board-normal \"<解包后的官方目录>\" \"<尚未创建的输出目录>\" --official"
+      },
+      {
+        "title": "查看其余补丁的维护状态",
+        "text": "个人长休、传送提示和双语魔法抗性等下游改动，按兼容补丁仓与私有运维仓的最新适用版本和验收记录处理。"
       }
     ],
     "outputs": [
@@ -1594,89 +1359,22 @@
       "补丁随各自上游版本单独复核，不随 Forge 安装。",
       "Dice So Nice 优化只影响战斗画布真实光照下首次生成材质，第一次绘制仍可能短停。未定位的开战前卡顿也不在此次修复范围。"
     ],
-    "keywords": ["战斗", "回合", "先攻", "骰子", "卡顿", "Monk’s Combat Details", "Dice So Nice"],
+    "keywords": [
+      "战斗",
+      "回合",
+      "先攻",
+      "骰子",
+      "卡顿",
+      "Monk’s Combat Details",
+      "Dice So Nice"
+    ],
     "sources": [
       "docs/reviews/2026-11-13-foundry-combat-compatibility.md",
-      "foundry-modules/server-next-external-candidates/retained-tools/monks-combat-details-14.03.md",
-      "foundry-modules/server-next-external-candidates/system-runtime/README.md",
-      "foundry-modules/server-next-external-candidates/animation-stack/dsn-board-normal-worker.md"
+      "docs/runbooks/foundry-environment-maintenance.md"
     ],
     "watch": [
-      "foundry-modules/server-next-external-candidates/retained-tools/",
-      "foundry-modules/server-next-external-candidates/system-runtime/",
-      "foundry-modules/server-next-external-candidates/animation-stack/",
       "tools/run-foundry-patch.ts",
       "tools/foundry-patch-root.mjs"
-    ]
-  },
-  {
-    "id": "foundry-mcp-readiness",
-    "title": "本地 Foundry MCP 开发准备",
-    "category": "maintain",
-    "summary": "统一 Foundry MCP 只在调用时连接指定环境；按需准备本地服务和专用 GM 页面，实际读取正确世界后再开展工作。",
-    "when": "开发或验收需要通过 Mirror / ServerNext MCP 读取游戏资料，或出现模块未连接时使用。",
-    "requires": [
-      "bun（最低版本见根 README 的安装说明）、本地 Lab 路径与当前 worktree 的 .codex/config.toml 绝对路径。",
-      "正常登录的任务专用 GM 页面；与现有任务协调共享实例占用。",
-      "统一入口从 FOUNDRY_MCP_CONFIG 读取环境清单；本机该仓库的新 worktree 自动继承主目录配置。旧工作区尚未集成新版准备工具时，使用已部署的独立 codex-readiness.ts 入口。",
-      "首次安装 worktree 初始化器需要 Git、Python3.11及以上，以及主目录已启用 foundry、禁用原三入口的本机配置。"
-    ],
-    "steps": [
-      {
-        "title": "准备所选环境",
-        "text": "正确运行的服务复用；只在身份核对且端口、数据目录没有进程占用时启动缺失服务。替换为当前工作树的配置路径。",
-        "command": "bun run foundry:mcp prepare --instance next --lab-root F:\\FoundryLab\\foundry-v14 --config I:\\OpenCode\\fvttV12JsonGenerator\\.codex\\config.toml --apply"
-      },
-      {
-        "title": "接续专用 GM 页面",
-        "text": "输出 browserAction 时，由官方 Chrome 执行代理进入自己的 Next GM 页面 localhost:30002/game；保持 Bridge 和页面在线，保留原有写入权限设置。CLI 本身不登录浏览器。"
-      },
-      {
-        "title": "实际读取确认",
-        "text": "检查成功后由当前聊天调用 mirror__get-world-info 或 next__get-world-info，核对固定环境身份；首次接入或恢复验收再读取既有角色或合集。列工具本身不连接环境。",
-        "command": "bun run foundry:mcp check --instance next --lab-root F:\\FoundryLab\\foundry-v14 --config I:\\OpenCode\\fvttV12JsonGenerator\\.codex\\config.toml --apply"
-      },
-      {
-        "title": "必要时安装恢复适配器",
-        "text": "只接受已核实的 Bridge0.8.4 字节；先移除 --apply 看计划，安装后仅重载本任务页面。",
-        "command": "bun run foundry:mcp:install-recovery --instance next --lab-root F:\\FoundryLab\\foundry-v14 --apply"
-      },
-      {
-        "title": "首次安装 worktree 初始化器",
-        "text": "先移除 --apply 查看计划。确认后只安装本仓库 Git hooks，供以后新 worktree 继承配置；不立即改已有配置或重启服务。",
-        "command": "bun run foundry:mcp:install-worktree-init --repo I:\\OpenCode\\fvttV12JsonGenerator --apply"
-      }
-    ],
-    "outputs": [
-      "明确的服务、后台、GM连接、身份或读取状态，以及正确世界的最小身份信息。",
-      "每个实例自己的 readiness.jsonl 与 current-readiness.json；GM页可读取最多64条客户端连接事件。"
-    ],
-    "limits": [
-      "Mirror与Next分别保留安装及运行验收，按各自记录确认可用；一套的通过不能替代另一套。",
-      "后台与Foundry进程在线不足以接通；GM页面关闭后需要重新准备。",
-      "--apply才允许本地启动和审计写入；不停止或重启已有服务，不处理生产。",
-      "日志记录实际观察，不是持续在线率监控；恢复适配器尊重显式停止和自动重连偏好。",
-      "统一入口保留各环境权限，production-readonly 只公开读工具；关闭某聊天不停止其他聊天使用的共享后台。",
-      "准备工具同时识别原统一入口组合和 v0.8.5-on-demand.1 的匹配入口/后台；候选安装不等于活跃后台与 GM Bridge 已升级，切换需另核实际版本。",
-      "已加载聊天可能保留旧目录；配置替换后在任务可中断时正常重载或重启 Codex，不用归档聊天或批量结束进程来刷新。",
-      "worktree 安装器保护未知已有 hook、不同 helper 和自定义 hooksPath；真实环境配置仍保留在本机。"
-    ],
-    "keywords": [
-      "MCP",
-      "Next",
-      "Mirror",
-      "GM",
-      "连接",
-      "自动重连",
-      "日志"
-    ],
-    "sources": [
-      "docs/runbooks/foundry-mcp-readiness.md",
-      "tools/foundry-mcp/README.md"
-    ],
-    "watch": [
-      "tools/foundry-mcp/",
-      "docs/runbooks/foundry-mcp-readiness.md"
     ]
   }
 ]

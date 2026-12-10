@@ -155,13 +155,13 @@ describe('five mechanisms E02 no-damage attack condition ownership', () => {
     const description=(type==='melee'?'Melee Attack Roll: +4, reach 5 feet.':'Ranged Attack Roll: +4, range 30 feet.')+' Hit: The target has the Grappled and Poisoned conditions until it escapes.';
     const op:SourceOperation={id:'condition-only-hit',name:'Condition hit',type:'attack',relationship:'primary',attack:{type,toHit:4,...(type==='melee'?{reach:5}:{range:30})},sourceText:description,proof:{attack:description},...(declared?{appliedConditions:[{statuses:['grappled','poisoned'],condition:'Only after the GM confirms this hit.'}]}:{})};
     const {item}=await statusItem(description,[op]),activities=Object.values<any>(item.system.activities);
-    expect(activities).toHaveLength(1);expect(activities[0].type).toBe('utility');
-    expect(activities[0].flags.fvttJsonGenerator.sourceOperation.role).toBe('attack-roll');
-    expect(activities[0].roll.formula).toBe('1d20+4');
+    expect(activities).toHaveLength(1);
+    expect(activities[0]).toMatchObject({type:'attack',attack:{bonus:'4',flat:true,type:{value:type==='melee'?'melee':'ranged',classification:'weapon'}},
+      flags:{fvttJsonGenerator:{sourceOperation:{attackClassification:'unspecified',attackKind:type}}}});
     expect([...new Set(item.effects.flatMap((effect:any)=>effect.statuses))].sort()).toEqual(['grappled','poisoned']);
     expect(activities[0].effects.map((link:any)=>link._id).sort()).toEqual(item.effects.map((effect:any)=>effect._id).sort());
     for(const effect of item.effects){expect(effect.flags.fvttJsonGenerator.sourceOperationId).toBe(op.id);expect(effect.flags.fvttJsonGenerator.conditionLifecycle.mode).toBe('gm');expect(effect.description).toContain('已命中');}
-    expect(activities[0].damage).toBeUndefined();expect(activities[0].effects.every((link:any)=>!Object.hasOwn(link,'onSave'))).toBe(true);
+    expect(activities[0].damage).toMatchObject({parts:[],includeBase:false});expect(activities[0].effects.every((link:any)=>!Object.hasOwn(link,'onSave'))).toBe(true);
   });
 
   for(const withDamage of [false,true])test('a separate Save cannot take hit effects; damage exists='+withDamage,async()=>{
@@ -172,7 +172,8 @@ describe('five mechanisms E02 no-damage attack condition ownership', () => {
     const poisoned=item.effects.find((effect:any)=>effect.statuses.includes('poisoned')),frightened=item.effects.find((effect:any)=>effect.statuses.includes('frightened'));
     const linked=(id:string)=>activities.filter(activity=>activity.effects?.some((link:any)=>link._id===id));
     expect(linked(poisoned._id)).toHaveLength(1);expect(linked(poisoned._id)[0].flags.fvttJsonGenerator.sourceOperation.id).toBe('primary-hit');
-    expect(linked(poisoned._id)[0].flags.fvttJsonGenerator.sourceOperation.role).toBe(withDamage?'damage':'attack-roll');
+    expect(linked(poisoned._id)[0].type).toBe('attack');
+    expect(linked(poisoned._id)[0].damage.parts).toHaveLength(withDamage?1:0);
     expect(linked(frightened._id)).toHaveLength(1);expect(linked(frightened._id)[0].type).toBe('save');
     expect(linked(frightened._id)[0].effects).toContainEqual({_id:frightened._id,onSave:false});
   });

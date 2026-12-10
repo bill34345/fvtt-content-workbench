@@ -13,17 +13,18 @@ test('nested test helpers and standalone test entrypoints remain test-only bound
   const testCaller = new RegExp(rule.from.pathNot), testTarget = new RegExp(rule.to.path);
   for (const file of [
     'tests/helpers/legacy-next-inputs.mjs',
-    'foundry-modules/midi-qol/tests/helpers/real-workflow-source.ts',
-    'foundry-modules/server-next-external-candidates/vision-macro/tests.mjs',
+    'foundry-modules/fvtt-custom-conditions/tests/build-identity.test.ts',
+    'tools/legacy-next-inputs/index.test.mjs',
+    'tools/example/tests.mjs',
     'packages/parser/src/__tests__/input.test.ts',
   ]) {
     expect(testCaller.test(file)).toBe(true);
     expect(testTarget.test(file)).toBe(true);
   }
   for (const file of [
-    'foundry-modules/midi-qol/source.ts',
-    'foundry-modules/server-next-external-candidates/vision-macro/item-command.js',
-    'tools/foundry-ops/src/serverNextOwnedModuleInstall.ts',
+    'foundry-modules/fvtt-custom-conditions/src/index.ts',
+    'tools/foundryLabConfig.ts',
+    'tools/run-foundry-patch.ts',
     'packages/parser/src/testsupport.ts',
   ]) {
     expect(testCaller.test(file)).toBe(false);
@@ -31,35 +32,17 @@ test('nested test helpers and standalone test entrypoints remain test-only bound
   }
 });
 
-test('architecture excludes nested dependencies and declared immutable archives, while retaining owned candidate code', () => {
+test('architecture excludes dependencies at every depth and checks retained tool and module code', () => {
   for (const file of [
     'node_modules/x/index.js',
-    'foundry-modules/server-next-external-candidates/vision-macro/sources/vision/node_modules/zod/index.js',
-    'foundry-modules/server-next-external-candidates/vision-macro/upstream/item-macro/package/scripts/main.mjs',
-    'foundry-modules/server-next-external-candidates/item-piles/dist-local2/module/item-piles.js',
+    'foundry-modules/fvtt-json-forge/node_modules/zod/index.js',
   ]) expect(excluded.test(file)).toBe(true);
   for (const file of [
-    'foundry-modules/server-next-external-candidates/dae/phase-patch.mjs',
-    'foundry-modules/server-next-external-candidates/icons/repair-runtime.js',
-    'foundry-modules/server-next-external-candidates/vision-macro/patcher.mjs',
-    'tools/foundry-ops/src/player-item-repair/core.mjs',
+    'foundry-modules/fvtt-json-forge/build.ts',
+    'tools/foundryLabConfig.ts',
+    'tools/run-foundry-patch.ts',
     'packages/blood-hunter-v14/src/source.ts',
   ]) expect(excluded.test(file)).toBe(false);
-});
-
-test('the recovery exception permits only its public metadata facade and keeps other operator imports forbidden', () => {
-  const general = config.forbidden.find((r: { name: string }) => r.name === 'foundry-ops-product-boundary');
-  const recovery = config.forbidden.find((r: { name: string }) => r.name === 'blood-hunter-recovery-public-metadata-only');
-  const caller = 'tools/foundry-ops/src/player-item-repair/recover-blood-hunter.mjs';
-  expect(new RegExp(general.from.pathNot).test(caller)).toBe(true);
-  expect(new RegExp(general.from.pathNot).test('tools/foundry-ops/src/routing.ts')).toBe(false);
-  expect(new RegExp(recovery.from.path).test(caller)).toBe(true);
-  expect(new RegExp(recovery.to.pathNot).test('packages/blood-hunter-v14/src/source-metadata.ts')).toBe(true);
-  expect(new RegExp(recovery.to.pathNot).test('packages/blood-hunter-v14/src/source.ts')).toBe(false);
-  expect(new RegExp(recovery.to.pathNot).test('packages/blood-hunter-v14/src/compiler.ts')).toBe(false);
-  const source = readFileSync(resolve(root, caller), 'utf8');
-  expect(source).toContain("from '../../../../packages/blood-hunter-v14/src/source-metadata.ts'");
-  expect(source).not.toContain('packages/blood-hunter-v14/src/source.ts');
 });
 
 test('the published source-metadata surface exposes only the unchanged read-only functions', async () => {

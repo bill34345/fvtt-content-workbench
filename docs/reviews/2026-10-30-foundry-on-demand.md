@@ -62,7 +62,7 @@
 
 用户已授权将 MCP 维护到自己的 fork，并补齐 worktree 初始化源码和安装方法后分别提交、合并和推送。发布由主控统一执行，最终提交身份以 Git 历史与本机发布收据为准。
 
-现有本机 helper 已纳入 `tools/foundry-mcp/worktree_init.py`。新增安装器默认仅检查和输出计划；`--apply` 才安装到当前仓库的 `.git/hooks`。解释器取运行安装器的 Python，不在源码中固定机器路径。已有未知 hook、不同 helper 或自定义 hooksPath 会拒绝，安装动作不修改 MCP 配置或启动服务。
+现有本机 helper 已纳入当时的 Foundry MCP 工具。新增安装器默认仅检查和输出计划；`--apply` 才安装到当前仓库的 `.git/hooks`。解释器取运行安装器的 Python，不在源码中固定机器路径。已有未知 hook、不同 helper 或自定义 hooksPath 会拒绝，安装动作不修改 MCP 配置或启动服务。
 
 新增检查对应安装器这个写入入口：在随机隔离 Git 仓库中实际安装、创建 worktree 和 checkout，验证默认无写入、统一配置继承、无关配置和 `.worktreeinclude` 保留、重复执行幂等、旧 launcher 迁移、未知 hook/冲突配置/自定义 hooksPath 拒绝。MCP bundle 和世界行为不变，复用此前真实环境验证。
 

@@ -61,11 +61,11 @@ test('official effects: feature-level same-sentence states follow their own Hit 
   }
 });
 
-test('official effects: a neutral GM hit puts its declared state on post-hit damage, never its attack roll',async()=>{
+test('official effects: an unclassified source attack links its declared state once on its native Attack',async()=>{
   const {actor}=await generate([{name:'Neutral',description:'Melee Attack Roll: +4. Hit: the target is Poisoned.',sourceOperations:[{name:'Neutral',type:'attack',relationship:'primary',attack:{type:'melee',toHit:4},damage:[{formula:'2d6',type:'poison',relationship:'base'}],failureStatuses:['poisoned'],proof:{}}]}]);
   const item=actor.items[0],state=effect(item,'poisoned');nativeTemplate(state);expect(state.flags.fvttJsonGenerator.conditionLifecycle.mode).toBe('gm');
-  expect(linked(item,state).map(activity=>activity.flags.fvttJsonGenerator.sourceOperation.role)).toEqual(['damage']);
-  expect(acts(item).find(activity=>activity.flags?.fvttJsonGenerator?.sourceOperation?.role==='attack-roll')?.effects).toEqual([]);
+  expect(acts(item)).toHaveLength(1);
+  expect(linked(item,state).map(activity=>activity.type)).toEqual(['attack']);
 });
 
 test('official effects: existing flat canonical Save conditions and missing old condition fields both retain available templates',async()=>{
@@ -176,7 +176,7 @@ test.skipIf(!frozen)('official effects: the actual Phase Spider first answer ret
   const {actor}=await generate([],{ir,source}),item=actor.items.find((item:any)=>item.name.includes('Bite')),state=effect(item,'poisoned');
   expect(state.statuses).toEqual(['poisoned','paralyzed','incapacitated']);expect(item.effects).toHaveLength(1);expect(state.duration).toMatchObject({value:3600,units:'seconds'});expect(state.flags.fvttJsonGenerator.conditionLifecycle.mode).toBe('gm');
   expect(state.description).toContain('生命值降至0');expect(state.description).toContain('中毒期间');expect(acts(item).some(activity=>activity.type==='save')).toBe(false);
-  const damage=linked(item,state)[0];expect(damage.type).toBe('damage');expect(damage.damage.parts).toHaveLength(2);expect(acts(item).find(activity=>activity.roll)?.effects).toEqual([]);expect(readFileSync(path,'utf8')).toBe(raw);
+  const attack=linked(item,state)[0];expect(attack.type).toBe('attack');expect(attack.damage.parts).toHaveLength(2);expect(acts(item)).toHaveLength(1);expect(readFileSync(path,'utf8')).toBe(raw);
 });
 
 const otyughFrozen=process.env.FORGE_STATUS_OTYUGH_ROOT;

@@ -469,7 +469,7 @@ describe('intake Markdown renderer and deterministic verifier', () => {
   test('does not classify a near-name unrelated generated feat as the spellcasting source feature', async () => {
     const { ir, markdown, actor } = await generatedRatWarlock();
     actor.items.push({
-      name: 'Innate Spellcasting Notes',
+      name: '天生施法笔记 Innate Spellcasting Notes',
       type: 'feat',
       system: { description: { value: '<p>Unrelated notes.</p>' }, activities: {} },
       effects: [],

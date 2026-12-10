@@ -83,6 +83,7 @@ export interface BuildCastActivitySourceInput {
   group: PortableSpellcastingGroup;
   ref: PortableSpellRef;
   selectedUuid: string;
+  spellDisplayName?: string;
   /** Explicit source timing carried by the generated feature, not inferred from a spell name. */
   activationType?: 'action'|'bonus'|'reaction'|'legendary';
   activationCost?: number;
@@ -251,7 +252,9 @@ export function buildCastActivitySource(input: BuildCastActivitySourceInput): Bu
   const activity: NativeCastActivitySource = {
     _id: activityId,
     type: 'cast',
-    name: input.ref.chineseName&&input.ref.englishName?`${input.ref.chineseName} ${input.ref.englishName}`:input.ref.englishName ?? input.ref.chineseName ?? input.ref.originalName,
+    name: input.spellDisplayName ?? (input.ref.chineseName && input.ref.englishName
+      ? `${input.ref.chineseName} ${input.ref.englishName}`
+      : input.ref.englishName ?? input.ref.chineseName ?? input.ref.originalName),
     // 2024 How to Use a Monster: an Actions heading does not shorten a
     // spell's normal casting time. Inherit it, including 1+ minute spells.
     // Explicit bonus/reaction/legendary carriers still supply their timing.
@@ -286,7 +289,29 @@ export function buildCastActivitySource(input: BuildCastActivitySourceInput): Bu
 }
 
 export function computeManagedSourceHash(source: unknown): string {
-  return hashManagedProjection(source);
+  const spell = source as { type?: string; flags?: { dnd5e?: { cachedFor?: string } }; effects?: any[] } | null;
+  if (spell?.type !== 'spell' || !spell.flags?.dnd5e?.cachedFor || !Array.isArray(spell.effects)) {
+    return hashManagedProjection(source);
+  }
+  const effects = spell.effects.map((effect) => {
+    if (effect?._id !== 'dnd5espellchange' || effect.type !== 'enchantment' || !Array.isArray(effect.system?.changes)) {
+      return effect;
+    }
+    // dnd5e 6 assigns fresh IDs when it rewrites its generated Cast enchantment.
+    const changes = effect.system.changes.map(({ _id, ...rule }: Record<string, unknown>) => rule);
+    return { ...effect, system: { ...effect.system, changes } };
+  });
+  return hashManagedProjection({ ...spell, effects });
+}
+
+/** Retain the persisted fingerprint of older, still-exact cached Spells without migrating existing Actors. */
+export function currentManagedSourceHash(source: Record<string, any>): string {
+  const current = computeManagedSourceHash(source);
+  const stored = source.flags?.[RESOLVER_MODULE_ID]?.generatedContentHash;
+  if (source.type === 'spell' && typeof stored === 'string' && stored !== current && stored === hashManagedProjection(source)) {
+    return stored;
+  }
+  return current;
 }
 
 /** Complete inert source notes, shared by the parent and its owned usage

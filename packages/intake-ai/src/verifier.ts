@@ -963,17 +963,18 @@ function compareFeatureSections(
           add('ACTOR_SOURCE_OPERATION_STATUS_DRIFT',path+'/sourceOperations/'+original.id,'The original operation lost a declared state or its owning Activity link.');
       }
       const modes=sourceAttackDamageModes(feature.description,feature.sourceOperations,feature.name);
-      type ViewOp=NonNullable<CanonicalFeature['sourceOperations']>[number]&{damageMode?:string;nameSuffix?:string;gmDamageOnly?:boolean;gmAttackOnly?:boolean};
+      type ViewOp=NonNullable<CanonicalFeature['sourceOperations']>[number]&{damageMode?:string;nameSuffix?:string;gmDamageOnly?:boolean};
+      const usesGmAttack=(op:ViewOp)=>isNeutralSourceAttack(op)&&(!context.isV14||op.attack?.type==='unclassified'||modes?.attackId===op.id);
       const viewOps:ViewOp[]=feature.sourceOperations.filter(op=>!modes?.absorbedIds.includes(op.id)).flatMap(op=>{
         if(!modes||op.id!==modes.attackId)return[op];
-        if(isNeutralSourceAttack(op))return [{...op,damage:undefined,gmAttackOnly:true},{...op,damage:[modes.ordinary,...modes.shared],damageMode:'ordinary',nameSuffix:'（普通伤害）',gmDamageOnly:true},{...op,damage:[modes.alternative,...modes.shared],damageMode:'alternative',nameSuffix:'（替代伤害）',gmDamageOnly:true}];
+        if(usesGmAttack(op))return [{...op,damage:undefined},{...op,damage:[modes.ordinary,...modes.shared],damageMode:'ordinary',nameSuffix:'（普通伤害）',gmDamageOnly:true},{...op,damage:[modes.alternative,...modes.shared],damageMode:'alternative',nameSuffix:'（替代伤害）',gmDamageOnly:true}];
         return modes.kind==='versatile'?[{...op,damage:modes.shared,damageMode:'versatile'}]:[
           {...op,damage:[modes.ordinary,...modes.shared],damageMode:'ordinary',nameSuffix:'（普通伤害）'},
           {...op,damage:[modes.alternative,...modes.shared],damageMode:'alternative',nameSuffix:'（替代伤害）'},
         ];
       });
       const dual=(op:ViewOp)=>Boolean(!(modes?.kind==='versatile'&&op.id===modes.attackId)&&op.attack?.reach!==undefined&&op.attack.range!==undefined&&op.attack.type.startsWith('m'));
-      if(activities.length!==viewOps.reduce((count,op)=>count+(isNeutralSourceAttack(op)?(op.gmDamageOnly?0:op.attack!.reach!==undefined&&op.attack!.range!==undefined?2:1)+(op.damage?.length?1:0):dual(op)?2:1),0))add('ACTOR_SOURCE_OPERATION_COUNT_DRIFT',path,'Only source-proven operations and mutually exclusive attack modes may execute.');
+      if(activities.length!==viewOps.reduce((count,op)=>count+(usesGmAttack(op)?(op.gmDamageOnly?0:op.attack!.reach!==undefined&&op.attack!.range!==undefined?2:1)+(op.damage?.length?1:0):dual(op)?2:1),0))add('ACTOR_SOURCE_OPERATION_COUNT_DRIFT',path,'Only source-proven operations and mutually exclusive attack modes may execute.');
       if(modes?.kind==='versatile'){
         const native=asRecord(found.nativeWeapon),damage=asRecord(native.damage),weaponType=asRecord(native.type),range=asRecord(native.range),op=feature.sourceOperations.find(op=>op.id===modes.attackId)!;
         const partMatches=(value:unknown,expected:typeof modes.ordinary)=>{const part=asRecord(value);return compact(damageFormulaFromActivityPart(part,{attack:{ability:'none'}},{}))===compact(expected.formula)&&JSON.stringify(arrayValues(part.types))===JSON.stringify(expected.types??[expected.type]);};
@@ -985,7 +986,7 @@ function compareFeatureSections(
         const matches=activities.filter(activity=>asRecord(activity.sourceOperation).id===op.id&&asRecord(activity.sourceOperation).damageMode===op.damageMode),activity=matches[0]??{};
         const condition=[contexts.join('\n'),op.condition,feature.description].filter(Boolean).join('\n');
         if(matches.some(entry=>JSON.stringify(asRecord(entry.sourceOperation).damageAdjustment)!==JSON.stringify(op.damageAdjustment)))add('ACTOR_SOURCE_OPERATION_DAMAGE_ADJUSTMENT_DRIFT',path+'/sourceOperations/'+op.id,'The source-bound outgoing damage condition and factor must be retained without an extra roll or automatic effect.');
-        if(isNeutralSourceAttack(op)){
+        if(usesGmAttack(op)){
           const rolls=matches.filter(entry=>asRecord(entry.sourceOperation).role==='attack-roll'),damages=matches.filter(entry=>asRecord(entry.sourceOperation).role==='damage');
           const gmDual=op.attack!.reach!==undefined&&op.attack!.range!==undefined;
           if(rolls.length!==(op.gmDamageOnly?0:gmDual?2:1)||damages.length!==(op.damage?.length?1:0)||matches.length!==rolls.length+damages.length||found.type==='weapon')add('ACTOR_GM_ATTACK_IDENTITY_DRIFT',path+'/sourceOperations/'+op.id,'Unclassified attacks require one explicitly labelled GM roll and, if present, one separately triggered damage roll.');
@@ -1013,10 +1014,33 @@ function compareFeatureSections(
         if(matches.length!==(dual(op)?2:1)||activity.type!==op.type||activity.name!==(dual(op)?op.name+' (近战)':op.name)+(op.nameSuffix??'')||activity.condition!==condition||activity.activation!==(op.relationship==='follow-up'?'special':expectedActivation??''))add('ACTOR_SOURCE_OPERATION_IDENTITY_DRIFT',path+'/sourceOperations/'+op.id,'Operation identity, type, source condition or GM timing changed.');
         if(op.attack){
           const attack=asRecord(activity.attackData),type=asRecord(attack.type),range=asRecord(activity.range);
-          if(attack.flat!==true||Number(attack.bonus)!==op.attack.toHit||type.value!==(nativeVersatile&&op.attack.range!==undefined?'':op.attack.type.startsWith('r')?'ranged':'melee')||type.classification!==(op.attack.type.endsWith('sak')?'spell':'weapon')||(nativeVersatile?attack.ability!=='none'||range.override!==false:Number(range.value)!==(dual(op)?op.attack.reach:op.attack.range??op.attack.reach??0))||range.units!=='ft')add('ACTOR_SOURCE_OPERATION_ATTACK_DRIFT',path+'/sourceOperations/'+op.id,'The printed attack total, mode and distance must be literal.');
+          const classification=op.attack.type.endsWith('sak')?'spell':'weapon';
+          const longRange=op.attack.longRange!==undefined?`远射程 ${op.attack.longRange} 尺`:'';
+          const distance=dual(op)?op.attack.reach:op.attack.range??op.attack.reach??null;
+          const rangeMatches=nativeVersatile?attack.ability==='none'&&range.override===false
+            :range.override===true&&range.value===distance&&range.special===(dual(op)?'':longRange);
+          if(attack.flat!==true||String(attack.bonus)!==String(op.attack.toHit)||type.value!==(nativeVersatile&&op.attack.range!==undefined?'':op.attack.type.startsWith('r')?'ranged':'melee')||type.classification!==classification||!rangeMatches||range.units!=='ft')
+            add('ACTOR_SOURCE_OPERATION_ATTACK_DRIFT',path+'/sourceOperations/'+op.id,'The printed attack total, mode and distance must be literal.');
+          if(isNeutralSourceAttack(op))for(const entry of matches){
+            const marker=asRecord(entry.sourceOperation);
+            if(marker.attackClassification!=='unspecified'||marker.attackKind!==op.attack.type||marker.role!==undefined||marker.sourceText!==op.sourceText||marker.relationship!==op.relationship)
+              add('ACTOR_SOURCE_OPERATION_ATTACK_DRIFT',path+'/sourceOperations/'+op.id,'The default native classification must retain the original unclassified source metadata.');
+            const target=asRecord(entry.targetAffects),template=asRecord(entry.areaTemplate);
+            const empty=(value:unknown)=>value===undefined||value===null||value==='';
+            if(entry.targetOverride!==true||entry.targetPrompt!==true||entry.targetSpecial!==(op.targetSpecial??'')||target.choice!==false
+              ||template.type!==''||template.units!=='ft'||['size','width','height','count'].some(key=>!empty(template[key]))||template.contiguous!==undefined&&template.contiguous!==false
+              ||context.auditSource&&(target.type!==(sourceOperationTargetType(feature.description,op)??'any')||target.count!==(sourceOperationTargetCount(feature.description,op)??'')))
+              add('ACTOR_SOURCE_OPERATION_TARGET_DRIFT',path+'/sourceOperations/'+op.id,'An unclassified source attack must keep its original target restrictions without adding an area.');
+            const consumption=asRecord(entry.consumption),scaling=asRecord(consumption.scaling),costs=consumption.targets;
+            if(consumption.spellSlot!==false||scaling.allowed!==false||scaling.max!==''||Array.isArray(costs)&&costs.some(cost=>asRecord(asRecord(cost).scaling).mode!==''||asRecord(asRecord(cost).scaling).formula!==''))
+              add('ACTOR_SOURCE_OPERATION_RESOURCE_DRIFT',path+'/sourceOperations/'+op.id,'An unclassified source attack cannot add spell-slot consumption or resource scaling.');
+            const links=arrayValues(entry.effectIds);
+            if(new Set(links).size!==links.length||links.some(id=>!featureEffects.some(effect=>effect._id===id&&asRecord(asRecord(effect.flags).fvttJsonGenerator).sourceOperationId===op.id)))
+              add('ACTOR_SOURCE_OPERATION_STATUS_DRIFT',path+'/sourceOperations/'+op.id,'Hit effects must be linked once by the attack that owns them.');
+          }
           if(dual(op)){
-            const ranged=matches[1]!,rangedAttack=asRecord(ranged.attackData),rangedRange=asRecord(ranged.range);
-            if(ranged.name!==op.name+' (远程)'+(op.nameSuffix??'')||asRecord(rangedAttack.type).value!=='ranged'||rangedAttack.flat!==true||Number(rangedAttack.bonus)!==op.attack.toHit||Number(rangedRange.value)!==op.attack.range||(rangedRange.special!==(op.attack.longRange!==undefined?`远射程 ${op.attack.longRange} 尺`:''))||JSON.stringify(ranged.damageParts)!==JSON.stringify(activity.damageParts)||JSON.stringify(ranged.consumption)!==JSON.stringify(activity.consumption)||ranged.condition!==condition)add('ACTOR_SOURCE_OPERATION_ATTACK_MODE_DRIFT',path+'/sourceOperations/'+op.id,'Melee and ranged modes must share their printed attack/damage and pool, with their own source distances.');
+            const ranged=matches[1]??{},rangedAttack=asRecord(ranged.attackData),rangedType=asRecord(rangedAttack.type),rangedRange=asRecord(ranged.range);
+            if(ranged.type!=='attack'||ranged.name!==op.name+' (远程)'+(op.nameSuffix??'')||rangedType.value!=='ranged'||rangedType.classification!==classification||rangedAttack.flat!==true||String(rangedAttack.bonus)!==String(op.attack.toHit)||rangedRange.override!==true||rangedRange.units!=='ft'||rangedRange.value!==op.attack.range||rangedRange.special!==longRange||JSON.stringify(ranged.damageParts)!==JSON.stringify(activity.damageParts)||JSON.stringify(ranged.consumption)!==JSON.stringify(activity.consumption)||ranged.condition!==condition)add('ACTOR_SOURCE_OPERATION_ATTACK_MODE_DRIFT',path+'/sourceOperations/'+op.id,'Melee and ranged modes must share their printed attack/damage and pool, with their own source distances.');
           }
         }
         if(op.save){
@@ -1052,7 +1076,7 @@ function compareFeatureSections(
           if(area.type!==(shape==='rectangle'?'square':shape)||Number(area.size)!==op.aoe.radius||area.units!=='ft'||op.aoe.shape==='line'&&dimension('width',op.aoe.width)||op.aoe.shape==='cylinder'&&dimension('height',op.aoe.height))add('ACTOR_SOURCE_OPERATION_AREA_DRIFT',path+'/sourceOperations/'+op.id,'Native area shape, size, explicit width/height or units changed.');
         }
         if(op.proof.upgrade&&(asRecord(activity.targetAffects).type!=='creature'||String(asRecord(activity.targetAffects).count)!=='1'||activity.targetSpecial!==op.proof.damage![0]))add('ACTOR_SOURCE_OPERATION_TARGET_DRIFT',path+'/sourceOperations/'+op.id,'Upgraded damage must retain the one creature hit under the complete original trigger.');
-        if(op.targetSpecial!==undefined&&(activity.targetSpecial!==op.targetSpecial||context.auditSource&&asRecord(activity.targetAffects).type!==(sourceOperationTargetType(feature.description,op)??'creature')))add('ACTOR_SOURCE_OPERATION_TARGET_DRIFT',path+'/sourceOperations/'+op.id,'The explicit IR target restriction must be retained.');
+        if(!isNeutralSourceAttack(op)&&op.targetSpecial!==undefined&&(activity.targetSpecial!==op.targetSpecial||context.auditSource&&asRecord(activity.targetAffects).type!==(sourceOperationTargetType(feature.description,op)??'creature')))add('ACTOR_SOURCE_OPERATION_TARGET_DRIFT',path+'/sourceOperations/'+op.id,'The explicit IR target restriction must be retained.');
         if(context.auditSource&&!op.healing&&!op.proof.upgrade&&op.targetSpecial!==undefined&&asRecord(activity.targetAffects).count!==(sourceOperationTargetCount(feature.description,op)??''))add('ACTOR_SOURCE_OPERATION_TARGET_DRIFT',path+'/sourceOperations/'+op.id,'Explicit singular source recipients must retain their native count and complete qualification.');
         const costs=asRecord(activity.consumption).targets,expectedCost=op.relationship!=='follow-up'&&Boolean(feature.uses||feature.recharge);
         if(!Array.isArray(costs)||costs.length!==(expectedCost?1:0)||expectedCost&&(asRecord(costs[0]).type!=='itemUses'||asRecord(costs[0]).target!==resourceTarget||String(asRecord(costs[0]).value)!=='1'))add('ACTOR_SOURCE_OPERATION_RESOURCE_DRIFT',path+'/sourceOperations/'+op.id,'A follow-up cannot consume again; source alternatives share exactly one feature pool.');

@@ -12,25 +12,12 @@
     "artwork-icons",
     "json-translation",
     "human-encounter-intake",
-    "chat-memory-guard",
-    "fvtt-babele-rolltable-embed-translation",
-    "fvtt-battlefield-painter",
-    "fvtt-boss-combat-reminders",
-    "fvtt-exploration-roll-requests",
     "fvtt-blood-hunter-2024",
     "fvtt-homebrew-species",
-    "fvtt-house-rules",
-    "fvtt-injury-fading-spirits",
-    "fvtt-trigger-engine",
     "fvtt-custom-conditions",
     "fvtt-json-forge",
-    "fvtt-selected-token-sync",
     "monster-spell-resolver",
-    "open-session-deck",
-    "session-monitor",
-    "fvtt-weapon-mastery-properties",
-    "midi-qol",
-    "fvtt-suite-console"
+    "fvtt-weapon-mastery-properties"
   ],
   "offlineOnlyEntries": [
     {
@@ -46,24 +33,8 @@
       "reason": "旧纯文本与V12兼容路径仅保留历史工程说明，不进入V14用户模块默认目录。"
     },
     {
-      "entryId": "foundry-ops",
-      "reason": "环境、资产与服务运维保留在离线工程说明，不属于Foundry内的用户功能。"
-    },
-    {
       "entryId": "verification-development",
       "reason": "验证命令和开发资料保留在完整离线手册。"
-    },
-    {
-      "entryId": "crystalbleed-v12",
-      "reason": "V12专用来源与宏保留在历史离线说明，不扩大新V14模块承诺。"
-    },
-    {
-      "entryId": "midi-qol-server-next-patch",
-      "reason": "上游源码补丁与构建步骤属于工程维护；用户运行说明仍由midi-qol条目提供。"
-    },
-    {
-      "entryId": "server-next-external-candidates",
-      "reason": "外部候选调查及未接受清单留在工程手册，不随用户模块宣称可用或可分发。"
     },
     {
       "entryId": "foundry-combat-compatibility",
@@ -72,10 +43,6 @@
     {
       "entryId": "babele-zh-maintenance",
       "reason": "中文Babele汉化的上游更新和冲突处理由独立维护项目执行，在完整离线手册保留入口，不属于Foundry内日常用户工具。"
-    },
-    {
-      "entryId": "foundry-mcp-readiness",
-      "reason": "本地开发环境和MCP连接准备属于工程入口，保留在完整离线手册。"
     }
   ]
 }

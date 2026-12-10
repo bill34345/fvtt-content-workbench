@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { cp, lstat, mkdir, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { assertExactLabPath, createLabConfig, type FoundryLabConfig } from '../../tools/foundry-ops/src/config.ts';
+import { assertExactLabPath, createLabConfig, type FoundryLabConfig } from '../../tools/foundryLabConfig.ts';
 import { applyOwnedUpgrades, assertServerMirrorStopped, previewOwnedUpgrades, type OwnedUpgradeSpec } from '../lab-owned-upgrade.ts';
 import { buildModule, requireFrozenBuild, MODULE_ID, MODULE_VERSION } from './build.ts';
 

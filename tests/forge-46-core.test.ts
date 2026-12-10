@@ -119,8 +119,8 @@ test('46 core: one attack status cannot remove its attack, all damage or its fol
   const result=await generate(ir);
   expect(result.generation.candidateAvailable).toBe(true);
   const item=result.actor.items.find((item:any)=>item.name==='Status strike'),activities=Object.values<any>(item.system.activities);
-  expect(activities.some(activity=>activity.roll?.formula==='1d20+6')).toBe(true);
-  expect(activities.some(activity=>activity.type==='damage'&&damage(activity)[0].formula==='2d8+3')).toBe(true);
+  expect(activities.find(activity=>activity.type==='attack')?.attack).toMatchObject({flat:true,bonus:'6',type:{value:'melee',classification:'weapon'}});
+  expect(activities.some(activity=>activity.type==='attack'&&damage(activity)[0].formula==='2d8+3')).toBe(true);
   expect(activities.some(activity=>activity.type==='save'&&activity.save.dc.formula==='15')).toBe(true);
   expect(item.system.description.value).toContain('Poisoned targets save after a Long Rest.');expect(JSON.stringify(result.analysis.ir)).toContain('failureStatuses');
 });
@@ -143,8 +143,8 @@ test('46 core: repeated technical operation IDs cannot overwrite distinct attack
   ]}];
   const result=await generate(ir);expect(result.generation.candidateAvailable).toBe(true);
   const item=result.actor.items.find((item:any)=>item.name==='Two strikes'),activities=Object.values<any>(item.system.activities);
-  expect(activities.filter(activity=>activity.type==='utility').map(activity=>activity.roll.formula)).toEqual(['1d20+4','1d20+7']);
-  expect(activities.filter(activity=>activity.type==='damage').map(activity=>damage(activity)[0].formula)).toEqual(['1d6+2','2d8+3']);
+  expect(activities.filter(activity=>activity.type==='attack').map(activity=>activity.attack.bonus)).toEqual(['4','7']);
+  expect(activities.filter(activity=>activity.type==='attack').map(activity=>damage(activity)[0].formula)).toEqual(['1d6+2','2d8+3']);
   const action=result.analysis.ir!.creature.actions[0];
   if(!action)throw Error('Expected the preserved two-strike action.');
   expect(new Set(action.sourceOperations!.map(operation=>operation.id)).size).toBe(2);

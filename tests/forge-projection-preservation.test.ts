@@ -17,7 +17,7 @@ describe('Monster Intake checks AI IR projection preservation without reviewing 
     ir.creature.biography = 'The AI retained this complete narrative. Its second sentence remains visible.';
     ir.creature.actions[0]!.attack!.range = 30;
     ir.creature.actions[0]!.attack!.longRange = 90;
-    ir.creature.actions.push({ name: 'Pulse', description: 'Each target makes a DC 17 Constitution saving throw. It takes 2d6 Force damage on a failed save, or half as much damage on a success.',
+    ir.creature.actions.push({ name: '脉冲 Pulse', description: 'Each target makes a DC 17 Constitution saving throw. It takes 2d6 Force damage on a failed save, or half as much damage on a success.',
       activityType: 'save', range: 60, save: { dc: 17, ability: 'con', outcome: 'half' },
       damage: [{ formula: '2d6', type: 'force', relationship: 'base' }], aoe: { shape: 'sphere', radius: 10 } });
     const group = ir.creature.spellcasting![0]!;
@@ -125,7 +125,7 @@ describe('Monster Intake checks AI IR projection preservation without reviewing 
 describe('literal conditional and replacement damage projection', () => {
   async function generated(withPrimary: boolean) {
     const ir = buildRatWarlockIr();
-    ir.creature.actions = [{ name: 'ConditionalProbe', description: 'When the GM chooses, deal cold damage. A separate replacement roll remains a GM choice.',
+    ir.creature.actions = [{ name: '条件伤害探针 ConditionalProbe', description: 'When the GM chooses, deal cold damage. A separate replacement roll remains a GM choice.',
       activityType: withPrimary ? 'attack' : 'damage',
       ...(withPrimary ? { attack: { type: 'mwak' as const, toHit: 5, reach: 5 }, uses: { max: 2, period: 'day' as const } } : {}),
       damage: [
@@ -137,7 +137,7 @@ describe('literal conditional and replacement damage projection', () => {
     const result = await convertMarkdownContentToJson({ content: markdown, fvttVersion: '14', effectProfile: 'core', translationService: null });
     return { ir, markdown, actor: result.rawJson as any };
   }
-  const probe = (actor: any) => actor.items.find((item: any) => item.name === 'ConditionalProbe');
+  const probe = (actor: any) => actor.items.find((item: any) => item.name === '条件伤害探针 ConditionalProbe');
   const helpers = (actor: any): any[] => Object.values(probe(actor).system.activities).filter((activity: any) => activity.flags?.fvttJsonGenerator?.literalDamage);
   const primary = (actor: any): any => Object.values(probe(actor).system.activities).find((activity: any) => !activity.flags?.fvttJsonGenerator?.literalDamage);
   const codes = (f: Awaited<ReturnType<typeof generated>>, actor = f.actor) => verifyMonsterIntake(RAT_WARLOCK_SOURCE, f.ir, f.markdown, actor).findings.map(finding => finding.code);

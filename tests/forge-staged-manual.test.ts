@@ -95,8 +95,8 @@ describe('complete manual rules reach the formal Actor without native inference'
       expect(item.effects).toEqual([]);
       const activity=Object.values(item.system.activities)[0] as any;
       expect(activity.description.chatFlavor).toContain(encoded);
-      expect(Object.keys(item.system.activities)).toHaveLength(native?2:1);expect(activity.type).toBe('utility');
-      if(native){expect(activity.attack).toBeUndefined();expect(activity.roll.formula).toBe('1d20+7');const damage=Object.values<any>(item.system.activities).find(a=>a.type==='damage')!;expect(damage.damage.parts[0]).toMatchObject({number:1,denomination:6,bonus:'5'});expect(damage.consumption.targets).toEqual([]);}
+      expect(Object.keys(item.system.activities)).toHaveLength(1);expect(activity.type).toBe(native?'attack':'utility');
+      if(native){expect(activity).toMatchObject({type:'attack',attack:{flat:true,bonus:'7',type:{value:'melee',classification:'weapon'}},consumption:{targets:[]}});expect(activity.damage.parts[0]).toMatchObject({number:1,denomination:6,bonus:'5'});}
       else for(const key of ['attack','save','damage'])expect(activity[key]).toBeUndefined();
       expect(activity.effects??[]).toEqual([]);expect(activity.consumption?.targets??[]).toEqual([]);
       const markdown=renderMonsterIntakeMarkdown(data.ir);

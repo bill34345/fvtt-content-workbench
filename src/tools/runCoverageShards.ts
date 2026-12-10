@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { selectSourceContractScope } from './ciSourceContracts';
 
-// CLI integration and the Session Monitor build run in their own public CI steps.
+// CLI integration tests run in their own public test step.
 // This real-browser case requires the separate Chrome execution protocol.
 export const DEFERRED_BROWSER_TEST = 'full Chrome restart recovery relaunches a real dedicated Chrome and resumes the same active session';
-export const COVERAGE_TEST_PATTERN = `^(?!AI Item Intake CLI|Species Intake CLI|CLI document input|AI monster intake CLI|CLI v14 safe icon mode|CLI item import|CLI plaintext actor import|Session Monitor subprocess build gate|${DEFERRED_BROWSER_TEST}$)`;
+export const COVERAGE_TEST_PATTERN = `^(?!AI Item Intake CLI|Species Intake CLI|CLI document input|AI monster intake CLI|CLI v14 safe icon mode|CLI item import|CLI plaintext actor import|${DEFERRED_BROWSER_TEST}$)`;
 
 export function partitionCoverageTests(paths: string[], maximumFiles = 30): string[][] {
   if (!Number.isSafeInteger(maximumFiles) || maximumFiles < 1) throw new Error('Invalid shard size.');

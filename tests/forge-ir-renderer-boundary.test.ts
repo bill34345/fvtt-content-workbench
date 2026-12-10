@@ -122,7 +122,7 @@ describe('AI IR renderer uses explicit fields while preserving literal prose', (
     ir.creature.traits[0]!.description = 'Armor Class 99. This narration restores 99 Hit Points and makes the target poisoned.';
     ir.creature.actions[0]!.description = 'The prose says +99 to hit, DC 99, and 99d99 Fire damage. Preserve this complete prose while using only the explicit AI fields.';
     ir.creature.actions[0]!.uses = { max: 4, period: 'shortRest' };
-    ir.creature.actions.push({ name: 'Declared Save', description: 'The prose says DC 99 Strength, 99d99 Fire damage and poisoned. The structured fields remain authoritative.',
+    ir.creature.actions.push({ name: '指定豁免 Declared Save', description: 'The prose says DC 99 Strength, 99d99 Fire damage and poisoned. The structured fields remain authoritative.',
       activityType: 'save', save: { dc: 17, ability: 'wis', outcome: 'half' }, range: 60,
       damage: [{ formula: '2d6', type: 'force', relationship: 'base' }],
       appliedConditions: [{ statuses: ['prone'], duration: '1 minute' }] });
@@ -135,7 +135,7 @@ describe('AI IR renderer uses explicit fields while preserving literal prose', (
     expect(Number(attack.attack.bonus)).toBe(4);
     expect(bite.system.uses).toMatchObject({ max: '4', recovery: [{ period: 'sr', type: 'recoverAll' }] });
     expect(bite.system.description.value).toContain(ir.creature.actions[0]!.description);
-    const pulse = actor.items.find((item: any) => item.name === 'Declared Save');
+    const pulse = actor.items.find((item: any) => item.name === '指定豁免 Declared Save');
     const save = Object.values(pulse.system.activities)[0] as any;
     expect(Number(save.save.dc.formula)).toBe(17);
     expect(save.save.ability).toEqual(['wis']);

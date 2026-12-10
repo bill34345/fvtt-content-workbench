@@ -90,20 +90,15 @@ export function freshness(repo, entries) {
 // Content is projected once for both the single-file reader and future module builds.
 // Folder names are source owners; runtime IDs come from their actual manifests.
 export function projectContent(repo, entries, reviews) {
-  const externalIds = { 'midi-qol': 'midi-qol', 'server-next-external-candidates': null };
   const projected = entries.map(entry => {
     let foundryModuleId = null;
     if (entry.module !== undefined) {
       assert(typeof entry.module === 'string' && /^[a-z0-9-]+$/.test(entry.module), `${entry.id}：模块目录名无效`);
       const owner = `foundry-modules/${entry.module}/`;
       const manifestPath = ['src/module.json', 'module.json'].map(path => owner + path).find(path => existsSync(resolve(repo, path)));
-      if (manifestPath) {
-        foundryModuleId = json(repo, manifestPath).id;
-        assert(typeof foundryModuleId === 'string' && /^[a-z0-9-]+$/.test(foundryModuleId), `${entry.id}：runtime module ID 无效`);
-      } else {
-        assert(Object.hasOwn(externalIds, entry.module), `${entry.id}：模块没有 manifest 或明确外部映射`);
-        foundryModuleId = externalIds[entry.module];
-      }
+      assert(manifestPath, `${entry.id}：模块没有 manifest`);
+      foundryModuleId = json(repo, manifestPath).id;
+      assert(typeof foundryModuleId === 'string' && /^[a-z0-9-]+$/.test(foundryModuleId), `${entry.id}：runtime module ID 无效`);
     }
     return { ...entry, entryId: entry.id, ownerDirectory: entry.module ? `foundry-modules/${entry.module}` : 'docs/handbook', foundryModuleId };
   });

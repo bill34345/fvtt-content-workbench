@@ -8,10 +8,7 @@ export interface FoundryTestIsolationFinding {
   importedName: string;
 }
 
-const TEST_ROOTS = [
-  'tools/foundry-ops/src',
-  'scripts/foundry-lab/__tests__',
-] as const;
+const TEST_ROOTS = ['tests', 'foundry-modules', 'tools'] as const;
 
 export function findUnsafeCreateLabConfigCalls(
   sourceText: string,
@@ -70,7 +67,7 @@ export async function scanFoundryTestIsolation(
   const walk = async (directory: string): Promise<void> => {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name);
-      if (entry.isDirectory()) await walk(path);
+      if (entry.isDirectory() && entry.name !== 'node_modules' && entry.name !== 'dist') await walk(path);
       else if (entry.isFile() && path.endsWith('.test.ts')) files.push(path);
     }
   };

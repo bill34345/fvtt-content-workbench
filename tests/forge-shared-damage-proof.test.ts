@@ -97,11 +97,12 @@ test('the saved real Ankheg reply completes the formal chain with no model calls
   const actor:any=(result.candidateResponse as any).result.artifact;
   const item=actor.items.find((item:any)=>item.name==='Bite');
   const activities=Object.values<any>(item.system.activities);
-  expect(activities.some(a=>a.roll?.formula==='1d20 + 5'||a.roll?.formula==='1d20+5')).toBe(true);
-  expect(activities.find(a=>a.type==='damage')?.damage.parts).toHaveLength(2);
+  expect(activities).toHaveLength(1);
+  expect(activities[0]).toMatchObject({type:'attack',attack:{bonus:'5',flat:true,type:{value:'melee',classification:'weapon'}},damage:{includeBase:false}});
+  expect(activities[0].damage.parts).toHaveLength(2);
   expect(item.system.description.value).toContain('escape DC 13');
   expect(item.system.description.value).toContain('with Advantage if the target is Grappled by the ankheg');
   expect(item.effects.flatMap((effect:any)=>effect.statuses)).toEqual(['grappled']);
   const grapple=item.effects.find((effect:any)=>effect.statuses.includes('grappled'));
-  expect(activities.filter(activity=>activity.effects?.some((link:any)=>link._id===grapple._id)).map(activity=>activity.flags.fvttJsonGenerator.sourceOperation.role)).toEqual(['damage']);
+  expect(activities.filter(activity=>activity.effects?.some((link:any)=>link._id===grapple._id)).map(activity=>activity.type)).toEqual(['attack']);
 });

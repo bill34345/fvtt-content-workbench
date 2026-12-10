@@ -208,6 +208,21 @@ describe('Marked source adaptation', () => {
     expect(handlers.has('ready')).toBe(false);
   });
 
+  test('registers a reloaded synthetic mark for its own native turn expiry', () => {
+    const f = fixture();
+    const handlers = new Map<string, Function>();
+    f.root.Hooks = { on: (name: string, fn: Function) => handlers.set(name, fn), once: () => {} };
+    f.root.game = { user: { isActiveGM: true } };
+    const registry = new Set();
+    f.root.CONFIG.ActiveEffect = { documentClass: { registry } };
+    const mark = { ...f.document, duration: { expiry: 'sourceStart' }, isExpiryTrackable: true };
+    const expired = { ...mark, isExpiryTrackable: false };
+    const unrelated = { ...mark, flags: {} };
+    registerMarkedAutomation(f.root, (error) => { throw error; });
+    handlers.get('canvasReady')!({ tokens: { placeables: [{ actor: { isToken: true, effects: [mark, expired, unrelated] } }] } });
+    expect([...registry]).toEqual([mark]);
+  });
+
   test('display-only generic messages do not require a damage target-descriptor namespace', () => {
     const f = fixture();
     const handlers = new Map<string, Function>();

@@ -42,7 +42,7 @@ v3准确读取了plutonium-cn与Scene Packer；血猎手/牧师/法师/种族/�
 
 ## 9月29日离线来源恢复进展
 
-新增本轮离线工具 `tools/foundry-ops/src/player-item-repair/recover-blood-hunter.mjs`，只读核原授权血猎手源文件的锁定SHA-256，复用正式源码的来源解析，与Next已安装canonical-package及identity-manifest的来源指纹对齐；按导入page/source/hash整组匹配，不用中文同名猜测。
+新增本轮离线工具 `recover-blood-hunter.mjs`（现由私有运维仓维护），只读核原授权血猎手源文件的锁定SHA-256，复用正式源码的来源解析，与Next已安装canonical-package及identity-manifest的来源指纹对齐；按导入page/source/hash整组匹配，不用中文同名猜测。
 
 [离线恢复回执](<F:/FoundryLab/foundry-v14/evidence/server-next-migration/player-item-repair-20260928/blood-hunter-source-recovery-20260929.json>)找到了血猎手7个授予引用中的5个确定来源：鲜血秘法、印记血咒、焦虑血咒、猩红仪式、烈焰血仪。武器精通在正式新包中是原生Trait/mastery升级配置，没有同一来源的独立feat；战斗风格对应正式包中的原生选择步骤，新增的fighting-style资格标记是另一个synthetic条目，不能偷换为原特性。两项原始来源已找到，但没有同一类型的直接替换文档。
 

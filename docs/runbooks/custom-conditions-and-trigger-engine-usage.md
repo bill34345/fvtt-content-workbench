@@ -6,7 +6,7 @@
 
 ## 启用与打开
 
-本地候选包位于 `foundry-modules/fvtt-trigger-engine/dist/fvtt-trigger-engine.zip` 和 `foundry-modules/fvtt-custom-conditions/dist/fvtt-custom-conditions.zip`。目前没有公开发布manifest地址；这些是本worktree的本地交付物。安装到其他实例前应核对版本兼容性与目标授权，不能直接覆盖正在使用的模块目录。
+Trigger Engine 候选包由私有仓 `I:\OpenCode\fvtt-gm-modules` 构建，详见该仓的 `foundry-modules/fvtt-trigger-engine/` 和离线工具手册。Custom Conditions 候选包由本仓构建，位于 `foundry-modules/fvtt-custom-conditions/dist/fvtt-custom-conditions.zip`。安装到其他实例前应核对版本兼容性与目标授权，不能直接覆盖正在使用的模块目录。
 
 安装两个独立模块，在世界的模块管理中启用 Trigger Engine 和 Custom Conditions，按提示重载页面。Custom Conditions依赖Trigger Engine；核心功能不要求Midi-QOL、DAE、Times Up或Effect Macro。
 

@@ -244,11 +244,13 @@ export async function verifyBloodHunterInstall(config: BloodHunterLabConfig): Pr
   assertBloodHunterLabPaths(config, paths);
   await assertZipMatchesModule(paths.zipPath, paths.buildRoot);
   const build = await inspectModuleTree(paths.buildRoot, config, true);
-  const installed = await inspectModuleTree(paths.destination, config, true);
+  const installed = await inspectModuleTree(paths.destination, config, true, { allowClosedPackLocks: true });
   const staticConsistent = compareModuleStaticFiles(build, installed);
   const manifestConsistent = compareManifestIdentity(build, installed);
   const packConsistent = comparePackDocuments(build, installed);
-  if (!staticConsistent || !manifestConsistent || !packConsistent) throw new Error('Installed Blood Hunter static files, manifest/identity, or LevelDB Item documents do not match the built module.');
+  if (!staticConsistent || !manifestConsistent || !packConsistent) {
+    throw new Error(`Installed Blood Hunter module differs from the build (staticConsistent=${staticConsistent}, manifestConsistent=${manifestConsistent}, packConsistent=${packConsistent}).`);
+  }
   return { action: 'install', apply: false, changed: false, destination: paths.destination, buildHash: build.hash, installHash: installed.hash, manifestConsistent, packConsistent, staticConsistent };
 }
 
@@ -259,7 +261,7 @@ async function rejectForeignOrUnsafeDestination(config: BloodHunterLabConfig, pa
   const markerStats = await lstat(markerPath).catch(() => undefined);
   if (!markerStats?.isFile() || markerStats.isSymbolicLink()) throw new Error(`Foreign same-ID Blood Hunter destination refused: ${paths.destination}`);
   const marker = await readJson(markerPath);
-  if (marker.owned !== true || marker.moduleId !== MODULE_ID || !['1.0.0', '1.1.0', '1.1.1', '1.1.2', '1.1.3', '1.1.4', MODULE_VERSION].includes(String(marker.version))) throw new Error(`Foreign same-ID Blood Hunter destination refused: ${paths.destination}`);
+  if (marker.owned !== true || marker.moduleId !== MODULE_ID || !['1.0.0', '1.1.0', '1.1.1', '1.1.2', '1.1.3', '1.1.4', '1.1.5', MODULE_VERSION].includes(String(marker.version))) throw new Error(`Foreign same-ID Blood Hunter destination refused: ${paths.destination}`);
   await assertNoLocksOrOccupancy(paths.destination);
 }
 
@@ -267,7 +269,7 @@ async function inspectOwnedDestination(config: BloodHunterLabConfig, paths: Bloo
   if (!(await exists(paths.destination))) return { exists: false };
   const rawHash = await hashDirectory(paths.destination);
   try {
-    return { exists: true, rawHash, inspection: await inspectModuleTree(paths.destination, config, true) };
+    return { exists: true, rawHash, inspection: await inspectModuleTree(paths.destination, config, true, { allowClosedPackLocks: true }) };
   } catch {
     // An owned destination may be from the pre-v14 writer (for example, the
     // old root-level !index layout). It is safe to replace only after the

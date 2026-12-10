@@ -39,9 +39,9 @@ export type { ProviderResponseEvidence, ProviderResponseEvidenceSink } from './p
 
 export const INTAKE_PROMPT_VERSIONS = {
   discover: 'monster-intake-discover-v2-source-lines',
-  extract: 'monster-intake-extract-v54-prompt-consolidation',
+  extract: 'monster-intake-extract-v55-bilingual-display-names',
   review: 'monster-intake-review-v37-consolidated-full-ir',
-  repair: 'monster-intake-repair-v44-prompt-consolidation',
+  repair: 'monster-intake-repair-v45-bilingual-display-names',
 } as const;
 
 export type MonsterIntakeProviderErrorCode =
@@ -703,7 +703,10 @@ function normalizeProjectionContainers(value:Record<string,unknown>,source:strin
     if(singleton){const named=Object.entries(singleton).filter(([,entry])=>asObject(entry)&&Array.isArray(asObject(entry)!.usageGroups));
       if(!singleton.featureName&&named.length){note('/creature/spellcasting','命名施法组容器已展开；原始容器保留。');creature.spellcasting=named.map(([name,entry])=>({...asObject(entry),featureName:asObject(entry)!.featureName??name}));}
       else creature.spellcasting=[singleton];}
-    creature.spellcasting=array(creature,'spellcasting','/creature/spellcasting').map((entry,index)=>{
+    const groups=array(creature,'spellcasting','/creature/spellcasting');
+    // Resolve catalog IDs before the legacy fallback treats bare strings as names.
+    inlineDeclaredSpellCatalogs(value);
+    creature.spellcasting=groups.map((entry,index)=>{
       const group=asObject(entry)??{description:typeof entry==='string'?entry:JSON.stringify(entry)};
       if(typeof group.featureName!=='string')group.featureName=`施法 ${index+1}`;
       if(typeof group.description!=='string')group.description='';
@@ -842,7 +845,6 @@ function normalizeDeclaredSpellIdentities(value:Record<string,unknown>,source:st
     if(!validateMonsterIntakeStructure(source,probe).blocking.some(finding=>finding.path==='/creature/spellcasting'||finding.path.startsWith('/creature/spellcasting/')))
       creature.spellcasting=probeCreature.spellcasting;
   }
-  inlineDeclaredSpellCatalogs(value);
   if(!Array.isArray(creature?.spellcasting))return;
   const groups=creature.spellcasting.map(asObject).filter((group):group is Record<string,unknown>=>!!group);
   const groupIds=new Set(groups.flatMap(group=>typeof group.groupId==='string'?[group.groupId]:[]));

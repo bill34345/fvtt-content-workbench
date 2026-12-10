@@ -2,6 +2,9 @@ import { legacyIconIdentity, legacyUrlIdentity, type LegacyIconIdentity, type Le
 import { chooseCurses, validateCurseSelection, type CurseSelection } from './curse-specialist.ts';
 import { applyMarkedDamage, registerMarkedAutomation } from './marked-curse.ts';
 import { registerCastigationAutomation } from './castigation.ts';
+import { registerSunderingDamage } from './sundering-damage.ts';
+import { registerExorcist } from './exorcist.ts';
+import { adoptCrimsonRiteActivities, migrateCrimsonRites, previewCrimsonRiteMigrations, registerCrimsonRiteCost } from './crimson-rite-cost.ts';
 export type { CurseChoice, CurseSelection } from './curse-specialist.ts';
 
 const MODULE_ID = 'fvtt-blood-hunter-2024';
@@ -194,7 +197,37 @@ export function registerBloodHunterAutomation(root: Root = globalThis): void {
   const local = (userId?: string) => !userId || userId === root.game.user.id;
   const sync = (weapon: Document) => syncDawnWeapon(weapon).catch(report);
   registerMarkedAutomation(root, report);
+  registerSunderingDamage(root, report);
   registerCastigationAutomation(root, report);
+  registerExorcist(root, report);
+  registerCrimsonRiteCost(root, report);
+  const muddledMindActivity = 'bb8a8e1aafe835bb';
+  const prepareMuddledMind = (effect: Document, changes: Document = {}) => {
+    if (effect.parent?.documentName !== 'Actor') return;
+    const origin = changes.system?.origin?.activity ?? effect.system?.origin?.activity;
+    const activity = origin && root.fromUuidSync(origin, { strict: false });
+    if (activity?.id !== muddledMindActivity || activity.item.system.identifier !== 'blood-curse-of-the-muddled-mind') return;
+    const durations: string[] = changes.flags?.dae?.specialDuration ?? effect.flags?.dae?.specialDuration ?? [];
+    // DAE's Constitution expiry also fires for saves unrelated to concentration.
+    return {
+      'flags.dae.specialDuration': durations.filter(duration => duration !== 'isSave.con'),
+      [`flags.${MODULE_ID}.consumeOnConcentration`]: true,
+    };
+  };
+  hooks.on('preCreateActiveEffect', (effect: Document) => {
+    const patch = prepareMuddledMind(effect);
+    if (patch) effect.updateSource(patch);
+  });
+  hooks.on('preUpdateActiveEffect', (effect: Document, changes: Document) => {
+    const patch = prepareMuddledMind(effect, changes);
+    if (patch) for (const [path, value] of Object.entries(patch)) root.foundry.utils.setProperty(changes, path, value);
+  });
+  hooks.on('dnd5e.rollConcentration', (rolls: Document[], { subject }: Document) => {
+    if (!rolls.length || !subject?.isOwner) return;
+    for (const effect of subject.effects) {
+      if (effect.active && effect.getFlag(MODULE_ID, 'consumeOnConcentration')) void effect.delete().catch(report);
+    }
+  });
   hooks.on('midi-qol.preTargeting', ({ activity }: Document) => prepareCurseConsumption(activity));
   // Native use reads the Activity again after configuration and scaling, then consumes these prepared targets.
   hooks.on('dnd5e.preActivityConsumption', (activity: Document) => prepareCurseConsumption(activity, { updateCloneSource: false }));
@@ -217,6 +250,9 @@ export function registerBloodHunterAutomation(root: Root = globalThis): void {
       syncDawnWeapon, dawnDamageBonus: (args: any) => dawnDamageBonus(args, root), learnedCurseActivities,
       applyMarkedDamage: (args: any) => applyMarkedDamage(args, root),
       useCurseSpecialist: (activity: Document, selection?: CurseSelection) => useCurseSpecialist(activity, selection, root),
+      previewCrimsonRiteMigrations,
+      migrateCrimsonRites: (actor: Document, itemIds: string[]) => migrateCrimsonRites(actor, itemIds, root),
+      adoptCrimsonRiteActivities: (actor: Document, itemId: string, sourceId: string) => adoptCrimsonRiteActivities(actor, itemId, sourceId, root),
       previewFeaturePresentation: async (actor: Document) => { const data = await presentation(); return previewFeaturePresentation(actor, data.documents, data.index); },
       refreshFeaturePresentation: async (actor: Document, approved: FeaturePresentationUpdate[]) => { const data = await presentation(); return refreshFeaturePresentation(actor, approved, data.documents, root, data.index); },
     };

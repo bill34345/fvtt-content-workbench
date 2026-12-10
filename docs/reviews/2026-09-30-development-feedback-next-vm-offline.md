@@ -24,7 +24,7 @@
 
 ## 本增量与实际链路
 
-复用现有内核的绝对路径／junction 防护、工作树身份、预检、一次离线执行、文件原件／摘要与恢复；新增明确的只读来源绑定和模块 adapter。[具体操作](../../tools/foundry-ops/README.zh-CN.md#第二个消费者vision5e--item-macro-离线接入)与[最小请求](../templates/development-feedback-batch-request.example.json)可直接查阅。
+复用现有内核的绝对路径／junction 防护、工作树身份、预检、一次离线执行、文件原件／摘要与恢复；新增明确的只读来源绑定和模块 adapter。现行步骤见[开发反馈流程](../runbooks/development-feedback-loop.md)，本轮请求格式见[最小请求](../templates/development-feedback-batch-request.example.json)。
 
 `prepare-batch` 自动填写所有机器字段与源身份；`ready` 的 scope 仅为本地文件检查，`ready-batch` 单独拒绝运行派发。`capture-receipt` 自动绑定两套 dispatch／合同身份并保留 UTF-8 原生字节；`import-receipt` 拒绝错目标／候选／批次／revision／哈希，重复结果保持同一 receiptId，部分文件已写时只读核对并补齐摘要，不覆盖不同原件。没有通用调度器、浏览器 harness 改写或实际安装入口。
 

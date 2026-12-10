@@ -8,6 +8,8 @@
 
 双击根目录的 [工具手册.html](工具手册.html)，从“开始使用”选择入口，并在“版本与兼容性”核对目标。页面提供按用途的目录、全文搜索、操作步骤、本页导航、命令和可展开的离线原始说明，阅读无需联网或启动服务。建议收藏 master 工作区里的文件；单独复制出去的文件是版本快照。
 
+Trigger Engine、Suite Console、Session Monitor 等 14 个通用 GM 模块由私有仓 `I:\OpenCode\fvtt-gm-modules` 维护。到该仓查看模块源码、构建和测试命令，或双击该仓根目录的 `工具手册.html` 查阅使用说明。
+
 新功能或用户可见行为变化应在同一分支更新工具说明，人工核对后重新生成页面，与功能一起合并到 master。`bun run handbook:check` 已纳入完整仓库门禁。维护命令、核对记录和合并后步骤见 [手册维护流程](docs/runbooks/handbook-maintenance.md)。
 
 ## 支持范围
@@ -274,13 +276,11 @@ bun run src/index.ts `
 
 带法术清单的 AI Intake Actor 会保持便携：项目生成阶段只写入带来源证据的法术清单，并将状态标为 `pending`；不会写占位 Spell、世界内 UUID 或本机 Compendium UUID。把 Actor JSON 正常导入 Foundry 后，由目标世界模块扫描所有已启用且当前 GM 可读取的 Item Compendium，完成实际法术选择和水合。
 
-当前解析器只支持 Foundry `14.364` / dnd5e `5.3.3`。匹配规则是精确身份优先：存在同名且事实一致的 2024 法术时只能选择 2024；只有不存在同键 2024 候选项时，才允许使用带明确报告的唯一 2014 回退。模糊、冲突、缺失或人工修改都会进入检查，不会部分写入。
+旧版 `14.364` / `5.3.3` 配对仍有独立的历史验收。匹配规则是精确身份优先：存在同名且事实一致的 2024 法术时只能选择 2024；只有不存在同键 2024 候选项时，才允许使用带明确报告的唯一 2014 回退。模糊、冲突、缺失或人工修改都会进入检查，不会部分写入。
 
 ```powershell
-bun run foundry:lab spell-resolver build
-bun run foundry:lab spell-resolver install --apply
-bun run foundry:lab spell-resolver verify-install
-bun run foundry:lab spell-resolver prepare-world --world=fvtt-v14-module-matrix --apply
+bun run build:spell-resolver
+bun run verify:spell-resolver-install
 ```
 
 模块源码、构建和本地安装工具统一位于 [`foundry-modules/monster-spell-resolver/`](foundry-modules/monster-spell-resolver/README.zh-CN.md)。普通使用、升级、卸载、诊断和安全边界见 [`docs/foundry-spell-resolver-install.zh-CN.md`](docs/foundry-spell-resolver-install.zh-CN.md)。模块不支持 Foundry v12、生产世界自动安装或全世界批量迁移。
@@ -371,8 +371,8 @@ bun run audit:anti-overfit
 # Actor 来源对照
 bun run verify:actor -- "path/to/source.md" "path/to/actor.json"
 
-# Foundry Lab 单元测试
-bun run test:foundry-lab
+# 本仓 Foundry Lab 配置测试
+bun run test:foundry-lab-config
 ```
 
 测试、JSON 可解析、文件存在和命令退出 0 都只是机械验证。生成结果只有在按照 [`docs/generated-actor-verification.md`](docs/generated-actor-verification.md) 核对身份、数值、动作、豁免、效果、施法、自动化和来源覆盖后，才可以声明正确。
@@ -389,6 +389,5 @@ bun run test:foundry-lab
 
 - [`docs/manual.md`](docs/manual.md)：以 v12 为主的旧版详细手册；涉及版本时以本 README 和 `AGENTS.md` 为准，也包含 AI Intake、便携施法者和兼容纯文本命令说明。
 - [`docs/generated-actor-verification.md`](docs/generated-actor-verification.md)：生成 Actor 的强制语义验收清单。
-- [`tools/foundry-ops/README.zh-CN.md`](tools/foundry-ops/README.zh-CN.md)：Foundry 本地测试、离线审计、生产只读盘点的统一入口、权限分类与外部配置说明。
-- [`scripts/foundry-lab/README.md`](scripts/foundry-lab/README.md)：旧 Foundry Lab 命令的兼容说明和详细操作手册。
+- [Foundry 环境维护](docs/runbooks/foundry-environment-maintenance.md)说明本地 Lab、MCP 与私有运维仓的入口。
 - [`docs/acceptance/foundry-v14-module-compatibility.md`](docs/acceptance/foundry-v14-module-compatibility.md)：模组矩阵、已知冲突和生产世界抽样证据。

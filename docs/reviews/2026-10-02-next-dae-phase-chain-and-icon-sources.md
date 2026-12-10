@@ -1,5 +1,7 @@
 # ServerNext 五项收尾：DAE阶段链候选与图标来源
 
+本文记录历史候选及其证据名称，后续维护和验收在对应的补丁与运维仓开展。维护入口见 [Foundry 源码归属](../runbooks/foundry-environment-maintenance.md#源码归属)。
+
 日期：2026-10-02。用户最新明确要求先处理五组剩余工作，非付费模块以没有新增报错为验收，不追加所有玩法；付费包不由本任务验证，原未启用项确认后排除，六个暂停项目保持暂停。当前总状态只在[唯一总表](../plan/server-next-migration-handoff-20260927.md)维护。
 
 ## DAE当前候选
@@ -10,7 +12,7 @@
 
 9项源码契约检查执行精确Core14.368／dnd5e6.0.5方法体，覆盖+1标记、false条件、效果抑制、错误阶段、legacy derived-key阶段修正、phaseStamped选择、明确非默认phase、skipConditions及disabled/ATL原路径。源输入从不可改写的原发行ZIP读取，安装后不会把修补再套到已修文件；不复制Core源码进仓库，不操作世界或LevelDB。安全入口 `bun run --cwd foundry-modules/server-next-external-candidates test:dae`，9 PASS。首次代码检查与后来修正不可变fixture读取后的检查分别有记录，非重复累加测试数。
 
-代码位于[DAE候选说明](../../foundry-modules/server-next-external-candidates/dae/README.md)。candidate使用版本 `14.0.14+servernext.1`、本地标题和来源metadata，移除官方自动更新URL，保留作者／来源字段。原release ZIP保留作构建输入，不是安装或世界备份。
+代码位于「DAE候选说明」。candidate使用版本 `14.0.14+servernext.1`、本地标题和来源metadata，移除官方自动更新URL，保留作者／来源字段。原release ZIP保留作构建输入，不是安装或世界备份。
 
 ## 安装、服务与当前接受层
 
@@ -38,7 +40,7 @@
 
 完整11路径替代：battle-gear→Core item-bag；phb-cleric→holy-shield；phb-wizard→book；family-tree（Swim Speed引用）→waterfall；farmer（背景／特性引用）→mystery-man；laurels（血猎手）→skull；skills→d20；fairy-wand→lightning；mailed-fist→fire；mighty-force与sword-brandish→独立同名SVG。明确为缺失图的可用替代，不宣称原职业插画／原SVG复原。所有Core图片只引用原URL，不复制分发。
 
-修复源在[icons说明](../../foundry-modules/server-next-external-candidates/icons/README.md)：全量目标ID/name/旧img先核、11目的资源字节先核，正常文档API仅img更新，完整owner来源diff只允许精确图片与受限版本／修改metadata叶子，不忽略全部stats／flags／system。保留测试Actor拒绝，世界Actor/Item完整ID保持，失败保存partial不整批重放。正常重载另用只读Macro核73引用，两个明确图片实例作UI观察；实际行为／清理仍待callback。
+修复源在「icons说明」：全量目标ID/name/旧img先核、11目的资源字节先核，正常文档API仅img更新，完整owner来源diff只允许精确图片与受限版本／修改metadata叶子，不忽略全部stats／flags／system。保留测试Actor拒绝，世界Actor/Item完整ID保持，失败保存partial不整批重放。正常重载另用只读Macro核73引用，两个明确图片实例作UI观察；实际行为／清理仍待callback。
 
 图标文件合同9f485714-c852-4215-920a-9e5ab303756b为最初文件检查；后按Core明确managed metadata约束修正候选，290e7280-e048-445e-8f81-af3eaa15b864仅prepare未execute，保留其状态。最后含只读重载源码的新合同39e8f9b0-bae2-4cd3-9c57-cc5fbd66c4a8完成闭环，收据2433ae43-cfdb-43da-8ff3-4edbb220e839。运行图片合同a083a6f0-1d4c-49c4-a9c8-b9376103675d/revision1才是实际世界写入出口；文件通过不提前接受图片修复。
 

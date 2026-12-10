@@ -42,22 +42,23 @@ async function generated(stage=false,damage=false,pool=false,shape:'op'|'gm'|'fl
 const stageOf=(item:any)=>Object.values<any>(item.system.activities).find(activity=>activity.flags?.fvttJsonGenerator?.sourceConditionStage);
 
 describe('five mechanisms consumer verification',()=>{
-  test('a no-damage GM hit retains valid templates in both real verifiers',async()=>{
+  test('a no-damage Attack retains valid templates in both real verifiers',async()=>{
     const result=await generated();
     const checked=verifyMonsterIntake(result.source,result.analysis.ir!,result.markdown,result.actor);
     expect(checked.findings.filter(finding=>/GM_ATTACK_IDENTITY_DRIFT|SOURCE_OPERATION_STATUS_DRIFT|CONDITION_LINK_DRIFT/u.test(finding.code))).toEqual([]);
     expect(verifyGeneratedDocument({canonical:result.canonical,output:result.actor,target:'14',effectProfile:'core'}).diagnostics.filter(finding=>/CONDITION_LIFECYCLE_INVALID/u.test(finding.code))).toEqual([]);
   });
-  test('an attack with damage still cannot apply a second copy from its attack roll',async()=>{
+  test('an attack with damage cannot link its hit effect twice',async()=>{
     const result=await generated(false,true),actor=structuredClone(result.actor),item=actor.items.find((entry:any)=>entry.name==='阶段载体 Stage Carrier');
-    const roll=Object.values<any>(item.system.activities).find(activity=>activity.flags.fvttJsonGenerator.sourceOperation.role==='attack-roll');
-    roll.effects=[{_id:item.effects[0]._id}];
-    expect(verifyMonsterIntake(result.source,result.analysis.ir!,result.markdown,actor).findings.some(finding=>finding.code==='ACTOR_GM_ATTACK_IDENTITY_DRIFT')).toBe(true);
+    const [attack]=Object.values<any>(item.system.activities);
+    expect(attack.effects).toEqual([{_id:item.effects[0]._id}]);
+    attack.effects.push({_id:item.effects[0]._id});
+    expect(verifyMonsterIntake(result.source,result.analysis.ir!,result.markdown,actor).findings.some(finding=>finding.code==='ACTOR_SOURCE_OPERATION_STATUS_DRIFT')).toBe(true);
   });
-  test('a no-damage roll cannot borrow another operation template',async()=>{
+  test('a no-damage Attack cannot borrow another operation template',async()=>{
     const result=await generated(),actor=structuredClone(result.actor),item=actor.items.find((entry:any)=>entry.name==='阶段载体 Stage Carrier');
     item.effects[0].flags.fvttJsonGenerator.sourceOperationId='foreign-operation';
-    expect(verifyMonsterIntake(result.source,result.analysis.ir!,result.markdown,actor).findings.some(finding=>finding.code==='ACTOR_GM_ATTACK_IDENTITY_DRIFT')).toBe(true);
+    expect(verifyMonsterIntake(result.source,result.analysis.ir!,result.markdown,actor).findings.some(finding=>finding.code==='ACTOR_SOURCE_OPERATION_STATUS_DRIFT')).toBe(true);
   });
   test('a source-proven GM stage is excluded from source-operation counting only after validation',async()=>{
     const result=await generated(true);expect(stageOf(result.item)).toBeDefined();

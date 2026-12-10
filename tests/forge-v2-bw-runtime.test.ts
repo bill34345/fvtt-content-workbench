@@ -143,6 +143,7 @@ for(const shape of [
   {type:'近战攻击',header:'Melee Attack Roll: +6, reach 0 ft.',reach:0,range:null,long:null,target:null},
   {type:'远程攻击',header:'Ranged Attack Roll: +6, range 30/60 ft., one object.',reach:null,range:30,long:60,target:'one object'},
   {type:'近战武器攻击',header:'Melee Weapon Attack: +6 to hit, reach 5 ft., one creature.',reach:5,range:null,long:null,target:'one creature'},
+  {type:'远程法术攻击',header:'Ranged Spell Attack: +6 to hit, range 60 ft., one creature.',reach:null,range:60,long:null,target:'one creature'},
   {type:'近战攻击',header:'Melee Attack Roll: +6, reach 5 ft., one creature.',reach:5,range:null,long:null,target:'one creature',uses:2},
 ] as const)test('neutral/native outgoing half branches reach formal generation without doubled damage: '+shape.type+('uses'in shape?' limited daily':''),async()=>{
   const name=damageUpgrade.case.creature.identity.name;
@@ -155,18 +156,18 @@ for(const shape of [
     const analysis=analyzeBrowserActorIntakeDraft(input,ir,provider);expect(analysis.status).toBe('ready_to_generate');
     const generated=await generateBrowserActorIntakeCandidate(input,analysis,provider);expect(generated.status).toBe('ready_for_gm_review');
     const actor=generated.actorProjection as any,items=actor.items.filter((i:any)=>i.flags?.fvttJsonGenerator?.manualRule?.sourceOperations),activities=items.flatMap((i:any)=>Object.values<any>(i.system.activities));
-    const neutral=shape.type!=='近战武器攻击';
-    expect(activities).toHaveLength(neutral?2:1);
+    const neutral=shape.type==='近战攻击'||shape.type==='远程攻击';
+    expect(activities).toHaveLength(1);
     expect(activities.filter((a:any)=>a.damage?.parts?.length)).toHaveLength(1);
     const damage=activities.find((a:any)=>a.damage?.parts?.length)!;
+    expect(damage).toMatchObject({type:'attack',attack:{bonus:'6',flat:true,type:{value:shape.range?'ranged':'melee',classification:shape.type.includes('法术')?'spell':'weapon'}}});
     expect(damage.damage.parts).toHaveLength(1);expect(damage.damage.parts[0]).toMatchObject({number:1,denomination:8,bonus:'3'});
     expect(damage.flags.fvttJsonGenerator.sourceOperation.damageAdjustment.multiplier).toBe(0.5);
     expect(items[0].system.description.value).toContain('Bloodied');expect(items[0].system.description.value).toContain('escape DC 18');
     if(neutral){
-      const roll=activities.find((a:any)=>a.type==='utility')!;
-      expect(roll.roll).toEqual({formula:'1d20+6',name:'GM辅助攻击检定',prompt:true,visible:false});
-      expect(roll.attack).toBeUndefined();expect(roll.range.value).toBe(String(shape.range??shape.reach));
-      expect(damage.activation.type).toBe('special');expect(damage.consumption.targets).toEqual([]);
+      const roll=activities[0]!;
+      expect(roll).toMatchObject({type:'attack',attack:{bonus:'6',flat:true,type:{value:shape.range?'ranged':'melee',classification:'weapon'}}});
+      expect(roll.range).toMatchObject({override:true,value:String(shape.range??shape.reach),units:'ft',special:shape.long?`远射程 ${shape.long} 尺`:''});
       expect(roll.target.affects.type).toBe(shape.target==='one object'?'object':shape.target==='one creature'?'creature':'any');
       if('uses'in shape){expect(roll.consumption.targets).toHaveLength(1);expect(roll.consumption.targets[0].value).toBe('1');expect(items[0].system.uses.max).toBe('2');}
     }
@@ -176,20 +177,25 @@ for(const shape of [
     ]){
       const corrupt=structuredClone(actor);mutate(corrupt);expect(verifyMonsterIntake(text,ir,generated.markdown!,corrupt,request.candidate).findings.some(f=>f.blocking)).toBe(true);
     }
-    if(neutral){const corrupt=structuredClone(actor),roll=corrupt.items.flatMap((i:any)=>Object.values<any>(i.system.activities)).find((a:any)=>a.roll);roll.roll.formula='1d20+99';expect(verifyMonsterIntake(text,ir,generated.markdown!,corrupt,request.candidate).findings.some(f=>f.blocking)).toBe(true);}
+    if(neutral){const corrupt=structuredClone(actor),roll=corrupt.items.flatMap((i:any)=>Object.values<any>(i.system.activities)).find((a:any)=>a.type==='attack');roll.attack.bonus='99';expect(verifyMonsterIntake(text,ir,generated.markdown!,corrupt,request.candidate).findings.some(f=>f.blocking)).toBe(true);}
+    if(shape.long){
+      const corrupt=structuredClone(actor),attack=corrupt.items.flatMap((i:any)=>Object.values<any>(i.system.activities)).find((a:any)=>a.type==='attack');
+      attack.range.special='';
+      expect(verifyMonsterIntake(text,ir,generated.markdown!,corrupt,request.candidate).findings.some(f=>f.code==='ACTOR_SOURCE_OPERATION_ATTACK_DRIFT')).toBe(true);
+    }
     if(neutral)for(const [check,mutate] of [
       ['spell-slot',(a:any)=>{a.consumption.spellSlot=true;}],['scaling',(a:any)=>{a.consumption.scaling.allowed=true;}],
       ['area',(a:any)=>{a.target.template={type:'sphere',size:'30',units:'ft'};}],['source-target-count',(a:any)=>{a.target.affects.count='99';}],
       ['override',(a:any)=>{a.target.override=false;}],['classification',(a:any)=>{a.flags.fvttJsonGenerator.sourceOperation.attackClassification='weapon';}],
     ] as Array<[string,(activity:any)=>void]>){
-      const corrupt=structuredClone(actor),damage=corrupt.items.flatMap((i:any)=>Object.values<any>(i.system.activities)).find((a:any)=>a.type==='damage');mutate(damage);
+      const corrupt=structuredClone(actor),damage=corrupt.items.flatMap((i:any)=>Object.values<any>(i.system.activities)).find((a:any)=>a.type==='attack');mutate(damage);
       // A quantity inferred from prose belongs to the explicit source audit;
       // the remaining mutations violate the default structural projection.
       if(check==='source-target-count'){
         expect(Object.hasOwn(op,'targetCount')).toBe(false);expect(Object.hasOwn(op.attack!,'targetCount')).toBe(false);
         expect(auditMonsterIntakeSourceProjection(text,ir,generated.markdown!,actor,request.candidate).findings.filter(f=>f.code==='ACTOR_SOURCE_OPERATION_TARGET_DRIFT')).toEqual([]);
         expect(auditMonsterIntakeSourceProjection(text,ir,generated.markdown!,corrupt,request.candidate).findings.some(f=>f.blocking&&f.code==='ACTOR_SOURCE_OPERATION_TARGET_DRIFT')).toBe(true);
-      }else expect(verifyMonsterIntake(text,ir,generated.markdown!,corrupt,request.candidate).findings.some(f=>f.blocking),'neutral damage follow-up mutation '+check).toBe(true);
+      }else expect(verifyMonsterIntake(text,ir,generated.markdown!,corrupt,request.candidate).findings.some(f=>f.blocking),'native unclassified attack mutation '+check).toBe(true);
     }
   },form=>Object.assign(form.动作[0],{...('uses'in shape?{使用次数:shape.uses,恢复方式:'day'}:{}),攻击:{类型:shape.type,命中加值:6,触及尺:shape.reach,射程尺:shape.range,远射程尺:shape.long,目标数量:1,目标限制:shape.target},
     伤害:[{公式:'1d8+3',伤害类型:'piercing',生效条件:'自身未处于Bloodied时',倍率:1,成功时倍率:null},{公式:'1d8+3',伤害类型:'piercing',生效条件:'自身处于Bloodied时',倍率:0.5,成功时倍率:null}],特殊规则:'自身处于Bloodied时本次造成的伤害减半；目标被擒抱，逃脱DC18。'}));

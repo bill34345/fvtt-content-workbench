@@ -30,7 +30,7 @@
 
 ## 实施记录
 
-- 工具源码位于 `tools/foundry-ops/src/player-item-repair/`：纯修复逻辑、运行面板、初始为空的审查映射、构建器及测试。该工具仅用于本轮诊断/修复，不注册模块或公共API。
+- 修复工具源码现由私有运维仓维护：纯修复逻辑、运行面板、初始为空的审查映射、构建器及测试。该工具仅用于本轮诊断/修复，不注册模块或公共API。
 - `bun run test:foundry-ops`：323 pass / 0 fail，包含本轮14项来源、边界、漂移、纯差异及检查版运行测试。`bun run typecheck:tools` 通过；JS检查面板另通过实际打包与无世界数据的执行测试。
 - 构建产物：`F:\FoundryLab\foundry-v14\evidence\server-next-migration\player-item-repair-20260928\repair-macro.json` 和 `repair-macro.js`；命令体SHA-256 `f18880cdfd187b63d3d21c757583d99effd0efbc02147ee6c4820218f384dfa2`。初始 `approval.actors=[]`，即使直接触发apply处理函数也拒绝玩家资料写入。
 - 先派发一次只读取数，取得8件（含保留样本）的必要诊断字段后由父任务审查。未知/付费源包不自动打开；来源不明的项保持阻塞。后续应用版需另填精确来源、内容核对证据和前置哈希，再重新测试构建。

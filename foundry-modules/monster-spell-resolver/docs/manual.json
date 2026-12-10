@@ -22,7 +22,7 @@
     },
     {
       "title": "解析带清单的 Actor",
-      "text": "在带有效 spellManifest 的 Actor 目录条目中使用标题栏或右键菜单的“解析或重新解析法术”；创建或更新这类 Actor 时也可能由模块排队处理。普通无 manifest Actor 不会被扫描。"
+      "text": "在带有效 spellManifest 的 Actor 目录条目中使用标题栏或右键菜单的“解析或重新解析法术”；创建或更新这类 Actor 时也可能由模块排队处理。匹配的法术来源已有中英文名称时，角色卡的施法按钮沿用该双语名。普通无 manifest Actor 不会被扫描。"
     },
     {
       "title": "处理人工检查",

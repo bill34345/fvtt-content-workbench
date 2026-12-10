@@ -1,5 +1,7 @@
 # 10个外部模块：官方状态与本地适配可行性（2026-09-29）
 
+本文记录历史候选及其证据名称，后续维护和验收在对应的补丁与运维仓开展。维护入口见 [Foundry 源码归属](../runbooks/foundry-environment-maintenance.md#源码归属)。
+
 这是有日期的来源调查，不是第二份进度清单。当前决定只在[唯一迁移入口](../plan/server-next-migration-handoff-20260927.md)维护。目标Foundry14.368/dnd5e6.0.2；下述调查完成时未安装、未改世界、未发Issue/PR。随后新主任务的首批固定源码/构建/安装证据见文末，当前验收状态仍只维护唯一入口。
 
 ## 查询方法及纠错
@@ -77,6 +79,6 @@
 
 新主任务01a0ec3b-9fad-72a0-9869-c6f58a0220b6通过官方GitHub API刷新CE/Droppables/Clocks及三个依赖的完整正式release和资产。三主包版本/digest未变；依赖现有socketlib v1.1.4、lib-dfreds-ui-extender2.5.0、lib-dfreds-migrations1.0.4与正式ZIP逐文件一致，没有替换依赖。
 
-固定commit、源码ZIP及正式资产SHA-256、完整release正文在[upstream-lock.json](../../foundry-modules/server-next-external-candidates/upstream-lock.json)。本地修复与重建说明见[候选README](../../foundry-modules/server-next-external-candidates/README.md)：Droppables固定模块ID字符串并按上游TypeScript/Vite生产流程构建6.2.1+servernext.1；Clocks单处gsap.fromTo改Element.animate，移除失效scripts项，按源码打包1.3.3+servernext.1。保留MIT许可，两个本地manifest显式标版本/标题并移除官方更新URL；未冒充未修改的官方发行包。
+固定commit、源码ZIP及正式资产SHA-256、完整release正文在「upstream-lock.json」。本地修复与重建说明见「候选README」：Droppables固定模块ID字符串并按上游TypeScript/Vite生产流程构建6.2.1+servernext.1；Clocks单处gsap.fromTo改Element.animate，移除失效scripts项，按源码打包1.3.3+servernext.1。保留MIT许可，两个本地manifest显式标版本/标题并移除官方更新URL；未冒充未修改的官方发行包。
 
 `npm run build`通过；候选`npm test`4/4通过，覆盖实际构建产物namespace注册/读写、原生动画只作用新clock、持久Macro部分创建失败后的精确恢复、误目标/外来ID拒绝。包声明资源检查通过。9/29 16:27三个候选在离线Next完成安装及逐文件SHA-256对账，证据见[install-receipt.json](<F:/FoundryLab/foundry-v14/evidence/server-next-migration/external-first-20260929/install-receipt.json>)；安装前后无Next进程/30002监听、世界LOCK可独占只读打开，Mirror30001/PID43716保持不变。以上仅证明来源、构建、安装与离线工具行为，不证明实际客户端/拖拽/玩家可见性；这些由同批Chrome契约承接。

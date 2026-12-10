@@ -44,6 +44,15 @@ export function verifyMonsterProjectionPreservation(
     }
   }
   const items = records(projection.items);
+  if (/\p{Script=Han}/u.test(creature.identity.name)) {
+    const names = [projection.name, ...items.map(item => item.name)];
+    for (const [index, name] of names.entries()) {
+      if (typeof name === 'string' && !/\p{Script=Han}[^\r\n]*[ \t]+\p{Script=Latin}/u.test(name)) {
+        const path = index === 0 ? '/creature/identity/name' : `/actor/items/${index - 1}/name`;
+        add('BILINGUAL_DISPLAY_NAME_MISSING', path, `「${name}」缺少完整的中文 English 显示名，请核对名称。`);
+      }
+    }
+  }
   const nativeResistance=legendaryResistanceBinding(creature);
   for (const section of sections) for (const [index, feature] of (creature[section] ?? []).entries()) {
     const path = `/creature/${section}/${index}`;

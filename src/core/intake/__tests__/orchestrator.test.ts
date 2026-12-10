@@ -1529,7 +1529,7 @@ describe('AI monster intake orchestrator', () => {
     const actorPath = first.creatures[0]!.actorPath!;
     const actor = JSON.parse(readFileSync(actorPath, 'utf-8'));
     actor.items.push({
-      name: 'User-added harmless feature',
+      name: '用户添加的无害特性 User-added harmless feature',
       type: 'feat',
       system: { description: { value: 'Not represented by this intake source.' }, activities: {} },
       effects: [],
@@ -1550,7 +1550,7 @@ describe('AI monster intake orchestrator', () => {
       code: 'TARGET_CONFLICT',
       message: expect.stringContaining('/items'),
     }));
-    expect(JSON.parse(readFileSync(actorPath, 'utf-8')).items.some((item: any) => item.name === 'User-added harmless feature')).toBe(true);
+    expect(JSON.parse(readFileSync(actorPath, 'utf-8')).items.some((item: any) => item.name === '用户添加的无害特性 User-added harmless feature')).toBe(true);
 
     const decisionsPath = join(blocked.runPath, 'decisions.json');
     writeFileSync(decisionsPath, JSON.stringify({
@@ -1561,7 +1561,7 @@ describe('AI monster intake orchestrator', () => {
     const resumed = await resumeMonsterIntake(blocked.runPath, decisionsPath, new RatWarlockProvider(), paths.vaultPath);
 
     expect(resumed.status).toBe('succeeded');
-    expect(JSON.parse(readFileSync(actorPath, 'utf-8')).items.some((item: any) => item.name === 'User-added harmless feature')).toBe(false);
+    expect(JSON.parse(readFileSync(actorPath, 'utf-8')).items.some((item: any) => item.name === '用户添加的无害特性 User-added harmless feature')).toBe(false);
   });
 
   test('blocks reuse when the published caster JSON has only a premature Cast Activity', async () => {

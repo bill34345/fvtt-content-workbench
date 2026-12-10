@@ -1,3 +1,5 @@
+import { GitCommandError, requireGitText, runGitCommand } from './gitCommand';
+
 export type RepositoryHygieneRule =
   | 'disposable-generated-output'
   | 'generated-backup'
@@ -5,6 +7,8 @@ export type RepositoryHygieneRule =
   | 'local-workspace-state'
   | 'agent-tool-state'
   | 'private-operations-state'
+  | 'migrated-private-artifact'
+  | 'private-operations-reference'
   | 'upstream-reference-cache'
   | 'generated-local-media'
   | 'local-content-workspace'
@@ -27,6 +31,9 @@ export interface RepositoryHygieneExecutionResult {
 
 export interface RepositoryHygieneDependencies {
   collectTrackedPaths?: () => string[];
+  collectPrivateReferencePaths?: () => string[];
+  repositoryRoot?: string;
+  treeIsh?: string;
 }
 
 const RULE_MESSAGES: Record<RepositoryHygieneRule, string> = {
@@ -35,6 +42,8 @@ const RULE_MESSAGES: Record<RepositoryHygieneRule, string> = {
   'runtime-manifest': 'The sync manifest is machine-local workflow state and must be regenerated locally.',
   'local-workspace-state': 'Obsidian application, plugin, and workspace state is local tooling and must not be tracked.',
   'agent-tool-state': 'Agent-specific settings, plans, logs, and scratch state do not belong in the project repository.',
+  'migrated-private-artifact': 'This migrated Foundry material belongs in its private repository.',
+  'private-operations-reference': 'Use the public operations guide instead of private tool paths or endpoints.',
   'private-operations-state': 'Machine-specific production targets, handoffs, and maintenance scripts must stay in ignored operator storage.',
   'upstream-reference-cache': 'Large upstream/API mirrors are local reference caches; track only their small provenance and version locks.',
   'generated-local-media': 'Generated image candidates are local review artifacts until explicitly promoted with provenance.',
@@ -57,6 +66,30 @@ const TRACKED_SPECIES_ACCEPTANCE_ARTIFACT = /^obsidian\/[^/]+\/output\/species\/
 // explicit target directory. Do not allow arbitrary versions or nested output.
 const TRACKED_NEXT_SPECIES_ACCEPTANCE_ARTIFACT = /^obsidian\/[^/]+\/output\/species\/v14-368\/(?!accepted-ledger\.json$)[a-z0-9]+(?:-[a-z0-9]+)*\.json$/;
 
+const MIGRATED_FOUNDRY_DIRECTORIES = [
+  'tools/foundry-ops',
+  'tools/foundry-mcp',
+  'tools/crystalbleed-v12',
+  'foundry-modules/server-next-external-candidates',
+  'foundry-modules/midi-qol',
+  'foundry-modules/chat-memory-guard',
+  'foundry-modules/fvtt-babele-rolltable-embed-translation',
+  'foundry-modules/fvtt-battlefield-painter',
+  'foundry-modules/fvtt-boss-combat-reminders',
+  'foundry-modules/fvtt-exploration-roll-requests',
+  'foundry-modules/fvtt-feature-cinematics',
+  'foundry-modules/fvtt-house-rules',
+  'foundry-modules/fvtt-injury-fading-spirits',
+  'foundry-modules/fvtt-multiattack',
+  'foundry-modules/fvtt-selected-token-sync',
+  'foundry-modules/fvtt-suite-console',
+  'foundry-modules/fvtt-trigger-engine',
+  'foundry-modules/open-session-deck',
+  'foundry-modules/session-monitor',
+];
+
+const MIGRATED_PRIVATE_REVIEW = /^docs\/reviews\/2026-12-(?:02-8080-|04-|05-|06-(?:exposure-manual-damage|eyeless-gm-ruling)[.]md$)/i;
+
 export function inspectTrackedArtifactPaths(paths: string[]): RepositoryHygieneFinding[] {
   const findings: RepositoryHygieneFinding[] = [];
   for (const rawPath of paths) {
@@ -72,7 +105,12 @@ export function executeRepositoryHygiene(
   dependencies: RepositoryHygieneDependencies = {},
 ): RepositoryHygieneExecutionResult {
   try {
-    const paths = (dependencies.collectTrackedPaths ?? collectTrackedPaths)();
+    const { repositoryRoot, treeIsh } = dependencies;
+    const tree = treeIsh === undefined ? undefined : requireGitText(
+      ['rev-parse', '--verify', '--end-of-options', `${treeIsh}^{tree}`],
+      { cwd: repositoryRoot },
+    );
+    const paths = dependencies.collectTrackedPaths?.() ?? collectTrackedPaths(repositoryRoot, tree);
     if (paths.length === 0) {
       return {
         exitCode: 1,
@@ -83,6 +121,11 @@ export function executeRepositoryHygiene(
     }
 
     const findings = inspectTrackedArtifactPaths(paths);
+    const privateReferences = dependencies.collectPrivateReferencePaths?.() ?? collectPrivateReferencePaths(repositoryRoot, tree);
+    for (const path of privateReferences) {
+      const rule = 'private-operations-reference';
+      findings.push({ path, rule, message: RULE_MESSAGES[rule] });
+    }
     if (findings.length === 0) {
       return {
         exitCode: 0,
@@ -124,6 +167,9 @@ function classifyProhibitedPath(path: string): RepositoryHygieneRule | null {
   if (/(?:^|\/)\.fvtt-sync-manifest\.json$/i.test(path)) return 'runtime-manifest';
   if (/(?:^|\/)\.obsidian(?:\/|$)/i.test(path)) return 'local-workspace-state';
   if (/^(?:\.sisyphus|\.gemini|\.qwen|\.superpowers|docs\/superpowers)(?:\/|$)/i.test(path)) return 'agent-tool-state';
+  const lowerPath = path.toLowerCase();
+  if (MIGRATED_FOUNDRY_DIRECTORIES.some(directory => lowerPath === directory || lowerPath.startsWith(`${directory}/`))
+    || MIGRATED_PRIVATE_REVIEW.test(path)) return 'migrated-private-artifact';
   if (isPrivateOperationsPath(path)) return 'private-operations-state';
   if (/^references\/foundry-v12-api(?:-core(?:-text)?)?(?:\/|$)/i.test(path)) return 'upstream-reference-cache';
   if (/^obsidian\/[^/]+\/images\/generated-monsters(?:\/|$)/i.test(path)) return 'generated-local-media';
@@ -154,25 +200,49 @@ function isUnclassifiedRootScratch(path: string): boolean {
   return /^(?:debug-[^/]+|temp-items(?:\/|$)|temp(?:\/|-[^/]+)|output(?:\/|\.json$)|test_[^/]+\.js$|verify\.ts$)/i.test(path);
 }
 
-function collectTrackedPaths(): string[] {
-  return requireGitText(['-c', 'core.quotepath=false', 'ls-files'])
-    .split(/\r?\n/)
-    .map((path) => path.trim())
-    .filter(Boolean);
+function collectTrackedPaths(cwd?: string, tree?: string): string[] {
+  const args = tree
+    ? ['ls-tree', '-r', '-z', '--full-tree', '--name-only', tree]
+    : ['ls-files', '-z', '--full-name', '--', ':/'];
+  return requireGitText(['-c', 'core.quotepath=false', ...args], { cwd, preserveStdout: true })
+    .split('\0').filter(Boolean);
+}
+
+function collectPrivateReferencePaths(cwd?: string, tree?: string): string[] {
+  const result = runGitCommand([
+    'grep', '-z', '-I', '-l', '-i', '-E', '--full-name',
+    '-e', "(^|[^a-z0-9_])[a-z]:[\\\\/]+([^\\\\/[:cntrl:]\"'`]+[\\\\/]+)*private-tools([\\\\/]|[^a-z0-9_-]|$)",
+    '-e', String.raw`(^|[^0-9.])127\.0\.0\.2:[0-9]{4,5}([^0-9]|$)`,
+    '-e', String.raw`[a-z0-9_-]+-gm-credential\.[a-z0-9]+`,
+    ...(tree ? [tree] : ['--cached']),
+    '--', ':/',
+  ], { cwd, preserveStdout: true });
+  if (result.ok) {
+    const paths = result.stdout.split('\0').filter(Boolean);
+    // Git prefixes tree-mode matches with the name of the tree it searched.
+    return tree ? paths.map(path => path.slice(tree.length + 1)) : paths;
+  }
+  if (result.status === 1 && !result.stderr && !result.errorCode) return [];
+  throw new GitCommandError(result);
 }
 
 function normalizePath(path: string): string {
   return path.replace(/\\/g, '/').replace(/^\.\//, '');
 }
 
-function runCli(): void {
-  const result = executeRepositoryHygiene();
+function runCli(args: string[]): void {
+  const [flag, treeIsh] = args;
+  if (args.length && (args.length !== 2 || flag !== '--tree' || !treeIsh)) {
+    console.error('Usage: bun run hygiene:repository -- [--tree <ref>]');
+    process.exitCode = 1;
+    return;
+  }
+  const result = executeRepositoryHygiene({ treeIsh });
   for (const line of result.stdout) console.log(line);
   for (const line of result.stderr) console.error(line);
   process.exitCode = result.exitCode;
 }
 
 if (import.meta.main) {
-  runCli();
+  runCli(process.argv.slice(2));
 }
-import { requireGitText } from './gitCommand';
