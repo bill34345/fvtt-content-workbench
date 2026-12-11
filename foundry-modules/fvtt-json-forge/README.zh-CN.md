@@ -279,19 +279,19 @@ PDF单次换行不再使明确的普通／首次豁免失败条件丢失；句�
 
 ### Foundry Setup 安装
 
-本次0.6.0候选尚未发布，先使用下一节的本地ZIP方式。下面的Setup链接只有在本增量正式发布后才能取得新功能；旧0.1.0发行包不包含生物与召唤物入口。
+Foundry Setup 使用 [GitHub 已发布的 Forge `0.6.0` ZIP](https://github.com/bill34345/fvtt-content-workbench/releases/tag/fvtt-json-forge-v0.6.0)。本说明也涵盖标签之后仍在主干开发的功能。试用这些功能需要按下一节的方法从主干源码构建本地 ZIP。
 
 在 Foundry 的 Setup 页面打开 **Add-on Modules → Install Module**，把下面的 manifest URL 粘贴到 **Manifest URL**：
 
 ```text
-https://raw.githubusercontent.com/bill34345/fvttV12JsonGenerator/master/foundry-modules/fvtt-json-forge/src/module.json
+https://raw.githubusercontent.com/bill34345/fvtt-content-workbench/master/foundry-modules/fvtt-json-forge/src/module.json
 ```
 
 安装后进入目标世界的 **Manage Modules**，启用 **FVTT JSON Forge**，再刷新世界。
 
 ### ZIP 手工安装
 
-使用本次本地构建的 `foundry-modules/fvtt-json-forge/dist/release/fvtt-json-forge-0.6.0.zip` 和同目录 `SHA256SUMS.txt`，先核对 SHA-256；不假设尚未发布的GitHub Release已经存在。停止 Foundry 后，把 ZIP 解压为：
+可从 [Forge `0.6.0` Release](https://github.com/bill34345/fvtt-content-workbench/releases/tag/fvtt-json-forge-v0.6.0) 下载历史 ZIP 和 `SHA256SUMS.txt`，也可使用本地构建的 `foundry-modules/fvtt-json-forge/dist/release/fvtt-json-forge-0.6.0.zip` 与同目录的校验文件。先核对所选 ZIP 的 SHA-256，再停止 Foundry 并解压为：
 
 ```text
 <Foundry Data>/Data/modules/fvtt-json-forge/module.json

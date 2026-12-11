@@ -140,6 +140,11 @@
     ],
     "steps": [
       {
+        "title": "在 Foundry Setup 安装 Forge",
+        "text": "在 Add-on Modules → Install Module 粘贴 Manifest URL，安装后在目标世界启用 FVTT JSON Forge。Foundry 内容工作台的公开安装入口下载已发布的 0.6.0 ZIP。试用发布标签之后的主干功能需要从源码构建本地 ZIP。",
+        "command": "https://raw.githubusercontent.com/bill34345/fvtt-content-workbench/master/foundry-modules/fvtt-json-forge/src/module.json"
+      },
+      {
         "title": "从目录打开工作台",
         "text": "角色目录使用「Forge 生物」，物品目录使用「Forge 物品」。两处入口打开同一个工作台，并切到对应对象。"
       },

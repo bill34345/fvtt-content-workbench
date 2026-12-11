@@ -5,14 +5,14 @@
     "note": "核对 Web Item 作业沿用现有入口和锁定生成目标，新增物品类型随共享 Item workflow。"
   },
   "markdown-convert": {
-    "fingerprint": "28800904f50e87bf7c6cf9874ce75e5d1c51fea9b4ad267588c61cb724c23731",
-    "reviewedOn": "2026-12-09",
-    "note": "核对 Markdown 转换、生成与导入入口及物品输出约定。工作树手册仅更新快照发布的父提交参数。"
+    "fingerprint": "5ae3352095565e92c10ba15e018bc0cdb83e4d0130dcce78a1b2f50f049c9665",
+    "reviewedOn": "2026-12-11",
+    "note": "核对 README 改名与安装示例，CLI 入口、v14/core 转换与验证命令、本地资料目录沿用原约定"
   },
   "monster-intake": {
-    "fingerprint": "6aba24526ddd5a854c98b972c6eadd63dc8882df16c275275686ce34ae558541",
-    "reviewedOn": "2026-12-09",
-    "note": "核对本轮 README 和工作树文档的迁移处置，生成、导入、采集与构建入口及物品输出约定沿用现有说明。"
+    "fingerprint": "e8cac95a7d4170234a6f14c64d30e29de2343d333d4eae738b5061154ee0d9ad",
+    "reviewedOn": "2026-12-11",
+    "note": "核对 README 的 Intake 入口与版本参数，预检、正式处理、续跑和独立核验步骤仍适用"
   },
   "item-intake": {
     "fingerprint": "ac933a4ad5e347ea536ff3ef64f02727691f8ed1532b26ee9b14bba7f7740b26",
@@ -30,29 +30,29 @@
     "note": "已对照文档规则：仅报告/元数据显示改变且原MD、顺序、候选及下游行为有未变证据时缩小验收；正文或消费变化/证据不足仍核完整来源链。"
   },
   "vault-sync": {
-    "fingerprint": "988defab3739e119ab26cdba5fbb76312bfee8512bb005f22d4e85c2acfc3c58",
-    "reviewedOn": "2026-12-09",
-    "note": "核对本轮 README 和工作树文档的迁移处置，生成、导入、采集与构建入口及物品输出约定沿用现有说明。"
+    "fingerprint": "ce3945dbbedb7612e4c7038812ef91b5b393d6d976dfac3839f339a1b2263e67",
+    "reviewedOn": "2026-12-11",
+    "note": "核对 README 的共享管线说明，旧同步的 input/output 和备份限制仍以本条目为准"
   },
   "goddessfantasy-crawl": {
-    "fingerprint": "fa57f449ef6009fba540dd152732d76dd1317be1e0f271c47a0af67f00e8db1d",
-    "reviewedOn": "2026-12-09",
-    "note": "核对本轮 README 和工作树文档的迁移处置，生成、导入、采集与构建入口及物品输出约定沿用现有说明。"
+    "fingerprint": "075a29eb8a0ebf7c321352149faeb475a72021172d16aab14b7f8d1da510e858",
+    "reviewedOn": "2026-12-11",
+    "note": "核对 README 的论坛板块采集与 records-to-plaintext 示例，脚本入口、输出目录和凭据边界仍适用"
   },
   "artwork-icons": {
-    "fingerprint": "b8f01fb9a7acf68fb93d7ce5e43c5b0c25b4e6c129ace339dae584d8e3074eae",
-    "reviewedOn": "2026-12-09",
-    "note": "核对本轮 README 和工作树文档的迁移处置，生成、导入、采集与构建入口及物品输出约定沿用现有说明。"
+    "fingerprint": "8a8916d875431328722e1966fae0a65ed9f657e335a56a667d58c799dabf9fb1",
+    "reviewedOn": "2026-12-11",
+    "note": "核对 README 的图片和 v14 图标说明，safe 模式及图标审阅报告命令仍适用"
   },
   "legacy-text": {
-    "fingerprint": "26166161bc133b0b152cc38f67c2bc9c810df9366d3f176f59bbf6e359cc3892",
-    "reviewedOn": "2026-12-09",
-    "note": "核对本轮 README 和工作树文档的迁移处置，生成、导入、采集与构建入口及物品输出约定沿用现有说明。"
+    "fingerprint": "e05abc6caa94634c064e05f91e54f131bba925e8c28c89ceb97af474ef538475",
+    "reviewedOn": "2026-12-11",
+    "note": "核对 README 的旧纯文本兼容入口，CLI 拆分、Actor 转换、物品导入的命令和边界仍适用"
   },
   "json-translation": {
-    "fingerprint": "43f496f5e83f8064cdcbaf762aa23a2dd9357f19fe591f714847190b78f460c0",
-    "reviewedOn": "2026-12-09",
-    "note": "核对本轮 README 和工作树文档的迁移处置，生成、导入、采集与构建入口及物品输出约定沿用现有说明。"
+    "fingerprint": "acc0ac89c67414c677142c4e404a0aeecdd9e2a32f9ceb92797591779e5aebeb",
+    "reviewedOn": "2026-12-11",
+    "note": "核对 CLI 的 translate-json 入口与默认待翻译目录，README 改名不影响此流程"
   },
   "verification-development": {
     "fingerprint": "e35c450e553f904385d922cdb3eb3987fe67d441367d6549e76be8d2eef9d2bf",
@@ -85,9 +85,9 @@
     "note": "核对八条保留的补丁命令。已迁出的补丁细节走维护仓说明，历史实测结果保留在公开评审。"
   },
   "fvtt-blood-hunter-2024": {
-    "fingerprint": "54987604a6dfd87e5c6f2c9150729fd730457cd3fce6774e6e4c37b39313e658",
-    "reviewedOn": "2026-12-09",
-    "note": "核对本轮 README 和工作树文档的迁移处置，生成、导入、采集与构建入口及物品输出约定沿用现有说明。"
+    "fingerprint": "7f9db82f11ec4a4cfec1d4039e1857b956f648b96cd938d93ed538243654480c",
+    "reviewedOn": "2026-12-11",
+    "note": "核对模块手册的本地构建、版本和依赖，公共 Forge 安装地址变化不涉及血猎手安装流程"
   },
   "fvtt-homebrew-species": {
     "fingerprint": "8ab4da7ae0c36f43fa6c9c7bade468465d85feb5c03091ff6d7bccf1c656e495",
@@ -100,9 +100,9 @@
     "note": "已对照本地安装与核验入口。更换 Lab 配置来源后仍使用原 server-mirror 目录、精确路径及重解析点校验，模块说明适用。"
   },
   "fvtt-json-forge": {
-    "fingerprint": "c7c920b4a77dbf219376bb2d292fc4f328a37019a659dfed5f580b74d49a5d20",
-    "reviewedOn": "2026-12-02",
-    "note": "核对原文未注明武器或法术的 v14 普通攻击，单一攻击方式使用原生 Attack，核对固定命中、距离及全部伤害段，条件和替代伤害保留各自规则。"
+    "fingerprint": "b33026be9e06d7b298a5163cb7e7f399d0d749c41a939e718bcc475a1e35cac1",
+    "reviewedOn": "2026-12-11",
+    "note": "核对新版 Setup manifest、已发布的 0.6.0 ZIP 和主干本地构建说明，更新安装步骤"
   },
   "monster-spell-resolver": {
     "fingerprint": "3770a568a3e407f753d2227dfaec5832119c7eeb477188fe8dd2ffcfc2740b57",

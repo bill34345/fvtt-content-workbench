@@ -1,6 +1,6 @@
-# fvttV12JsonGenerator
+# Foundry 内容工作台（fvtt-content-workbench）
 
-本仓库包含 Foundry VTT 的资料生成工具与独立跑团模块。中文 YAML/Markdown、英文 bestiary 和正式 Intake 来源通过共享流程生成 dnd5e Actor/Item JSON；Web 工作台与 Forge 提供不同使用入口。
+GitHub 仓库已从 `fvttV12JsonGenerator` 更名为 `fvtt-content-workbench`。Foundry 内容工作台提供 CLI、Web 和 Forge 模块，用于生成、核对和导入 D&D 5e 生物、物品与种族资料。本地工作区目录可以保留原名。
 
 当前生成主线为 Foundry Core 14／dnd5e 6，生成来源目标为 `14.370 / 6.0.6`。CLI／workflow 省略版本与 Web 初始选择均为 V14；常规生成可显式使用 `--fvtt-version 14 --effect-profile core --icon-mode off`。原生 6 JSON 可离线生成，可选 `nativeProjection` 用于接收端规范化与保真检查。5.3.3 来源和验收记录按原身份只读保留；当前运行接受范围见[支持矩阵](docs/acceptance/current-support-matrix.md)和[版本流程](docs/runbooks/dnd5e-version-following.md)。
 
@@ -35,14 +35,14 @@ Actor、Item、单文件、合集、Vault Sync、CLI 和 Web Job 共享 `parse �
 正式发行版通过 Foundry Setup 的 **Install Module** 安装，manifest URL 为：
 
 ```text
-https://raw.githubusercontent.com/bill34345/fvttV12JsonGenerator/master/foundry-modules/fvtt-json-forge/src/module.json
+https://raw.githubusercontent.com/bill34345/fvtt-content-workbench/master/foundry-modules/fvtt-json-forge/src/module.json
 ```
 
 生物只有在AI没有正常答复时才允许本次整只无产物；可读回答的格式、局部字段、引文、内部协议及后置检查问题均单独显示，已有攻击、伤害、法术、次数和完整规则保持。可查看、下载已有Actor并由GM正常采用；世界权限、文档归属和覆盖冲突只限制相应写入。Item仍要求自身严格`accepted`。Forge额外AI内容复核暂时关闭，开发和测试均不启用。正式v1/v2 Actor草稿直接读取保存产物，不以期限、模型、契约或重新生成一致为取回条件，也不继承旧GM确认；恢复不自动请求模型。当前实施与实机验收状态见[46项记录](docs/acceptance/2026-10-27-forge-generation-delivery-remediation.md)，详细操作见 [`foundry-modules/fvtt-json-forge/README.zh-CN.md`](foundry-modules/fvtt-json-forge/README.zh-CN.md)。
 
 ## 安装
 
-需要 [Bun](https://bun.sh/) **1.4.4 或更新版本**。安装后直接运行：
+需要 [Bun](https://bun.sh/) **1.4.4 或更新版本**。安装后进入本地工作区运行下列命令。示例沿用原目录名，请按实际路径调整。
 
 ```powershell
 cd I:\OpenCode\fvttV12JsonGenerator
