@@ -1,4 +1,4 @@
-# Forge NPC 角色卡审核与部署记录
+# Forge NPC 角色卡审核与公开发布记录
 
 2026-11-14 在本地 Chrome 使用 Foundry Core 14.370 和 dnd5e 6.0.6 的开发构建验收。候选页沿用 Foundry NPC 角色卡的布局。原始问题和设计依据见[调研](../reviews/2026-11-14-forge-candidate-review-ux.md)。
 
@@ -19,22 +19,10 @@
 
 ## GitHub 发布范围
 
-GitHub 版本将本次差异清单、折叠角色卡、对应位置跳转和确认导入移植到公开分支的 PDF 文字读取基线。该次发布时，Token 配图仍随原部署运行。后续发布已把配图功能接入公开版主角色卡，见 [PDF 转 Token 的验收记录](../reviews/2026-11-13-forge-pdf-token-art.md#github-发布)。公开分支的 Forge 候选相关 308 项检查、TypeScript 检查、模块构建及手册检查通过。下表为使用 Bun 1.3.14 生成的 Forge 0.6.0 构建摘要。
+GitHub 版本将本次差异清单、折叠角色卡、对应位置跳转和确认导入移植到公开分支的 PDF 文字读取基线。后续发布把 Token 配图接入公开版主角色卡，见 [PDF 转 Token 的验收记录](../reviews/2026-11-13-forge-pdf-token-art.md#github-发布)。公开分支的 Forge 候选相关 308 项检查、TypeScript 检查、模块构建及手册检查通过。下表为使用 Bun 1.3.14 生成的 Forge 0.6.0 构建摘要。
 
 | 公开构建文件 | SHA-256 |
 | --- | --- |
 | `scripts/index.js` | `9d9615b0f7a383dce5851773c63497110ba5d1e1b379ff2b75c51be772c71b70` |
 | `styles/fvtt-json-forge.css` | `e7ae3ba0763115c44a35422361882a8ce410830a827126c774eef0207fc640ce` |
 | `templates/forge-encounter.hbs` | `abcba7a2e1d01933c6d9f7cbb71cba086137ee8064ac3be4c9858de6e0791210` |
-
-## 2026-11-14 同步至 8080
-
-生产实例在同日同步本地验过的候选页。线上使用现装基线构建，CSS 和候选页模板与本地 Chrome 验收的文件逐字节相同。下表记录部署构建的磁盘和 HTTP 读回。
-
-| 8080 更新文件 | 磁盘与 HTTP 一致的 SHA-256 |
-| --- | --- |
-| `scripts/index.js` | `ddacfdf005d2c09887b89f2eb035c3cb61026396bd7bb7c23426ddb92fb4b592` |
-| `styles/fvtt-json-forge.css` | `98fe22eb1dc8b71f93bb66b92baab0c72259201784a5c8e64607c1585c0ec311` |
-| `templates/forge-encounter.hbs` | `8cc03d9ae0a11f6913470088ea4b1410a059ae222fa684ce86d1ae96167eb65c` |
-
-另核对了 202 个未写入文件的摘要。服务器维持原进程，登录页返回 HTTP 200，错误日志无增长。线上检查仅核对更新结果，交互沿用本地 Chrome 验收。

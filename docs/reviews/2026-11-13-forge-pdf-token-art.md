@@ -76,14 +76,6 @@ Forge manifest 为 0.6.0。最终本地 Chrome 验收产物以 SHA-256 区分。
 | `styles/fvtt-json-forge.css` | `f64c520233f4604e7a729402c267435741595b23ede9875ced25e033dd1eb607` |
 | `templates/forge-encounter.hbs` | `d10912987dd64cea8c1fe399bfdd74443b6ca2959f38b9c391ca4e718fc3bba8` |
 
-## 2026-11-13 同步至 8080
-
-用户授权将本次 Forge PDF 转 Token 改动与验收记录合并到本地 master，再同步本地已验的同一版，线上核对更新结果。原功能已先合并至本地 master。合并后重建的入口脚本、样式和生物审核模板与上述三个 SHA-256 一致，手册一致性检查通过。
-
-8080 只替换上述三个文件。写入前核对原文件、运行实例及现装 Forge 0.6.0 清单。清单及 PDF.js 支持文件共 189 项，与本地构建的摘要一致。更新后，服务器磁盘、服务器 HTTP 和现有 SSH 转发的 HTTP 响应均读回同一份文件。目标世界进程持续运行，Core 14.370／dnd5e 6.0.6+local.3，服务器及转发的登录页均为 HTTP 200。核对期间错误日志无增长，远端暂存已清理。
-
-本机直连公网地址的请求返回 404。本次生产读回使用服务器侧和已核对的 SSH 转发。Chrome 功能验收沿用本地结果。Git 外证据在本次数据目录的 `8080-sync`，包含前像 `preflight.json`、安装 `installed.json`、服务器读回 `verified.json`、转发读回 `tunnel-http.json` 和清理 `cleanup.json`。
-
 ## GitHub 发布
 
 本次从公开分支的候选页接入 PDF 配图。先在主角色卡展开「角色图与 Token」，再选图、调整构图和决定采用方式。打开配图区前，首屏仍以差异清单为主。

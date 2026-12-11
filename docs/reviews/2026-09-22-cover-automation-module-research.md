@@ -158,7 +158,7 @@ get coverBonus() {
 
 ## 4. 项目本地已有证据（simplecover5e 不止 `Untested`）
 
-[foundry-v14-local-optimization-log.zh-CN.md:493-529](../acceptance/foundry-v14-local-optimization-log.zh-CN.md) 记录：
+foundry-v14-local-optimization-log.zh-CN.md:493-529（已归档） 记录：
 
 - 本地 `server-mirror` 的 `simplecover5e` 已从上游 `2.2.0` 修订为 **`2.2.0-cor-cotn.1`**；
 - 根因：多个攻击/豁免 Hook 并发调用 `void setCoverStatusViaGM(...)` 更新同一 Actor，
@@ -393,7 +393,7 @@ GM 可配三档掩护+各自 AE 也更灵活。但 verified 13.351、13 个 open
      --jq '.tree[] | select(.path | test("mod汉化/<module-id>/cn.json")) | .sha'
    ```
 7. **签名/授权**：`protected: true` 的包必须实测本地 Lab 能否离线加载；不能 → 不得当作已验收，不得绕过保护。
-8. **记录**：通过后写入 [foundry-v14-module-health.md](../acceptance/foundry-v14-module-health.md) 状态行、更新 handbook，并回填本文件与付费模块评估文件对应层级。
+8. **记录**：通过后写入 foundry-v14-module-health.md（已归档） 状态行、更新 handbook，并回填本文件与付费模块评估文件对应层级。
 
 ---
 
@@ -410,7 +410,7 @@ GM 可配三档掩护+各自 AE 也更灵活。但 verified 13.351、13 个 open
 | `github.com/theripper93/theripper-premium-hub` `premium-changelogs/levelsautocover.md` | ACC 版本史与 Patreon 档位要求（"any tier equal to or above Tip!"） |
 | Patreon 公开 campaign API（id 6824859） | patron 数 18,551、档位与价格（Free/€10/€12.5/€20/€50） |
 | `github.com/theripper93/ripper-mod-localizations` + `github.com/Memorize-Remix/fvtt_mod_chn` | 两个中文层的覆盖范围与术语质量（逐键核对） |
-| 项目本地 [foundry-v14-local-optimization-log.zh-CN.md:493-529](../acceptance/foundry-v14-local-optimization-log.zh-CN.md) | simplecover5e 本地补丁与语义验收记录 |
+| 项目本地 foundry-v14-local-optimization-log.zh-CN.md:493-529（已归档） | simplecover5e 本地补丁与语义验收记录 |
 
 **本人亲自复核过的**：四个模块的一手 manifest；midi-qol v14.0.11 集成代码；dnd5e `coverBonus` 三处消费点与 4.3.9 缺失；
 两个中文层的键数与术语抽样；Patreon 档位。
@@ -425,8 +425,8 @@ Reddit 返回 HTML、Internet Archive 临时离线），"用户实际体验如�
 ## 11. 交叉引用
 
 - [2026-09-22-paid-module-evaluation.md](2026-09-22-paid-module-evaluation.md)：付费模块总评估（本文件修正其 D 层一行）
-- [foundry-v14-module-health.md](../acceptance/foundry-v14-module-health.md)：模块状态矩阵（`simplecover5e` 行待更正）
-- [foundry-v14-module-compatibility.md](../acceptance/foundry-v14-module-compatibility.md)：共存的已知冲突
-- [foundry-v14-local-optimization-log.zh-CN.md](../acceptance/foundry-v14-local-optimization-log.zh-CN.md)：simplecover5e 本地补丁与验收
+- foundry-v14-module-health.md（已归档）：模块状态矩阵（`simplecover5e` 行待更正）
+- foundry-v14-module-compatibility.md（已归档）：共存的已知冲突
+- foundry-v14-local-optimization-log.zh-CN.md（已归档）：simplecover5e 本地补丁与验收
 - [0006-weapon-mastery-scope.md](../decisions/0006-weapon-mastery-scope.md)：武器精通当前自有实现方向及旧草稿纠错；存在免费替代不等于改变功能归属
 - [foundry-module-localization-policy.md](../foundry-module-localization-policy.md)：中文本地化政策（两个中文层的选用依据）

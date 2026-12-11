@@ -392,4 +392,4 @@ bun run test:foundry-lab-config
 - [`docs/manual.md`](docs/manual.md)：以 v12 为主的旧版详细手册；涉及版本时以本 README 和 `AGENTS.md` 为准，也包含 AI Intake、便携施法者和兼容纯文本命令说明。
 - [`docs/generated-actor-verification.md`](docs/generated-actor-verification.md)：生成 Actor 的强制语义验收清单。
 - [Foundry 环境维护](docs/runbooks/foundry-environment-maintenance.md)说明本地 Lab、MCP 与私有运维仓的入口。
-- [`docs/acceptance/foundry-v14-module-compatibility.md`](docs/acceptance/foundry-v14-module-compatibility.md)：模组矩阵、已知冲突和生产世界抽样证据。
+- Foundry v14 模组兼容记录（已归档）：模组矩阵、已知冲突和生产世界抽样证据。

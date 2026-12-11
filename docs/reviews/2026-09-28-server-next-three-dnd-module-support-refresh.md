@@ -1,6 +1,6 @@
 # 三个 D&D 相关旧包的 ServerNext 支持复查（2026-09-28）
 
-> **9/29纠错：**本文关于DFreds Convenient Effects9.2.7“没有D&D6声明”的判断错误。该版本9/21完整发行说明已明确dnd5e6.0+分级效果适配，原HOLD_SUPPORT撤销。详见[重新核查的原始来源](2026-09-29-server-next-external-modules-upstream.md#4-dfreds-convenient-effects)；当前决定只见[唯一清单](../plan/server-next-migration-handoff-20260927.md)。其余内容为9/28调查快照，不作为派发指令。
+> **9/29纠错：**本文关于DFreds Convenient Effects9.2.7“没有D&D6声明”的判断错误。该版本9/21完整发行说明已明确dnd5e6.0+分级效果适配，原HOLD_SUPPORT撤销。详见[重新核查的原始来源](2026-09-29-server-next-external-modules-upstream.md#4-dfreds-convenient-effects)；当前决定只见唯一清单（已归档）。其余内容为9/28调查快照，不作为派发指令。
 ## 分层结论
 
 `dfreds-convenient-effects`、`vision-5e`、`itemacro` 本轮仍为 `HOLD_SUPPORT`；没有下载、安装、启用或做玩法测试。公开包页上的 D&D 5e 系统 ID 与“该系统当前最新版”是动态展示，不等于对应模块的发行版本已验证 `dnd5e 6.0.2`。本项目固定运行目标仍是 Foundry 14.368 / dnd5e 6.0.2，不能用较新的 Foundry/dnd5e 版本替代验收目标。

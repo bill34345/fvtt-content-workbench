@@ -37,6 +37,6 @@
 
 **当前仅可称 LOCAL_PARTIAL。**下一次只补上表未完成的具体行为，先取受支持的只读数据路径，再选择最小真实交互；不要重跑已通过的启用、上限和设置场景。短时场景也不等于长期跑团内存验收。
 
-本轮重新以 GM 设置页关世界时，第一次 5 秒状态请求超时，随后 10 秒读回为 `active=false`，23 个锁全释放。先前设置页/主菜单尝试的精确返回未捕获，不能断言其原因；加入页无管理员凭据的通用认证错误符合[Foundry 官方说明](https://foundryvtt.com/article/reset-admin-password/)。本轮没有设置管理员密码或修改 Foundry 核心。详见[唯一交接报告](../plan/server-next-migration-handoff-20260927.md)。
+本轮重新以 GM 设置页关世界时，第一次 5 秒状态请求超时，随后 10 秒读回为 `active=false`，23 个锁全释放。先前设置页/主菜单尝试的精确返回未捕获，不能断言其原因；加入页无管理员凭据的通用认证错误符合[Foundry 官方说明](https://foundryvtt.com/article/reset-admin-password/)。本轮没有设置管理员密码或修改 Foundry 核心。详见唯一交接报告（已归档）。
 
 独立批次在14:59返回时因 GM Return to Setup 未成功而正常登出，服务仍为 PID2964 / `active=true, users=0`，没有强停。父任务随后只接手这项困难关服步骤：通过官方 Chrome 重新以 GM 登录并点击正常设置入口，`/api/status active=false`、23/23 锁可独占后，PID2964 正常退出，30002 无监听。[最终停服回执](<F:/FoundryLab/foundry-v14/evidence/server-next-migration/chat-memory-guard-next-20260928/parent-final-shutdown-20260928.json>)。服务从14:27:59至15:11:01共2582秒，超过30分钟上限782秒；这是真实流程偏差，不计作额外验收时长，也不以分段测试掩盖。

@@ -8,7 +8,7 @@ WMP W1/W2新候选已安装到本任务独占Next，原世界正常启动。第�
 
 ## 已有证据
 
-- 固定候选WMP JS `67e7bee1b822010e647f7f5922f74f6d93fd60b0621a0ee6c4d177a0a2468fe1`，buildId `b10e469053e2144c1cfe71a7497d6760bf7582711dd2141f56dadc497b60f6fa`；完整包/实装/启动身份见[总账](../plans/2026-10-11-fvtt-suite-refactor/EXECUTION_LEDGER.md)。
+- 固定候选WMP JS `67e7bee1b822010e647f7f5922f74f6d93fd60b0621a0ee6c4d177a0a2468fe1`，buildId `b10e469053e2144c1cfe71a7497d6760bf7582711dd2141f56dadc497b60f6fa`；完整包/实装/启动身份见总账（已归档）。
 - r1 dispatch `a76d06ef-b16b-4e26-b8e8-3078db73a999`，run `4c31bf83-0242-4f0f-bc4c-683fa8470788`。自有Scene/两NPC/两个Token/Club/Combat已建；`attackIds`仍为空，没有Sap或攻击。
 - Setting前置为唯一TE外部事件行、6条原事件；容量检查通过。11集合基线与Settings行ID/raw指纹已保存在原Macro的本批run中，文件收据只输出哈希；不因被veto便推断所有原件一定未变。
 - Saved run保留两次User更新和一次movement Setting更新；实时收据另有一条ChatMessage更新及第三次User更新。两层记录均保留，未覆盖成统一成功或删除对象。

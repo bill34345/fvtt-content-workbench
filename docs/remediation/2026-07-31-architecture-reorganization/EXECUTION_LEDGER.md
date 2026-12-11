@@ -10,7 +10,7 @@
 
 2026-10-11 现况校正：本轮旧架构重组已按下方阶段及 2026-08-01 收尾记录完成，顶部旧 `in_progress` 不再代表现况。新的工具合集、命名、双系统线与渐进重构建议另见[产品架构审计](../../reviews/2026-10-11-fvtt-suite-product-architecture.md)；它不重开旧搬迁阶段，不扩大原运行时接受，也不构成收费/外部发布授权。
 
-后续用户已要求写[工具合集渐进重构总计划](../../plans/2026-10-11-fvtt-suite-refactor/PLAN.md)与每个模块子计划，统一操作手册进入Foundry。新项目进度只由其[新执行总账](../../plans/2026-10-11-fvtt-suite-refactor/EXECUTION_LEDGER.md)维护；此处七月重组继续保持completed，不建立第二份新进度。
+后续用户已要求写工具合集渐进重构总计划（已归档）与每个模块子计划，统一操作手册进入Foundry。新项目进度只由其新执行总账（已归档）维护；此处七月重组继续保持completed，不建立第二份新进度。
 
 ## 权威边界
 
@@ -755,8 +755,7 @@ owner 和迁移约束。
     bundle 仅有 `foundry-modules/chat-memory-guard/src/...` 与 `src/...` 源路径注释差异，去除
     7 条注释后 executable text 长度均为 22,953 且逐字相等。
 - 语义：
-  - 使用本地 Foundry 14.364、dnd5e 5.3.3、`cor-cotn` copied world 与无密码普通玩家 `SY`
-    完成真实运行时验收；未访问生产服务器；
+  - 使用 Foundry 14.364、dnd5e 5.3.3、隔离的本地测试世界和非 GM 测试账号完成运行时验收；未访问生产服务器；
   - module `1.0.0` 在首次加载和页面重载后均 active，`getStats()` API 可用，listener count 为 1，
     browser console 无 warning/error，服务端启动/加载日志无本模块错误；
   - Foundry 14.364 本地源码
@@ -765,8 +764,7 @@ owner 和迁移约束。
   - 向上阅读历史时渲染聊天卡由 25 增至 49，`atBottom=false`、`trimmedMessages=0`；
     回到底部后收敛到 40，`trimmedMessages=9`、pending 为 0；
   - 整个 A/B 前后 `game.messages.size` 均为 552，证明本次裁剪未删除 ChatMessage 文档；
-  - 当前 `SY` 有效设置为 hidden avatar；收敛后的 40/40 卡片均保留 sender，头像 media 节点为 0，
-    模块 thumbnail cache 为 0；
+  - 非 GM 测试客户端启用隐藏头像后，收敛后的 40/40 张卡片均保留发言者标签，头像媒体节点与模块缩略图缓存均为 0；
   - 重载后 module、API、CSS、默认上限与 552 条 ChatMessage 均保持；测试只改变当前客户端滚动/
     DOM 状态，没有创建聊天消息、修改世界设置或写入生产数据。
 - 边界：

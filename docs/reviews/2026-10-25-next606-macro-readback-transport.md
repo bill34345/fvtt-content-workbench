@@ -1,6 +1,6 @@
 # Next 6.0.6：Macro 源码读回与导出运输
 
-目标是现有 Next／cor-cotn／Core14.368／dnd5e6.0.6；本记录只解释本轮工具读回，不新增模块玩法接受。当前进度仍归[合集执行总账](../plans/2026-10-11-fvtt-suite-refactor/EXECUTION_LEDGER.md)。
+目标是现有 Next／cor-cotn／Core14.368／dnd5e6.0.6；本记录只解释本轮工具读回，不新增模块玩法接受。当前进度仍归合集执行总账（已归档）。
 
 ## 本机观察与分层结论
 

@@ -1,6 +1,6 @@
 # ServerNext 6.0.5：DLC Other AC Bonus 的 Inactive 归因
 
-日期：2026-10-02（Asia/Shanghai）。本轮用户恢复非暂停 ServerNext 迁移主线；此前“仅同步源码和进度”的边界已被本轮授权取代。五个明确暂停模块及其他明确暂停项继续暂停。当前状态与后续动作仍只由[唯一总表](../plan/server-next-migration-handoff-20260927.md)汇总。
+日期：2026-10-02（Asia/Shanghai）。本轮用户恢复非暂停 ServerNext 迁移主线；此前“仅同步源码和进度”的边界已被本轮授权取代。五个明确暂停模块及其他明确暂停项继续暂停。当前状态与后续动作仍只由唯一总表（已归档）汇总。
 
 ## 当前结果
 

@@ -68,7 +68,7 @@
       "可编辑的世界级组合状态目录、施加时的独立快照和按来源分组的效果实例"
     ],
     "limits": [
-      "2026-11-22在Core14.370／dnd5e6.1.1的30001完成TAH伤势实测：同一棋子左键1→2、右键2→1，「状态」和「被动效应」同步显示，已保存的效果名称与层数一致，投影ID不变。8080仅核对部署文件及服务状态；不扩大为十九状态完整结算或其他版本接受。",
+      "2026-11-22 在 Core 14.370／dnd5e 6.1.1 完成 TAH 伤势实测：同一棋子左键1→2、右键2→1，「状态」和「被动效应」同步显示，已保存的效果名称与层数一致，投影ID不变。该记录覆盖伤势的代表操作，十九状态完整结算及其他版本须另验。",
       "2026-10-03新增Mirror14.368/5.3.3兼容候选；代码、manifest、测试和安装hash已核，新Core代表行为仍按本轮实机收据接受，旧版本PASS不自动扩大。",
       "本期包含 Addled、Bewildered、Bleeding、Burning、Clumsy、Dazed、Defenseless、Distracted、Enfeebled、Frozen、Helpless、Immobilized、Jinxed、Shocked、Sickened、Slowed、Staggered、Valor 和 Weakened",
       "Bloodied 使用 dnd5e/FVTT 原生能力；Drakkenheim Madness 与 Contamination 不在本期目录",
@@ -105,9 +105,6 @@
       "foundry-modules/fvtt-custom-conditions/README.zh-CN.md",
       "foundry-modules/fvtt-custom-conditions/CREDITS.md",
       "docs/runbooks/custom-conditions-and-trigger-engine-usage.md",
-      "docs/reviews/2026-09-22-condition-hud-localization.md",
-      "docs/reviews/2026-09-23-existing-condition-icons.md",
-      "docs/reviews/2026-09-23-condition-tooltip-native-layout.md",
       "docs/reviews/2026-09-23-drakkenheim-condition-wording.md",
       "docs/reviews/2026-09-23-cotn-burning-hud.md",
       "docs/reviews/2026-09-24-custom-burning-hud.md",
@@ -284,7 +281,7 @@
       "原语言PDF读取MD及来源记录：文件名、SHA-256、实际上下文页、文字坐标、模型回答正文与读取疑问；不保存PDF本体或密钥。"
     ],
     "limits": [
-      "2026-11-22在Core14.370／dnd5e6.1.1的30002完成两项读回：标准资料底栖魔鱼批次卡在页面刷新后恢复，正文、HP骰式和先攻保持；次元袋创建后刷新仍为容器，自重5 lb、负重500 lb、容积64 cubicFoot，保留魔法与内容无重量属性。未执行物品、掷骰或放置模板。8080交付保留原专用连接逻辑，仅核对文件和服务状态，不代表线上生成或玩法实测。",
+      "2026-11-22 在 Core 14.370／dnd5e 6.1.1 完成两项读回：标准资料底栖魔鱼批次卡在页面刷新后恢复，正文、HP骰式和先攻保持；次元袋创建后刷新仍为容器，自重5 lb、负重500 lb、容积64 cubicFoot，保留魔法与内容无重量属性。未执行物品、掷骰或放置模板。",
       "本批版本准入已改为主版本内向后开放；Core14、native6对应dnd5e6按本模块下限运行，保留原旧分支。依赖采用最低版本及原有API能力检查，verified和下面历史收据仍只代表实际验过的版本／行为；新的准入检查与构建不等于未来玩法或生产接受。",
       "2026-10-27四怪三处修复已保持：Actor内容格式不再被transport直接拒绝，长休／短休法术次数恢复贯通Resolver。随后官方状态模板已补齐，相位蜘蛛Bite的中毒／麻痹／失能组合与一小时期限实际存在并关联命中后伤害，仍保留“本次伤害降至0”条件；没有新增Save，也不改为普通命中自动触发。验收使用配置页、MCP与手动Apply，未真实投骰。",
       "Mirror14.368/dnd5e5.3.3/Midi14.0.11/DAE14.0.12已实测无投骰Apply中毒／麻痹组合、失败豁免恐慌和官方力竭1→3；刷新保留，删除组合后DAE派生状态一起清除。复杂模板仅在正常导入适配处关闭其自动施加，混合活动中的普通及外来效果保持；不改全局设置。没有将自然到期、任意第三方解除或所有自动战斗组合推广为已通过。",
@@ -491,7 +488,7 @@
       "管理器八项中文精通名称已实机读回：横扫、擦掠、迅击、推离、削弱、缓速、失衡、侵扰。同日30002补验同一构建的横扫：主击真实重击27点，主目标200→173；子击命中伤害1d12+0＝4点，次目标200→196，不带正能力加值。父子各自的Midi应用卡、伤害来源与目标扣血匹配，子击不递归，一回合只消费一次。此限定接受不扩大为所有精通组合或线上玩法通过。",
       "2026-10-03新增Mirror14.368/5.3.3兼容候选；代码、manifest、测试和安装hash已核，新Core代表行为仍按本轮实机收据接受，旧版本PASS不自动扩大。",
       "历史 14.364／5.3.3 实测使用 Custom Conditions 和 Trigger Engine 0.2.0，覆盖初始化、原生攻击与伤害、触发事件、侵扰生成及消耗和原值恢复。该次验收采用当时的版本准入，其他版本按各自的实测范围记录。",
-      "已完成Foundry14.364/dnd5e5.3.3本地交付候选验收。官方八种精通与三项家规采用已保存真实运行及受影响自动化组合覆盖；原生Vex/流血、当前SY玩家伤害应用与在线GM结算、正式生成导入/持久化均有对应证据。11个已审查测试批次已清理，原场景、Combat、暂停和模块配置恢复。各收据保留实际构建，不宣称全部角色/棋子组合、生产或其他版本均已验收",
+      "已完成Foundry14.364/dnd5e5.3.3本地交付候选验收。官方八种精通与三项家规采用已保存真实运行及受影响自动化组合覆盖；原生Vex/流血、非 GM 测试账号应用伤害与在线GM结算、正式生成导入/持久化均有对应证据。11个已审查测试批次已清理，原场景、Combat、暂停和模块配置恢复。各收据保留实际构建，不宣称全部角色/棋子组合、生产或其他版本均已验收",
       "Midi 14.0.11 的卡片内 Apply 使用精确消息、目标和实际HP变化校验；已修复连续更新省略未变化字段造成的证明拒绝。没有来源消息的右键应用路径仍失败关闭；若缺少有效预检，阻止掷骰并提示错误，不另开原生骰窗",
       "同武器Midi Vex收据可从已保存检查点、第二击消息/卡片和效果读回自动关联；Cleave父子伤害也有只读关联。原生或换武器收据不能套用Midi关联规则，部分原件保留INCOMPLETE标签，需按原始消息、HP与效果独立判断。主进度终审记录这些边界及文档打包与实测构建的等价证明",
       "不支持 PF2e 系统，不移植三行动制、连续攻击减值或 AC+10 重击",
@@ -524,7 +521,6 @@
       "docs/runbooks/weapon-mastery-cotn-e2e.md",
       "docs/reviews/2026-09-25-weapon-mastery-user-report.md",
       "docs/reviews/2026-10-05-servernext-closeout.md",
-      "docs/plans/2026-10-11-fvtt-suite-refactor/EXECUTION_LEDGER.md",
       "docs/acceptance/2026-11-22-owned-modules-611-handbook.md"
     ],
     "watch": [

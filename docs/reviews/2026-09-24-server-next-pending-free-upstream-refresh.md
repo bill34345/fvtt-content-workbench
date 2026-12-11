@@ -1,6 +1,6 @@
 # ServerNext 待迁免费模块：官方上游复核（2026-09-24）
 
-> **专项证据，不是当前进度表。**本页保留标题日期的来源和检查经过；其中“当前”“未执行”等只属于当时。新对话以[唯一迁移交接报告](../plan/server-next-migration-handoff-20260927.md)为准，仅在核对应证据时读本页。
+> **专项证据，不是当前进度表。**本页保留标题日期的来源和检查经过；其中“当前”“未执行”等只属于当时。新对话以唯一迁移交接报告（已归档）为准，仅在核对应证据时读本页。
 
 目标是 Foundry 14.368 / dnd5e 6.0.2。本次于 2026-09-24 02:05 UTC 只读复核九项待迁/关键依赖的官方发布 manifest 与 Midi 开发分支；前一天全部 85 项基准见[上游审计](./2026-09-23-server-next-all-mod-upstream-audit.md)。这里的 `CURRENT` 只指版本与已装或前日记录相符，不提升为运行时语义通过。
 
@@ -28,4 +28,4 @@
 
 ## 12:15 UTC 精确再查
 
-直接读取[官方 Midi dnd6 branch API](https://gitlab.com/api/v4/projects/tposney%2Fmidi-qol/repository/branches/dnd6)于12:15:14 UTC仍返回 HEAD `43444e15ad4ce1a2fa3c25a36c868a198d57744a`，标题仍为 WIP 非发行；[官方 DAE latest API](https://gitlab.com/api/v4/projects/tposney%2Fdae/releases/permalink/latest)于12:15:24 UTC仍为 `v14.0.14`。搜索/页面抓取缓存曾显示旧 Midi HEAD，故以此次直接API读取为时点证据。ServerNext 已装 Midi local.9；真实手动 APPLY 尚未执行，第二轮受控宏仅到效果准备态即失败，见[最新迁移交接报告](../plan/server-next-migration-handoff-20260927.md)。这次没有下载、安装或操作世界。
+直接读取[官方 Midi dnd6 branch API](https://gitlab.com/api/v4/projects/tposney%2Fmidi-qol/repository/branches/dnd6)于12:15:14 UTC仍返回 HEAD `43444e15ad4ce1a2fa3c25a36c868a198d57744a`，标题仍为 WIP 非发行；[官方 DAE latest API](https://gitlab.com/api/v4/projects/tposney%2Fdae/releases/permalink/latest)于12:15:24 UTC仍为 `v14.0.14`。搜索/页面抓取缓存曾显示旧 Midi HEAD，故以此次直接API读取为时点证据。ServerNext 已装 Midi local.9；真实手动 APPLY 尚未执行，第二轮受控宏仅到效果准备态即失败，见最新迁移交接报告（已归档）。这次没有下载、安装或操作世界。

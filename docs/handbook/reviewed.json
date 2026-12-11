@@ -5,14 +5,14 @@
     "note": "核对 Web Item 作业沿用现有入口和锁定生成目标，新增物品类型随共享 Item workflow。"
   },
   "markdown-convert": {
-    "fingerprint": "8c2203fa8abacd4816122aadf19167ce3039dc83f84719b316e1d31344ec53e7",
+    "fingerprint": "1e3c03f66c3c0104716294b4ccbde6b9e84b65909f89ede0333009a0ac55ae66",
     "reviewedOn": "2026-12-11",
-    "note": "对照根 README 的单文件转换、CLI 参数和来源验证入口：Markdown 转 Actor／Item 继续使用正式 workflow，示例仍显式选择 v14/core 与 icon off。"
+    "note": "核对根 README 的模组兼容档案入口与公开矩阵。结构化转换命令、默认版本和输出说明仍适用。"
   },
   "monster-intake": {
-    "fingerprint": "72e47ea0563f142d6a46e9c4b6ef09249e16f13081c76c77a47ec98e73bca420",
+    "fingerprint": "fb165663906fa64272f47169bcd14e78046c8d74ca22e8bd0faa1b2644f4f09e",
     "reviewedOn": "2026-12-11",
-    "note": "对照根 README 的 AI 怪物资料整理和 CLI 定义：--intake-doctor、--intake-monsters、--resume-intake 与独立验收命令均与条目一致。"
+    "note": "核对根 README 和公开兼容矩阵，确认来源核对、生成交付和运行验收的边界，Intake 命令沿用原说明。"
   },
   "item-intake": {
     "fingerprint": "ac933a4ad5e347ea536ff3ef64f02727691f8ed1532b26ee9b14bba7f7740b26",
@@ -30,34 +30,34 @@
     "note": "已对照文档规则：仅报告/元数据显示改变且原MD、顺序、候选及下游行为有未变证据时缩小验收；正文或消费变化/证据不足仍核完整来源链。"
   },
   "vault-sync": {
-    "fingerprint": "3abf8336fa408781ce28934e11fda5f89be37c239856a0ddeef533b38dc05aab",
+    "fingerprint": "3a798cfbadf09090f7b0cd892446bbe824be18443363d395a5628e4f9be0884c",
     "reviewedOn": "2026-12-11",
-    "note": "对照根 README 的共享生成管线与 obsidianSync 实现：旧同步仍写 output_backup，有覆盖与清理行为，条目继续引导使用单文件或 Web 任务。"
+    "note": "根 README 只把旧模组矩阵链接改为归档说明。资料库同步的输入识别、覆盖限制和产物说明仍适用。"
   },
   "goddessfantasy-crawl": {
-    "fingerprint": "e5cfa0e19cbaa6980348c452c6a3912e0357153b41514b612343a20f3510c7f0",
+    "fingerprint": "126852943489807a720a5e4ed541e8eb72b8b2a85732a9f962024c6f787992eb",
     "reviewedOn": "2026-12-11",
-    "note": "对照根 README 的 GoddessFantasy 流水线和 crawlSites 命令：板块采集、records-to-plaintext 与输出用途均与条目一致。"
+    "note": "根 README 只调整已归档的模组证据链接。论坛记录采集和转纯文本的命令及结果仍适用。"
   },
   "artwork-icons": {
-    "fingerprint": "470e468f109ea64ac1ddbdaadadc7efe34baa6fcb53d683f912d458fa9b6c6c0",
+    "fingerprint": "a7b3f180eb4d2d870b9b02b6e04636a029b79e1a98f7b4cba6d4611664aed74e",
     "reviewedOn": "2026-12-11",
-    "note": "对照根 README 的 v14 名称驱动图标和 CLI 图标入口：默认 off、显式 safe 与 icon-review 报告仍与条目示例一致。"
+    "note": "核对根 README 的归档说明，图标生成、人工复核命令和安全模式限制仍适用。"
   },
   "legacy-text": {
-    "fingerprint": "b2c345cfafd229af52c4c0a8194003afe68343cd0750d8c6c92582e0c9073d70",
+    "fingerprint": "4e0d2819f6872296e4ec1fbd0049d9373668dab547779f17f715a72522c904d3",
     "reviewedOn": "2026-12-11",
-    "note": "对照根 README 的旧纯文本兼容流程与 CLI 定义：生物 --ingest-plaintext-actors 仍为兼容入口，--ingest-items 与 --ingest-items-json 仍处理严格格式物品。"
+    "note": "核对根 README 的归档说明。纯文本及物品导入的入口、命令和兼容边界仍适用。"
   },
   "json-translation": {
-    "fingerprint": "3bf407ccfb6393e7d7c6de492bc1c3b3be30da5f8fed90853f676a6c0a3b5d83",
+    "fingerprint": "589394b4546446173596c31dd0caa6b6c3acf5e196e8b48e5901d958d4ad9d82",
     "reviewedOn": "2026-12-11",
-    "note": "对照 CLI 的 --translate-json、--translate-dir 与工作流：默认 data/need_tran，翻译原位写入。根 README 本次描述的 Forge 发行渠道不改变该本地入口。"
+    "note": "核对根 README 的归档说明。JSON 定向翻译入口和人工核对要求仍适用。"
   },
   "verification-development": {
-    "fingerprint": "e35c450e553f904385d922cdb3eb3987fe67d441367d6549e76be8d2eef9d2bf",
-    "reviewedOn": "2026-12-09",
-    "note": "核对快照预览的完整父提交 SHA、远端变更后重新预览与钩子单笔验证，确认 tooltip、活动模板到期及物品栏缩放的补丁、版本锁和测试归同级补丁仓。"
+    "fingerprint": "0b75679744fe058031ce62ce7f0424cb32c3738c1e261c6f3757d1cfd9c37fc5",
+    "reviewedOn": "2026-12-11",
+    "note": "核对公开兼容矩阵与角色工具调研，移除已归档迁移交接来源。来源核对、CI 和手册命令仍适用。"
   },
   "human-encounter-intake": {
     "fingerprint": "2a795f622e047fb824a8a84ccdc7f996229fcdd83ea8969d8fd5469c7ecce14a",
@@ -65,9 +65,9 @@
     "note": "核对原文未注明武器或法术的 v14 普通攻击，单一攻击方式使用原生 Attack，核对固定命中、距离及全部伤害段，条件和替代伤害保留各自规则。"
   },
   "version-selection": {
-    "fingerprint": "19fb2634111fd0842e27085812c79699c284612737d2d1464de3a01078a811f2",
-    "reviewedOn": "2026-11-17",
-    "note": "核对法术生成的固定投影身份和 30001 实机接收的实际版本，支持矩阵保留两者。"
+    "fingerprint": "6d94874c4b77f9ecfbfefc969f58bcb2718e2e07cf32f20fbea24e5b08d4b1c5",
+    "reviewedOn": "2026-12-11",
+    "note": "对照公开矩阵核对 v12、v13、v14 投影、效果模式及历史运行证据的版本边界。"
   },
   "legacy-next-test-inputs": {
     "fingerprint": "54aca62909ef1499fc9e496c57857e6c9880dea944e07e087b40122f414bb1af",
@@ -75,9 +75,9 @@
     "note": "核对本仓仍可准备、定位和校验固定输入，历史候选功能回归按所属仓执行。"
   },
   "babele-zh-maintenance": {
-    "fingerprint": "f8a916f5147bfeb6e6e5858955fbcd8de075a7f19879d1f1850db5eccdd147f7",
-    "reviewedOn": "2026-12-09",
-    "note": "保留汉化验收复用现有本地实例的步骤，生产只读连接改由运维说明引导。"
+    "fingerprint": "9436bd470bf90cccf8a77c3cff09b522bf9608e8b35345251d5126955798c7e9",
+    "reviewedOn": "2026-12-11",
+    "note": "对照现有维护入口，保留蓝宝石尘显示 30 秒和保存 0.5 分钟的本地证据。汉化维护命令继续指向独立项目。"
   },
   "foundry-combat-compatibility": {
     "fingerprint": "52537bff8e57cd9e9ba8f23cb80411e27ecca6041567d1966232ec3200f09a81",
@@ -85,33 +85,33 @@
     "note": "核对八条保留的补丁命令。已迁出的补丁细节走维护仓说明，历史实测结果保留在公开评审。"
   },
   "fvtt-blood-hunter-2024": {
-    "fingerprint": "e3d6055bd2a9e2ac1f7bcfe7140392931814372fae185853e0d5360e0d2f28c4",
+    "fingerprint": "768960592472ffcd967c96e33378c4e12d6bdd34f7e73a30bf9ae0d85afbd497",
     "reviewedOn": "2026-12-11",
-    "note": "核对血猎手模块 README、更新日志和 manifest：手册使用 1.1.6 与匹配 enriched JSON 构建的说明。根 README 的血猎手段落仍写 1.1.4，当前版本以模块来源为准。"
+    "note": "根 README 的变化限于旧模组矩阵归档标注。血猎手包的说明、代表用例和版本边界仍适用。"
   },
   "fvtt-homebrew-species": {
-    "fingerprint": "8ab4da7ae0c36f43fa6c9c7bade468465d85feb5c03091ff6d7bccf1c656e495",
-    "reviewedOn": "2026-11-13",
-    "note": "核对原生6构建及旧ledger拒绝、显式602与静态v12候选。"
+    "fingerprint": "a796387f5a97ae1f97ff6c2acacef66693cd67c5119e9ce057efab12c45ac702",
+    "reviewedOn": "2026-12-11",
+    "note": "核对 Ogre 历史复验中的迁移交接归档标注。默认投影、旧候选和代表性授予验收保持原有范围。"
   },
   "fvtt-custom-conditions": {
-    "fingerprint": "2a620d47d9016fb377a24a30018a92d9843b88d1ef54d16c0926cc21b7c39822",
-    "reviewedOn": "2026-12-09",
-    "note": "已对照本地安装与核验入口。更换 Lab 配置来源后仍使用原 server-mirror 目录、精确路径及重解析点校验，模块说明适用。"
+    "fingerprint": "dcba31452524f7a4c1705a5d304bac13e24f21903fad2d1584d526470a996a7c",
+    "reviewedOn": "2026-12-11",
+    "note": "对照伤势所有权与 6.1.1 验收，核对 TAH 层数、效果读回和样本范围。三篇仍可在仓库阅读的历史调研退出离线嵌入。"
   },
   "fvtt-json-forge": {
-    "fingerprint": "96613e4bc8d1706f3ab2885d320abc67e0e882bece58a40199c6c454a76e8921",
+    "fingerprint": "ff3be4253b4f4569a558485d5e15eca2f521d72d2bc0360dfc6045375a4a8038",
     "reviewedOn": "2026-12-11",
-    "note": "核对 GitHub 正式发行标签、Setup manifest 下载地址和维护者构建命令：Setup 取 0.6.0 发布 ZIP，标签后的主干功能需从源码打包并手工安装，离线嵌入 README 已补齐指路。"
+    "note": "对照模块清单、支持矩阵与 Forge 说明，历史双客户端记录改用通用测试账号，保留权限、伤害结算及重载的验收结论；安装、工作台入口与版本要求沿用原说明。"
   },
   "monster-spell-resolver": {
-    "fingerprint": "3770a568a3e407f753d2227dfaec5832119c7eeb477188fe8dd2ffcfc2740b57",
-    "reviewedOn": "2026-12-09",
-    "note": "核对模块现有构建、安装读取命令与原生版本范围，安装和卸载沿用运维仓为目标实例验过的步骤。"
+    "fingerprint": "6c391c4244597e8731bc656ac2003e0da78553c3cb16126b6dfeac1f37333787",
+    "reviewedOn": "2026-12-11",
+    "note": "核对中文说明的运行证据归档标注与生产权限路由，保留本地安装和已验法术解析范围。"
   },
   "fvtt-weapon-mastery-properties": {
-    "fingerprint": "ffbd62cccc4ad8eaaddf0227e189611a049aff9e6193257b474ae1bd632c323c",
-    "reviewedOn": "2026-12-09",
-    "note": "已对照本地安装、补丁和核验入口。更换 Lab 配置来源后仍使用原 server-mirror 目录和路径校验，冻结构建及启用条件按原说明执行。"
+    "fingerprint": "6ab6cdc23488830ec0b2c0546f3c78d268ea81e9a9f11899dffff8253e75fa76",
+    "reviewedOn": "2026-12-11",
+    "note": "对照双语说明、版本准入与历史实测，脱敏非 GM 账号及玩家标识，保留玩家应用伤害、活动 GM 结算及适用版本的证据范围；配置与结算步骤沿用原说明。"
   }
 }

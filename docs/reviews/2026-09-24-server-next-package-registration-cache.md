@@ -1,6 +1,6 @@
 # ServerNext 新模块文件已安装但世界列表未登记（2026-09-24）
 
-> **专项证据，不是当前进度表。**本页保留标题日期的来源和检查经过；其中“当前”“未执行”等只属于当时。新对话以[唯一迁移交接报告](../plan/server-next-migration-handoff-20260927.md)为准，仅在核对应证据时读本页。
+> **专项证据，不是当前进度表。**本页保留标题日期的来源和检查经过；其中“当前”“未执行”等只属于当时。新对话以唯一迁移交接报告（已归档）为准，仅在核对应证据时读本页。
 
 `fvtt-json-generator-spell-resolver` 0.1.1 于 ServerNext 服务 PID25892 启动**之后**首次安装到 `Data/modules`，安装器对 8/8 文件及 manifest/source 做了精确哈希核对。独立 Chrome 随后在 `cor-cotn` 的正常 Module Management 中未看到该模块；因此世界启用为 `NOT_EXECUTED`，不能用“目录存在”称它已加载。文件/运行证据见[首次安装](<F:/FoundryLab/foundry-v14/evidence/server-next-migration/batch7-spell-resolver-first-install-20260924/post.json>)和[浏览器结果](<F:/FoundryLab/foundry-v14/evidence/server-next-migration/spell-resolver-register-enable-20260924/run-outcome.json>)。
 

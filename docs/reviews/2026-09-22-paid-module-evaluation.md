@@ -35,7 +35,7 @@
 | C. 小成本试错 / 观察 | 3 个 | 功能独特但热度或维护风险偏高 |
 | D. 不建议 | 若干类 | 与自有模块重叠、与 Midi-QOL/DAE 抢层、已死/已退役、需云/密钥、与版本锁冲突 |
 
-一句话结论：**在花钱引入新付费模块之前，你们手里已经有一批免费或已付费的模块连本地验收都没做**——`server-mirror` 118 个模块里只有个位数不是 `Untested`（[foundry-v14-module-health.md](../acceptance/foundry-v14-module-health.md)）。先让已花的钱产生验收价值。
+一句话结论：**在花钱引入新付费模块之前，你们手里已经有一批免费或已付费的模块连本地验收都没做**——`server-mirror` 118 个模块里只有个位数不是 `Untested`（foundry-v14-module-health.md（已归档））。先让已花的钱产生验收价值。
 
 ---
 
@@ -52,7 +52,7 @@
 两个直接后果：
 
 1. 你们 Lab 里的 `monks-*` 九个模块**已经是免费持有**，缺的只是验收。
-2. **`levels` 已于 2026-04 退役**（功能被 Foundry 原生 Scene Levels 取代），生产侧也早已按原生 Scene Levels 关闭（[foundry-v14-local-optimization-log.zh-CN.md:32](../acceptance/foundry-v14-local-optimization-log.zh-CN.md)）。**这块不要再投入任何成本。**
+2. **`levels` 已于 2026-04 退役**（功能被 Foundry 原生 Scene Levels 取代），生产侧也早已按原生 Scene Levels 关闭（foundry-v14-local-optimization-log.zh-CN.md:32（已归档））。**这块不要再投入任何成本。**
 
 ---
 
@@ -60,7 +60,7 @@
 
 R1 **版本咬合**：manifest `minimum`/`verified`/`maximum` 与 `systems.dnd5e` 范围必须覆盖锁定目标。`maximum: 14` 的模块在升 v15 时直接拒绝加载；`minimum ≥ 14.365` 的模块（如 Tile Arsenal `14.365+`）装不上锁定的 14.364。
 R2 **离线可验收**：安装时联网可接受（Patreon CDN 在赞助墙后），**运行期必须完全本地**。需要 The Forge / 云服务 / API key 的模块（如 Archive of Voices Pro 需自备 ElevenLabs key）一律排除。
-R3 **签名保护可验性**：受保护包若在本地 Lab 被拒载（参照 `mcdm-flee-mortals-where-evil-lives` 2.0.1 "signature is invalid → authorization-environment untestable, do not bypass protection"，见 [foundry-v14-module-parity.md](../acceptance/foundry-v14-module-parity.md)），**不得当作已验收**，应降级或排除。
+R3 **签名保护可验性**：受保护包若在本地 Lab 被拒载（参照 `mcdm-flee-mortals-where-evil-lives` 2.0.1 "signature is invalid → authorization-environment untestable, do not bypass protection"，见 foundry-v14-module-parity.md（已归档）），**不得当作已验收**，应降级或排除。
 R4 **生成内容可移植**：生成的 Actor/Item JSON 永远不得需要某个模块才能工作（`core` profile 原则）。只增强 GM/玩家桌面体验的模块不受此限。
 R5 **重叠度**：与自有模块（custom-conditions / trigger-engine / open-session-deck / forge-encounter）重叠，或与 Midi-QOL/DAE 抢同一层（situational bonus 字段、Active Effect、模板目标选择）的，拒绝或推迟。
 R6 **验收成本**：每个新模块要付本地 E2E + 健康矩阵状态行 + handbook 条目/review/重生成 HTML + 双语文案。空白必须是项目文档承认的真实缺口才值得。
@@ -85,7 +85,7 @@ R8 **中文本地化成本**：en-only 意味着 lang 文件 + handbook 双语�
 | `canvas3d-premium`（3D Canvas Advanced Tools） | **未装，已免费** | 地形/环境/镜头过场 | 已转免费；与 3D Canvas 免费主模块绑定 |
 | `epic-rolls-5e`、`hover-distance`、`depth-blur`、`inactive-tokens`、`media-optimizer` | **未装，已免费** | 大成功骰、距离测量、景深、非活动 token、媒体优化 | 同批转免费，按需取 |
 | `scene-packer`（League org） | 已装，免费 | 场景/冒险打包 | 唯一 verified Foundry 14 的 League 模块，与 JSON 生成器管线可能咬合 |
-| `item-piles` / `itempilesdnd5e` | 已装，免费 | 掉落物/容器/商人 | 与 `swipe-vtt` 存在 `_onClickLeft2` libWrapper 重叠风险，需 A/B（[foundry-v14-module-compatibility.md:202](../acceptance/foundry-v14-module-compatibility.md)） |
+| `item-piles` / `itempilesdnd5e` | 已装，免费 | 掉落物/容器/商人 | 与 `swipe-vtt` 存在 `_onClickLeft2` libWrapper 重叠风险，需 A/B（foundry-v14-module-compatibility.md:202（已归档）） |
 | `jb2a_patreon` | 已装，**已付费** | 模板/特效 | 已花钱但 `Untested` |
 | `fxmaster` / `psfx` / `dnd5e-animations` / `share-media` | 已装，免费 | 氛围特效栈 | 三选一定责，避免叠加；全部 `Untested` |
 | `vision-5e` | 已装，免费 | 光照/视野 | `Untested`，只做过 A/B |
@@ -174,7 +174,7 @@ Foundry 原生怪物编辑器，分步工作流 + 实时 statblock 预览，Feat
 
 以下是原待办；执行前对账，不是本轮新任务。
 
-> 状态口径与 [foundry-v14-module-health.md](../acceptance/foundry-v14-module-health.md) 一致：只有跑过本地 E2E 且人工核对过语义，才能把 `Untested` 改掉。
+> 状态口径与 foundry-v14-module-health.md（已归档） 一致：只有跑过本地 E2E 且人工核对过语义，才能把 `Untested` 改掉。
 
 ### 5.1 立即可做（零成本，本地 Lab `fvtt-v14-module-matrix`）
 
@@ -218,7 +218,7 @@ Foundry 原生怪物编辑器，分步工作流 + 实时 statblock 预览，Feat
    ```
    不存在 → 把自行翻译成本计入决策。
 7. **签名/授权**：确认本地 Lab 能否离线加载受保护包；不能 → 不得当作已验收（不得绕过保护）。
-8. **记录**：通过后写入 [foundry-v14-module-health.md](../acceptance/foundry-v14-module-health.md) 状态行、更新 handbook，并回填本文件对应层级与待办勾选。
+8. **记录**：通过后写入 foundry-v14-module-health.md（已归档） 状态行、更新 handbook，并回填本文件对应层级与待办勾选。
 
 ---
 
@@ -240,9 +240,9 @@ Foundry 原生怪物编辑器，分步工作流 + 实时 statblock 预览，Feat
 
 ## 8. 交叉引用
 
-- [foundry-v14-module-health.md](../acceptance/foundry-v14-module-health.md)：模块状态矩阵（本文件的待办状态口径）
-- [foundry-v14-module-compatibility.md](../acceptance/foundry-v14-module-compatibility.md)：共存的已知冲突
-- [foundry-v14-module-parity.md](../acceptance/foundry-v14-module-parity.md)：exact-version 与受保护包口径
+- foundry-v14-module-health.md（已归档）：模块状态矩阵（本文件的待办状态口径）
+- foundry-v14-module-compatibility.md（已归档）：共存的已知冲突
+- foundry-v14-module-parity.md（已归档）：exact-version 与受保护包口径
 - [current-support-matrix.md](../acceptance/current-support-matrix.md)：当前支持边界
 - [worktree-development.md](../runbooks/worktree-development.md)：本记录的载体与发布流程
 - [handbook-maintenance.md](../runbooks/handbook-maintenance.md)：新模块进入手册的门禁

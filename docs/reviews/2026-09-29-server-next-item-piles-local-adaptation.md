@@ -2,7 +2,7 @@
 
 本文记录历史候选及其证据名称，后续维护和验收在对应的补丁与运维仓开展。维护入口见 [Foundry 源码归属](../runbooks/foundry-environment-maintenance.md#源码归属)。
 
-本页保存具体来源、缺陷和候选证据；当前进度只在[唯一清单](../plan/server-next-migration-handoff-20260927.md)。目标精确为Foundry14.368/dnd5e6.0.2，无全功能兼容声明。
+本页保存具体来源、缺陷和候选证据；当前进度只在唯一清单（已归档）。目标精确为Foundry14.368/dnd5e6.0.2，无全功能兼容声明。
 
 ## 固定来源与候选变化
 

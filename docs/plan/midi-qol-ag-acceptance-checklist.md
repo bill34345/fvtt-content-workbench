@@ -61,7 +61,7 @@ AA补件父方结论：C06真实到期有证据，但duration/start为空，聚�
 本次证据：`F:\FoundryLab\foundry-v14\evidence\server-next-migration\batch6X-main-takeover-20260922`，其中`preflight.json`、`launch.json`、`verified-runtime.json`、`browser-probe.json`分别记录接手、启动、运行身份和官方工具返回。
 
 
-交接时记录：2026-09-22 07:48（Asia/Shanghai；本次续接实测见上方）。**整体未完成：35项中29项有历史通过证据，C06/G03/G04/G05/Z03/Z04六项未关闭；Z02还须随新操作再次核对。** local.7已安装，P已通过附魔应用/移除及旧卡升环伤害专项。T/U/V/W和主任务的Chrome连接均在策略初始化阶段失败，没有新增玩法证据。交接时30002无监听、/api/status拒绝连接、未发现ServerNext Node进程；旧PID59816不能继续视为运行中。源码、服务恢复、总清单与最终清理由主任务负责，E2E不能日常启停共享服务。完整接手入口：[最新迁移交接报告](./server-next-migration-handoff-20260927.md)。
+交接时记录：2026-09-22 07:48（Asia/Shanghai；本次续接实测见上方）。**整体未完成：35项中29项有历史通过证据，C06/G03/G04/G05/Z03/Z04六项未关闭；Z02还须随新操作再次核对。** local.7已安装，P已通过附魔应用/移除及旧卡升环伤害专项。T/U/V/W和主任务的Chrome连接均在策略初始化阶段失败，没有新增玩法证据。交接时30002无监听、/api/status拒绝连接、未发现ServerNext Node进程；旧PID59816不能继续视为运行中。源码、服务恢复、总清单与最终清理由主任务负责，E2E不能日常启停共享服务。完整接手入口：最新迁移交接报告（已归档）。
 
 本文件是测试状态与后续派发的唯一总入口。各批次原始报告保留，不覆盖历史失败。Markdown 可直接打钩、查看版本差异，不再另建一份 Excel 状态表。
 

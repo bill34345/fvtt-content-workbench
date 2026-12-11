@@ -1,6 +1,6 @@
 # H3 跨客户端世界指纹差异调查
 
-日期：2026-10-12。范围仅本任务ServerNext/Core14.368/dnd5e6.0.5，Suite与Deck0.2.0候选。当前状态由[执行总账](../plans/2026-10-11-fvtt-suite-refactor/EXECUTION_LEDGER.md)维护。Forge使用的5.3.3 Mirror与生产不参与。
+日期：2026-10-12。范围仅本任务ServerNext/Core14.368/dnd5e6.0.5，Suite与Deck0.2.0候选。当前状态由执行总账（已归档）维护。Forge使用的5.3.3 Mirror与生产不参与。
 
 ## 已知证据和缺口
 

@@ -1,6 +1,6 @@
 # H3 模块状态与 Deck 可选帮助契约
 
-日期：2026-10-11。候选为Suite0.2.0与Deck0.2.0；运行目标仅既有ServerNext/Core14.368/dnd5e6.0.5，Forge使用的Mirror不参与。当前接受结果由[执行总账](../plans/2026-10-11-fvtt-suite-refactor/EXECUTION_LEDGER.md)维护，本文不因构建成功自动宣称实机通过。
+日期：2026-10-11。候选为Suite0.2.0与Deck0.2.0；运行目标仅既有ServerNext/Core14.368/dnd5e6.0.5，Forge使用的Mirror不参与。当前接受结果由执行总账（已归档）维护，本文不因构建成功自动宣称实机通过。
 
 ## 精确来源与事实
 

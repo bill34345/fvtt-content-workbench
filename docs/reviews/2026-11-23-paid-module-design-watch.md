@@ -2,13 +2,13 @@
 
 本轮按 2026-09-22 之后的新工具和有实质变化的版本筛选。优先看能减少 GM 台上操作、适合自有模块借鉴的设计。范围包含 Foundry 官方付费目录前 11 页的 552 条目录行、发行方说明、公开 manifest 和社区原帖。目录按最近更新排序，含置顶、素材包、旧包和冒险，552 是扫描行数。AnySearch 用于通用与 Reddit 搜索，个别检索出现 TLS 中断，相关公开资料由网页搜索和发行方直链补核。
 
-目标为 Core 14.370 / dnd5e 6.1.1。两套本地目标的系统清单均读到 6.1.1，30001、30002 的常用对照均已有 Sequencer 4.3.0+local.1、Monk’s Active Tile Triggers 14.01、Midi-QOL 14.7.0+local.1、Vision 5e 3.2.3+servernext.3。下列优先项均未在两套目标的数据目录查到同 ID 清单。旧候选与已有裁定沿用 [9 月评估](2026-09-22-paid-module-evaluation.md#4-分层结论)。本轮仅调研与记录，所有待装候选按 [健康矩阵](../acceptance/foundry-v14-module-health.md) 的 `Untested` 口径理解，矩阵和操作手册无需增项。[Foundry 付费目录](https://foundryvtt.com/packages/premium) · [版本字段说明](https://foundryvtt.com/article/package-management/)
+目标为 Core 14.370 / dnd5e 6.1.1。两套本地目标的系统清单均读到 6.1.1，30001、30002 的常用对照均已有 Sequencer 4.3.0+local.1、Monk’s Active Tile Triggers 14.01、Midi-QOL 14.7.0+local.1、Vision 5e 3.2.3+servernext.3。下列优先项均未在两套目标的数据目录查到同 ID 清单。旧候选与已有裁定沿用 [9 月评估](2026-09-22-paid-module-evaluation.md#4-分层结论)。本轮仅调研与记录，所有待装候选按 健康矩阵（已归档） 的 `Untested` 口径理解，矩阵和操作手册无需增项。[Foundry 付费目录](https://foundryvtt.com/packages/premium) · [版本字段说明](https://foundryvtt.com/article/package-management/)
 
 ## 已定的下一个自研 Mod
 
 用户原话：“就定这个作为我们的下一个开发mod吧”。这里的“这个”指上一条讨论的 Boss Effect Reminder。项目决定是把 **Boss 战提醒** 定为下一个自研 Foundry Mod，以 FutureHax 的公开演示作为交互参考。“Boss 战提醒”是当前工作名。
 
-首个原生试用版已确认。传奇动作、传奇抗力、巢穴动作、死亡触发和即时浴血响应均使用可点选的 GM 私密弹卡。具体桌上行为、用户原话和开发顺序见[首个原生试用版规格](../plans/2026-11-23-boss-combat-reminders.md)。
+首个原生试用版已确认。传奇动作、传奇抗力、巢穴动作、死亡触发和即时浴血响应均使用可点选的 GM 私密弹卡。具体桌上行为、用户原话和开发顺序见首个原生试用版规格（已归档）。
 
 用户确认的依赖边界是以原生 dnd5e 为基础，Midi-QOL 作为可选兼容。用户原话：“我们一定要接midi-qol吗？我也觉得我们应该做成一个可选兼容才对”。
 

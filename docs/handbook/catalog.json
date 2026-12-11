@@ -920,7 +920,6 @@
       "docs/runbooks/dnd5e-version-following.md",
       "docs/runbooks/foundry-v14-development-source-routing.md",
       "docs/reviews/2026-10-01-next-605-release-integration.md",
-      "docs/plan/server-next-migration-handoff-20260927.md",
       "docs/reviews/2026-10-05-servernext-closeout.md",
       "docs/acceptance/2026-10-22-forge-offline-candidate-followup.md",
       "docs/acceptance/2026-10-23-forge-ds-dragons-real.md",
@@ -1300,7 +1299,7 @@
       "只在明确命令触发时访问上游，无后台监听或定时任务。",
       "自用包取消上游更新地址，后续经维护项目更新；构建不自动安装 Foundry 或发布 Git。",
       "汉化实机验收按任务复用现有本地 Foundry 实例。首版专用验收实例已退役，水晶浩劫法术和怪物的历史验收范围见独立项目 docs/clean-lab-acceptance.md 与 docs/crystal-monsters.md。",
-      "汉化接受不覆盖施法/战斗自动化、整本Adventure或全部上游译文。蓝宝石尘显示适配器已在Core14.370／dnd5e6.1.1的30002原合集卡实测显示30秒，保存值仍为0.5分钟；同构建已同步30001和8080，线上仅核对部署文件及服务状态。后续升级仍需复核。",
+      "汉化接受不覆盖施法/战斗自动化、整本Adventure或全部上游译文。蓝宝石尘显示适配器在 Core 14.370／dnd5e 6.1.1 的原合集卡实测显示 30 秒，保存值仍为 0.5 分钟。系统升级后复核显示和原数据。",
       "本手册仅维护外部项目入口；该项目源码、测试与架构在其独立仓库维护。",
       "生物及所有独立特性/动作/物品名称必须为中文后空格接英文；当前水晶浩劫已按此修正，保留英文不等于所有动画精确匹配已兼容，详见独立项目docs/bilingual-names.md。",
       "术语表不会自动修改FVTT系统标签；正文已译力场而自动伤害标签仍显示Force时，应单独核对系统语言资源。"
@@ -1315,8 +1314,7 @@
       "三方合并"
     ],
     "sources": [
-      "docs/runbooks/babele-zh-maintenance.md",
-      "docs/acceptance/2026-11-22-owned-modules-611-handbook.md"
+      "docs/runbooks/babele-zh-maintenance.md"
     ],
     "watch": [
       "docs/runbooks/babele-zh-maintenance.md"

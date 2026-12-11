@@ -218,7 +218,7 @@ CR preset 明示来源与算法版本。显示基础 DPR、攻击次数、DC、�
 
 ## 8. 待判断本地化清单与后续复查
 
-这里的“本地化”同时区分纳入本地 Lab、中文化和独立实现。状态遵循 [module health](../acceptance/foundry-v14-module-health.md)：未做运行验收不升为可用。此次不改既有健康矩阵。
+这里的“本地化”同时区分纳入本地 Lab、中文化和独立实现。状态遵循 module health（已归档）：未做运行验收不升为可用。此次不改既有健康矩阵。
 
 - [ ] Creature Brewer：如需交互实测，取得合法 3.0.0 及两个依赖；核对精确 dnd5e 目标、离线启动与 GM lore 权限。当前建议功能参考优先，购买决定未作。
 - [ ] Creating Villains and Lairs：如需借鉴具体表格组织，先取得内容；核对 pack 内条目与语义。本次只设计独立反派/巢穴流程。

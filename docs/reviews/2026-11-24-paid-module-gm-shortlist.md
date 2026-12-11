@@ -90,7 +90,7 @@
 
 ## 付费、采用信号与待判断本地化
 
-下列是 11 月 24 日所读公开信息。沿用 9 月的约 300–1,000 人中等档，以**作者付费会员**比较；单独记录作者总会员、产品讨论和单包销量。四项都没有可核的单包销量或活跃安装数。Foundry Hub 对这四个包各显示 0 条评论、0 个 endorse，只描述该站互动。四项原包均未在两套本地模块目录查到，按[本地健康矩阵](../acceptance/foundry-v14-module-health.md)均为 `Untested`；下面的用例是拟议验收。[Handouts 互动](https://www.foundryvtt-hub.com/package/tales-handouts/) · [Exalted Scenes 互动](https://www.foundryvtt-hub.com/package/exalted-scenes/) · [Hearthbound 互动](https://www.foundryvtt-hub.com/package/hearthbound/) · [Time to Roll 互动](https://www.foundryvtt-hub.com/package/tales-time-to-roll/)
+下列是 11 月 24 日所读公开信息。沿用 9 月的约 300–1,000 人中等档，以**作者付费会员**比较；单独记录作者总会员、产品讨论和单包销量。四项都没有可核的单包销量或活跃安装数。Foundry Hub 对这四个包各显示 0 条评论、0 个 endorse，只描述该站互动。四项原包均未在两套本地模块目录查到，按本地健康矩阵（已归档）均为 `Untested`；下面的用例是拟议验收。[Handouts 互动](https://www.foundryvtt-hub.com/package/tales-handouts/) · [Exalted Scenes 互动](https://www.foundryvtt-hub.com/package/exalted-scenes/) · [Hearthbound 互动](https://www.foundryvtt-hub.com/package/hearthbound/) · [Time to Roll 互动](https://www.foundryvtt-hub.com/package/tales-time-to-roll/)
 
 | 待判断顺序 | 精确付费范围与热度 | 清单、依赖与中文 |
 | --- | --- | --- |

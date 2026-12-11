@@ -1,6 +1,6 @@
 # ServerNext 全模块实时上游审计（2026-09-23）
 
-> **专项证据，不是当前进度表。**本页保留标题日期的来源和检查经过；其中“当前”“未执行”等只属于当时。新对话以[唯一迁移交接报告](../plan/server-next-migration-handoff-20260927.md)为准，仅在核对应证据时读本页。
+> **专项证据，不是当前进度表。**本页保留标题日期的来源和检查经过；其中“当前”“未执行”等只属于当时。新对话以唯一迁移交接报告（已归档）为准，仅在核对应证据时读本页。
 
 目标是 ServerNext `cor-cotn`、Foundry 14.368 / dnd5e 6.0.2。本记录落实用户新的迁移优先顺序：先查每个模块当前官方发布和精确 manifest，再决定更新、保留或暂缓；官方兼容声明不改写成玩法 PASS。官方已明确支持目标版本的模块，按用户要求只核对/更新版本，不继续安排玩法 E2E。旧验收结果仍按发生时的事实保留。
 
@@ -149,7 +149,7 @@ B1后续维护回合只对 AutoAnimations、Arcana Unleashed、Deadfall 重新�
 
 父方随后依先前用户要求持久ServerNext可进入的授权，沿用同一Node/Foundry入口、dataPath、世界与loopback preload启动PID53652，未清锁、未停Mirror、未改模块。07:05:48Z复核30002唯一loopback监听、API active=true/14.368/dnd5e6.0.2/cor-cotn、`/join`200及stdout启动完成；`world.json`在正常启动前后SHA有变化，不称世界数据字节完全不变。详见`F:\FoundryLab\foundry-v14\evidence\server-next-migration\batch6AS-service-recovery-20260923`。先前PID43656的退出原因仍未知。
 
-后续免费模块维护已将AutoAnimations从7.1.1更新到官方7.1.3，正常包管理安装树11项均匹配官方ZIP路径/长度/哈希；唯一目标世界已重新Launch、API active。只选择了Setup一次性使用数据提示的`Decline Sharing`，没有付费包或其它模块更新。证据：`F:\FoundryLab\foundry-v14\evidence\server-next-migration\all-mod-free-autoanimations-update-resume-20260923`。上表保留**更新前审计快照**7.1.1→7.1.3；现时已装7.1.3与逐项处置状态应读[最新迁移交接报告](../plan/server-next-migration-handoff-20260927.md)，不能把上表的时间截面误当成安装仍待办。
+后续免费模块维护已将AutoAnimations从7.1.1更新到官方7.1.3，正常包管理安装树11项均匹配官方ZIP路径/长度/哈希；唯一目标世界已重新Launch、API active。只选择了Setup一次性使用数据提示的`Decline Sharing`，没有付费包或其它模块更新。证据：`F:\FoundryLab\foundry-v14\evidence\server-next-migration\all-mod-free-autoanimations-update-resume-20260923`。上表保留**更新前审计快照**7.1.1→7.1.3；现时已装7.1.3与逐项处置状态应读最新迁移交接报告（已归档），不能把上表的时间截面误当成安装仍待办。
 
 1. 把官方最新状态与**实际包来源**分开审计。免费公开包可核对发布资源并在当前授权内更新。用户已明确要求本次对付费包只记录、不处理，因此 Arcana Unleashed、Deadfall、Griffon、JB2A Patreon 等标 `PAID_RECORD_ONLY`，不再询问本地下载位置，也不得假定 Foundry 更新器能取得。最终迁移报告逐项列出上游版、本机版和未处理原因；官方支持模块不新增玩法 E2E。
 2. Batch 7 自制模块没有“官方外部最新版本”可替代源码迁移；不能改 manifest 数字冒充 dnd5e 6。Batch 8 中文包先查当前 GitHub/Gitee 实际发布、语言覆盖及目标版本；不把 V13 的 13.99 当作 V14 可用。

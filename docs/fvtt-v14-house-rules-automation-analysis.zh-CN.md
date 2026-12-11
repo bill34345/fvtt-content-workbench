@@ -1,7 +1,7 @@
 # Foundry VTT v14 村规自动化分析（实施版）
 
 > 目标运行时：Foundry VTT `14.364`、dnd5e `5.3.3`。
-> 实施总账：[`docs/remediation/2026-08-07-fvtt-v14-house-rules/EXECPLAN.md`](remediation/2026-08-07-fvtt-v14-house-rules/EXECPLAN.md)。
+> 实施总账：`docs/remediation/2026-08-07-fvtt-v14-house-rules/EXECPLAN.md`（已归档）。
 > 本文说明“为什么做、做到哪里”；实际完成状态与证据只认 EXECPLAN。
 
 ## 结论

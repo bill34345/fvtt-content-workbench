@@ -7,7 +7,7 @@
 - 发现：Context7 `/websites/foundryvtt_api_v14`定位ApplicationV2与菜单接口。检索中的简化签名不作为minor版本契约。
 - 精确静态：本机 `F:/FoundryLab/foundry-v14/app/14.368/package.json` 为14.368.0；读取其ApplicationV2与ClientSettings实现。Core授权源码只读核对，不复制进本模块。
 - 实现：使用独立ApplicationV2子类，直接实现`_renderHTML/_replaceHTML`，避免为了空容器新增模板依赖。菜单type是同一单实例类，API每次核GM/Core。
-- 真实接受结果由[执行总账](../plans/2026-10-11-fvtt-suite-refactor/EXECUTION_LEDGER.md)维护；本文只记录接口与接受边界，不把构建/替身测试提升为Foundry或Chrome已通过。
+- 真实接受结果由执行总账（已归档）维护；本文只记录接口与接受边界，不把构建/替身测试提升为Foundry或Chrome已通过。
 
 ## 接口事实与最小反证
 

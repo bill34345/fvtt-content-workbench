@@ -404,7 +404,7 @@ E2 的实现、标准 Forge 门禁、独立安全复核和真实 Foundry revisio
 - 篡改样本在顶层加入未知 `authorization` 字段后明确拒绝；错误只显示 unknown-key 类别，不回显字段名、Bearer 内容或 attacker 文本，导入前 accepted 状态和来源保持不变。
 - V1 needs_review Item 通过真实 file chooser 导入；状态、raw source、15/30 light evidence、blocking uncertainty/finding、`reviewVerdict: revise`、repairCount `1`、repair history 和兼容 target 完整显示。Confirm Create 与所有旧 attempt 操作保持禁用。
 - 同一 Item 的 Foundry target 改为 `14.365` 后仍只读展示，metadata 标记 `compatibleWithCurrentRecoveryTarget: false`，且“开启新 attempt”禁用。
-- 非 GM 用户 `SY` 真实登录后 `isGM: false`；配置页不显示 `FVTT JSON Forge` 分组或 `Forge Intake` 菜单。未调用隐藏 module API，也未尝试绕过禁用控件。
+- 非 GM 测试账号登录后 `isGM: false`，配置页不显示 `FVTT JSON Forge` 分组或 `Forge Intake` 菜单。未调用隐藏 module API，也未尝试绕过禁用控件。
 - 导入前后主页面读取的世界计数始终为 Actor `283`、Item `179`、ChatMessage `973`、Scene `64`。CDP `Network.requestWillBeSent` 在 accepted、tampered、needs_review 和 incompatible 四段观测窗口内均为零；没有 Provider 请求、connection probe、Actor/Item/Chat/Scene 写入。
 - 视觉核对：实际窗口的只读说明、needs_review 状态、blocking finding、独立 raw source/evidence 与禁用的 Generate/Confirm Create/Repair/Regenerate/Reject 按钮均可见且语义一致。
 - 上轮发现的 toast 文案风险已按最小范围修复：accepted 精确显示“历史状态为 accepted”，needs_review 精确显示“历史状态为 needs_review”；状态值来自 strict decoder enum。focused test 同时锁定两条完整文案；真实 needs_review 导入确认不再含误导性的“历史 accepted”。

@@ -2,7 +2,7 @@
 
 **Goal:** Make the project-local `dnd5e_classpack` 4.3.4 install usable on Foundry 14.364 with dnd5e 5.3.3 while preserving the module ID, the exact 21-pack identity surface, and all non-duplicate document and Compendium identities. The locked dnd5e migrator may remove only an ActiveEffect it proves is a duplicate transferred effect; every other identity addition or removal fails closed. The current local hardening release is `4.3.4-v14.2`.
 
-**Scope:** Only `.local/foundry-v14/data/server-mirror/Data/modules/dnd5e_classpack` and the disposable `fvtt-v14-module-matrix` world. Production and `cor-cotn` world data are excluded.
+**Scope:** The local classpack installation and a disposable matrix world.
 
 **Recovery boundary:** The user explicitly declined a backup. A failed repair is recovered by disabling the module and reinstalling upstream 4.3.4. Disabling stops future module loading but does not reverse bytes already written to its compendium packs.
 
@@ -12,7 +12,7 @@
 - Data semantics: Actor and Item packs complete the locked dnd5e 5.3.3 migration through Foundry's public migration API; JournalEntry, RollTable, and Macro packs remain readable and their links/results/commands retain meaning.
 - Feature semantics: all 12 macros are reviewed against Foundry 14.364, dnd5e 5.3.3, MIDI-QOL 14.0.11, and DAE 14.0.12; the six saving-throw macros use the current array-returning API correctly; representative Actor, Item, Journal, RollTable, and Macro documents can be opened or executed in the disposable world without a new classpack-caused error.
 - Runtime: Foundry recognizes and enables the module only in `fvtt-v14-module-matrix`; all 21 Compendium packs index successfully; a module-disabled control still loads the world.
-- Honest boundary: no production claim, no `cor-cotn` activation, and no claim that every third-party macro branch is fully gameplay-proven unless it is actually exercised.
+- Honest boundary: no production claim and no claim that every third-party macro branch is fully gameplay-proven unless it is actually exercised.
 
 ## Task 1: Lock exact contracts and identity baseline
 
@@ -55,9 +55,9 @@
 - A deliberate second migration completed with `ok: true`, Foundry `14.364`, dnd5e `5.3.3`, DAE `14.0.12`, 21 packs, 5,655 top-level documents, 13,302 runtime identities, and zero further DAE effect rewrites.
 - `bypassVersionCheck: true` makes dnd5e fine migration re-emit legacy `-=riders` compatibility warnings on forced repeats. A persisted `dataMigrationComplete` marker now makes the default runtime call inventory-only and no-write; `{ force: true }` remains an explicit diagnostic override.
 - The identity reconciler implements the locked dnd5e 5.3.3 duplicate-transfer predicate. It permits removal only of those proven duplicate ActiveEffects and rejects every other identity addition or removal.
-- The original full runtime acceptance ended at `4.3.4-v14.1`, with classpack enabled only in `fvtt-v14-module-matrix`, MIDI-QOL restored to disabled there, default Foundry world restored to `cor-cotn`, and the local server stopped.
+- The original full runtime acceptance ended at `4.3.4-v14.1`, with classpack enabled only in `fvtt-v14-module-matrix`, MIDI-QOL restored to disabled there, pre-test world selection restored, and the local server stopped.
 - Pre-commit review found that Windows CRLF made the supposedly idempotent runtime comparison report `changed: true`, and that the manifest/runtime did not actually refuse dnd5e or active DAE version drift. Local `4.3.4-v14.2` fixes both issues and locks the complete pack identity surface. Applying v14.2 changed only the manifest/runtime: all 12 Macro hashes, 13,558 LevelDB records, and identity SHA-256 `1ceed323d42a302c0bc9d7b3c380516e5254b57382c1ad8c2ace06ea11b0055d` stayed unchanged; the immediate second dry-run returned `changed: false`.
-- Production 8080 remains on the separately deployed and load/index-accepted `4.3.4-v14.1`. No v14.2 production deployment or fresh v14.2 Foundry browser/runtime acceptance is claimed.
+- Deployment records are held in the private Ops archive. Fresh v14.2 browser and runtime acceptance remains open.
 
 ## Remaining honest boundary
 

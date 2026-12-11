@@ -23,7 +23,7 @@
 | Push | 真实合法直线10尺位移；阻挡/超距/非法方向/取消和尺寸边界由当前actions/core回归覆盖。 |
 | Topple | 真实CON豁免失败后Prone；精确DC、成功/取消/免疫由当前actions/core回归覆盖。 |
 | Sap | 真实下一击劣势、消费、来源下一回合开始到期；当前原生/Midi取消预约和早期模式输入由运行时回归覆盖。 |
-| Slow | 实际30→20及自然到期恢复30；a56追加真实SY玩家使用/伤害应用，在线GM完成Slow结算，详见下节。 |
+| Slow | 实际30→20及自然到期恢复30；a56追加非 GM 测试账号使用武器并应用伤害，在线GM完成Slow结算，详见下节。 |
 | Deadly | 历史自然20额外配置d8并扣血；正式生成导入的固定骰伤害2d6+1d8=18，HP192→174；移除配置与其它附伤保留由配置/生成回归覆盖。 |
 | Fatal | 913完整收据2d10critmax10+3+1d10=28；正式生成导入2d10+1d10=9、HP174→165。仅替换基础骰、普通命中和附伤由当前core/生成回归覆盖。 |
 | 重击流血 | a56原生同usage攻击/伤害、HP200→189、新实例51fJFpY5VRAm1kjR；正常目标回合结束tick文本1d6=5、HP184；恢复1HP到185后同实例解除。原始来源/参数与配置恢复经父14项核对通过。重击阈值2是记录的fixture准备条件。 |
@@ -33,11 +33,11 @@
 
 ## 当前真实玩家权限门禁
 
-a56 / Midi14.0.11，SY用户HF1ShlQokLfqMCJ6通过真实玩家页面使用Slow武器并应用伤害，GM保持在线。攻击Pmi7S8ooqoQ5XR6I，卡5iT7LJHuDg28eiDa，命中13、伤害6，目标HP200→194、walk30→20，新效果6WMTVgYEnaruGuyW。完整Actor damageProof.requesterId和sourceLedger.requesterId均为SY；UI作者也为SY，GM侧proof validated/committed与状态读回一致。
+a56 / Midi14.0.11，非 GM 测试账号通过玩家页面使用Slow武器并应用伤害，GM保持在线。攻击Pmi7S8ooqoQ5XR6I，卡5iT7LJHuDg28eiDa，命中13、伤害6，目标HP200→194、walk30→20，新效果6WMTVgYEnaruGuyW。Actor 的 damageProof.requesterId、sourceLedger.requesterId 与界面消息作者均指向同一测试账号，GM侧proof validated/committed与状态读回一致。
 
 - 完整收据wmp-slow-ui-activity-receipt-20260929.json，SHAf3ad6297e0f5c9e8be2b1f256085fb0ac001d6284b1491e7556706d80d7ae12f；verify:weapon-evidence退出0，Slow PASS，其余规则在这张收据中仍NOT_EXECUTED。
 - 导出后UI独立快照是summary证据，不能称为完整Snapshot；完整关闭台账另由cleanup保留的ledger原件确认activeCase null、slow exported。
-- 临时SY Owner与pause恢复；SY退出并关闭玩家页，User.character未因本任务修改。
+- 测试账号的临时 Owner 权限及暂停状态已还原；玩家测试页已退出并关闭，User.character未因本任务修改。
 - 自动化还覆盖JSON序列化GM query、非Owner拒绝、来源/目标/消息伪造拒绝、不同目标效果隔离、同时commit幂等、未开始预约取消、未知已开始预约保留及运行时重载恢复。不声称手工覆盖全部多人并发或Linked/Unlinked多Token组合；Actor身份使用完整UUID，linked副本仍共享同一Actor状态。
 
 ## 清理与恢复终审
@@ -93,7 +93,7 @@ a56 / Midi14.0.11，SY用户HF1ShlQokLfqMCJ6通过真实玩家页面使用Slow�
 ### 当前安装、证据与下一步（主控维护）
 
 - **原生重击流血终审PASS。** 补取现有tick消息后，父只读核对脚本14项断言全部通过，B/wmp-native-bleeding-a56-parent-verdict-20260929.json记录原始文件/hash、来源、同usage关联、critical已提交、HP200→189→184→185、实例施加/保留/解除及配置恢复。tick是content文本1d6=5，原ChatMessage.rolls为空，明确这一证据形式；未伪造骰对象或可选createdAt，未修改带拼写错误的手填observations。
-- **最后一轮：真实玩家单例与清理。** 旧SY玩家测试早于当前跨客户端伤害证明适配，故仅补a56一次SY Slow攻击及玩家Apply/GM在线结算，复用原Midi批次；不重跑其它精通。其后执行B/wmp-final-cleanup-controller.js的Validate→Cleanup→先保存外部收据→Finalize；限定11批/34 Actor/2独立Item/准确6诊断宏和控制宏。盘点SHAeaa4c2acd948933d56ec54df664ca6b7cd1b18abd667732ee270af2041b83ba7已核对，唯一额外Token归属正式导入验收。清理脚本通过语法检查及无写入的有效清单/陌生Token/宏内容变更三项预检。终态须恢复最早原场景EBJYd289N5uyTmlC、Combat8WCtc3bOyudYuHzh、pause=true、原模块profile。收到执行结果前不记完成。
+- **最后一轮：真实玩家单例与清理。** 早期非 GM 测试早于当前跨客户端伤害证明适配，故仅补a56一次非 GM 测试账号的 Slow 攻击及玩家Apply/GM在线结算，复用原Midi批次；不重跑其它精通。其后执行B/wmp-final-cleanup-controller.js的Validate→Cleanup→先保存外部收据→Finalize；限定11批/34 Actor/2独立Item/准确6诊断宏和控制宏。盘点SHAeaa4c2acd948933d56ec54df664ca6b7cd1b18abd667732ee270af2041b83ba7已核对，唯一额外Token归属正式导入验收。清理脚本通过语法检查及无写入的有效清单/陌生Token/宏内容变更三项预检。终态须恢复最早原场景EBJYd289N5uyTmlC、Combat8WCtc3bOyudYuHzh、pause=true、原模块profile。收到执行结果前不记完成。
 
 - **最新：原生重击流血生命周期已回报，父核对了中间与结束原件；原配置已恢复。** a56同批74d979，唯一usage Jk21HtJLrkExlJfh，attack o5NjACIGhrICZ97v，damage eVf6wNRjyd45bMR2，均同usage。重击阈值2为任务武器准备条件；普通d20=16/总21，2d6critmax6+3=11，HP200→189；目标新Bleeding51fJFpY5VRAm1kjR。完整原始flags的origin为Actor.xizLNGmp2IP73evg.Item.VIN1LmBEY1T3VFwn.Activity.rkjuC3ZV4s9UpD0i，参数1d6/slashing/turnEnd/highest/endOnHealing=true。正常目标回合结束HP189→184，Actor表恢复1HP后185、该实例消失；closed Snapshot确认exported/activeCase null、无pending。中间收据SHAada4d9356359eac9718927bdee397aaab083646dfe873470c928b3df698d4954，最终b99d8f8a21843a11e2b1f94aef19cec01f1f349a23daaaebfca449516d2e1570。手填observations的两个来源ID存在拼写错误，父以原始flags/ledger为准，未改原件；tick消息viYYRfIUSjyrq0nF未被原harness收集，当前只读补取现有消息，不重跑战斗。ConditionInstance.createdAt是可选字段，其缺失不是再次测试的理由。
 - **恢复验收PASS。** B/wmp-native-profile-after-restore-inspect-a56-20260929.json SHA5242f571f3103c7656d25c757a31ff4de1d5040c644cf4e70a7b8c7e59480d8b：原moduleConfiguration完全恢复、78/78 activeModules一致，Midi已启用、自有依赖ready。PID43716/30001保持，pause=true。Chrome651336839由专用执行任务持有，不跨线程强行接管。

@@ -1,9 +1,7 @@
 # Trigger Engine 优化与 Custom Conditions Mod 实施计划
 
 - 日期：2026-09-18
-- 状态：计划已创建，尚未开始本计划的新实现阶段
-- 工作树：`I:\OpenCode\fvttV12JsonGenerator-worktrees\20260916-154837-trigger-engine`
-- 目标运行环境：Foundry `14.364` / dnd5e `5.3.3`
+- 历史设计。现行用法与版本见[自定义状态模块说明](../../foundry-modules/fvtt-custom-conditions/README.zh-CN.md)。
 - 相关规则整理：`docs/reviews/2026-09-18-monsters-of-drakkenheim-new-conditions.md`
 
 ## 一、目标
@@ -17,20 +15,7 @@
 
 ## 二、已经确定的产品边界
 
-### Trigger Engine
-
-Trigger Engine 保持通用，不拥有具体 Condition 的规则。
-
-它负责：
-
-- Actor 文档变化触发。
-- 回合开始、回合结束等战斗时机触发。
-- 后续按实际需求扩展 ActiveEffect 创建/删除等通用事件。
-- 根据 Trigger Manager 中的条件筛选目标事件。
-- 调用 Macro 或其他模块公开动作。
-- 保持 active GM 单执行者、事件排队、因果链和防递归能力。
-
-它可以服务 Conditions，也继续服务伤势系统、Boss 阶段、资源变化、剧情机制及其他自定义 Macro。
+Trigger Engine 提供通用事件，Custom Conditions 通过公开接口接收需要的时机。Trigger Engine 的独立实施与验收记录已归档。
 
 ### Custom Conditions
 
@@ -81,39 +66,7 @@ Custom Conditions 拥有状态定义与状态规则。
 
 GM 手工施加与生成器生成必须产生等价的实例数据。
 
-## 五、Trigger Engine 优化计划
-
-### Phase T1：收束通用职责
-
-- 保留现有 Trigger Manager、Actor documentUpdate、active GM 执行、队列与因果链机制。
-- 将现有 Bleeding 专属运行时能力视为过渡实现。
-- 定义稳定的通用触发事件边界，先覆盖本期 Conditions 真正需要的事件。
-- 明确 Trigger Engine 只负责调度，不解释 Bleeding、Burning、Frozen 等规则。
-
-完成标准：Trigger Engine 在不依赖 Custom Conditions 私有实现的情况下，可以产生稳定事件并调用公开动作。
-
-### Phase T2：补齐战斗时机
-
-本期至少验证：
-
-- combat turn start
-- combat turn end
-- Actor document update
-
-只有在具体 Condition 确实需要时，再加入 ActiveEffect create/delete 等事件，避免一次扩张成完整事件总线。
-
-完成标准：Bleeding/Burning 等回合结算规则可以通过通用事件驱动，不需要 Trigger Engine 内置状态名称。
-
-### Phase T3：迁出 Bleeding 所有权
-
-- 将 Bleeding 的状态定义、参数管理、结算规则和管理 UI 迁入 Custom Conditions。
-- Trigger Engine 仅保留通用触发能力。
-- 现有生成器 Bleeding 数据契约调整为 Custom Conditions 所拥有的公开契约。
-- 清理重复结算路径，确保同一层 Bleeding 在一个时机只结算一次。
-
-完成标准：关闭 Custom Conditions 后 Trigger Engine 仍可正常运行通用触发器；关闭 Trigger Engine 时 Custom Conditions 的静态/手动状态管理仍可使用，需要自动时机的功能明确显示不可用原因。
-
-## 六、Custom Conditions 实施计划
+## 五、Custom Conditions 实施计划
 
 ### Phase C1：模块骨架与状态目录
 
@@ -183,7 +136,7 @@ Frozen 负责 DC 参数、复合状态效果和指定解除逻辑。
 
 完成标准：三者都可由 GM 手工施加并自动结算，参数可编辑，解除条件可验证。
 
-## 七、Generator 集成计划
+## 六、Generator 集成计划
 
 生成器继续作为制作工具，不成为第三个 Foundry Mod。
 
@@ -199,7 +152,7 @@ Frozen 负责 DC 参数、复合状态效果和指定解除逻辑。
 - 生成器产生的数据与 GM 手工创建的数据使用同一 schema。
 - 本地现有“回合开始 Bleeding”文本与 Monsters of Drakkenheim“回合结束 Bleeding”规则分开处理，不能静默改义。
 
-## 八、GM 最终工作流
+## 七、GM 最终工作流
 
 ### 手工操作
 
@@ -220,7 +173,7 @@ Frozen 负责 DC 参数、复合状态效果和指定解除逻辑。
 5. GM 在实战中触发该能力后，将模板应用到目标。
 6. 后续结算与手工状态完全相同。
 
-## 九、验收顺序
+## 八、验收顺序
 
 ### A. 模块机械检查
 
@@ -252,17 +205,7 @@ Frozen 负责 DC 参数、复合状态效果和指定解除逻辑。
 
 参数化状态额外验证多实例、不同参数及重复施加策略。
 
-### C. Trigger 集成检查
-
-至少验证：
-
-- 回合开始/结束只触发一次。
-- active GM 切换不会双重执行。
-- 回退回合、跳回合、刷新页面不造成重复结算。
-- Condition 动作回写 Actor 不形成触发循环。
-- 一个 Condition 失败不阻断其他独立 Trigger。
-
-### D. Generator 到 Foundry 端到端
+### C. Generator 到 Foundry 端到端
 
 选至少一个带 Bleeding 的现有怪物作为第一条端到端样本，再为 Burning、Frozen、Jinxed/Valor 各选一个最小样本。
 
@@ -275,7 +218,7 @@ Frozen 负责 DC 参数、复合状态效果和指定解除逻辑。
 - 自动/静态规则实际生效。
 - 解除。
 
-## 十、实施顺序
+## 九、实施顺序
 
 推荐顺序：
 
@@ -284,25 +227,23 @@ Frozen 负责 DC 参数、复合状态效果和指定解除逻辑。
 3. 完成状态目录与手动管理 UI。
 4. 先实现无定时结算的状态。
 5. 以 Bleeding 为参数化/触发式状态模板，并从 Trigger Engine 迁出 Bleeding 所有权。
-6. 补齐 Trigger Engine 的 turn end 等必要事件。
-7. 实现 Burning、Frozen。
-8. 完成剩余 Jinxed/Valor 参数化细节。
-9. 接通 Generator。
-10. 做本地 Foundry v14 真实语义验收。
-11. 同步 handbook 和模块说明。
+6. 实现 Burning、Frozen。
+7. 完成剩余 Jinxed/Valor 参数化细节。
+8. 接通 Generator。
+9. 做本地 Foundry v14 真实语义验收。
+10. 同步 handbook 和模块说明。
 
-## 十一、本期不做
+## 十、本期不做
 
 - 不实现 Bloodied。
 - 不实现 Drakkenheim Madness。
 - 不实现 Contamination。
 - 不把 Trigger Engine 与 Custom Conditions 合并。
 - 不要求 Midi-QOL、DAE、Times Up、Effect Macro 作为核心依赖。
-- 不一次性扩展 Trigger Engine 为所有 Foundry Hook 的完整事件总线。
 - 不自动推断来源没有写明的骰式、DC、伤害类型、叠加或解除规则。
 - 不在本计划授权下 commit、merge、push 或部署到生产 Foundry。
 
-## 十二、完成定义
+## 十一、完成定义
 
 本计划完成时，应满足以下用户体验：
 

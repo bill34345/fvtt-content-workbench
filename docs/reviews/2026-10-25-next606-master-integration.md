@@ -12,7 +12,7 @@
 
 ## 证据复用与本次检查理由
 
-本轮不连接Foundry、不重放已通过的6.0.6业务。原始接受身份和失败记录以[总账](../plans/2026-10-11-fvtt-suite-refactor/EXECUTION_LEDGER.md)、[运行接续核对](2026-10-25-next606-rules-runtime-followthrough.md)为准；测试绿色不扩大其限定范围。
+本轮不连接Foundry、不重放已通过的6.0.6业务。原始接受身份和失败记录以总账（已归档）、[运行接续核对](2026-10-25-next606-rules-runtime-followthrough.md)为准；测试绿色不扩大其限定范围。
 
 本次修正文档中的过时汇总：WMP606的Sap取消、Club伤害/Slow、重复提交、重载和清理已接受；Deck英文说明跟随同一限定范围。Species/Blood Hunter的Next构建兼容上限606与602内容/verified身份分开，根manifest仍保留历史目标。旧User原像、Calendar A坐标及额外IFS完整归档运输缺口保持原记录。
 

@@ -1,6 +1,6 @@
 # ServerNext 6.0.6 升级前只读核查
 
-日期：2026-10-12。本记录起于Core14.368/dnd5e6.0.5 Next的只读调查，后续限定前置维护见本文末和[总账](../plans/2026-10-11-fvtt-suite-refactor/EXECUTION_LEDGER.md)。当前loopback30002/PID34112停在Setup，原cor-cotn哈希基线保留；系统与14模块尚未更新。未访问Forge的5.3.3 Mirror，旧PASS保持旧目标。
+日期：2026-10-12。本记录起于Core14.368/dnd5e6.0.5 Next的只读调查，后续限定前置维护见本文末和总账（已归档）。当前loopback30002/PID34112停在Setup，原cor-cotn哈希基线保留；系统与14模块尚未更新。未访问Forge的5.3.3 Mirror，旧PASS保持旧目标。
 
 ## 官方版本与真实实装
 

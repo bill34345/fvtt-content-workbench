@@ -1,10 +1,10 @@
 # ServerNext 付费模块只读分类与迁移排除清单
 
-> **专项证据，不是当前进度表。**本页保留标题日期的来源和检查经过；其中“当前”“未执行”等只属于当时。新对话以[唯一迁移交接报告](../plan/server-next-migration-handoff-20260927.md)为准，仅在核对应证据时读本页。
+> **专项证据，不是当前进度表。**本页保留标题日期的来源和检查经过；其中“当前”“未执行”等只属于当时。新对话以唯一迁移交接报告（已归档）为准，仅在核对应证据时读本页。
 
 2026-09-23 实时核对：Batch 3 的 35 项商业内容包均有发行方购买证据。34 项在各自 Foundry 官方包页显示逐包 `Purchase` 入口；Griffon Book One 以发行方商品页确认。另有 Filepicker+ 和 JB2A Patreon，共 **37 项**。用户指示本次只记录，不查询私人下载位置、不下载、不安装/更新、不改启用开关。官方发布版、实际取得包来源和目标可用性是不同结论。
 
-后续用户只对 `house-divided`、`dnd-tomb-annihilation`、`dnd-phandelver-below`、`dnd-heroes-borderlands` 增加了**停用开关**授权；不包含其它33项。2026-09-23 两次尝试均未持久修改四项：正常UI整体保存被其它缺失依赖模块拦截，外部Chrome策略拒绝控制台入口，未调用设置API。逐项实时状态见[最新迁移交接报告](../plan/server-next-migration-handoff-20260927.md)。下表 `PAID_RECORD_ONLY` 仍准确描述它们的**包版本/安装处置**，不再代表这四项的开关不得更改。
+后续用户只对 `house-divided`、`dnd-tomb-annihilation`、`dnd-phandelver-below`、`dnd-heroes-borderlands` 增加了**停用开关**授权；不包含其它33项。2026-09-23 两次尝试均未持久修改四项：正常UI整体保存被其它缺失依赖模块拦截，外部Chrome策略拒绝控制台入口，未调用设置API。逐项实时状态见最新迁移交接报告（已归档）。下表 `PAID_RECORD_ONLY` 仍准确描述它们的**包版本/安装处置**，不再代表这四项的开关不得更改。
 
 11:31 UTC 更新：用户随后同意把 `eoh-setting-throne`、`eoh-festering-city`、`grim-hollow-monster-grimoire` 同时停用，并表示已自行处理。独立Chrome只读回看上述七项均显示 off，未再写设置；`dnd-deadfall` 也显示 off，相比先前基线多停用一项，来源未明，保留当前状态。此更新覆盖上一段的旧操作时间截面；不改变本表37项的付费来源和版本结论。
 
@@ -54,4 +54,4 @@
 
 `demon-queen-awakens` 已有 `BLOCKED_SIGNATURE` 是独立的运行完整性事实，不改变其付费仅记录的本轮处置。这个清单不声明 37 个模块均已在 dnd5e 6 实际可用。其余 48 项不能整体称为免费；对没有公开购买入口的自制或外部模块，继续按各自来源与兼容证据处理。
 
-逐模块当前执行状态见 [最新迁移交接报告](../plan/server-next-migration-handoff-20260927.md)，完整官方 manifest 审计见 [85 项上游审计](./2026-09-23-server-next-all-mod-upstream-audit.md)。
+逐模块当前执行状态见 最新迁移交接报告（已归档），完整官方 manifest 审计见 [85 项上游审计](./2026-09-23-server-next-all-mod-upstream-audit.md)。

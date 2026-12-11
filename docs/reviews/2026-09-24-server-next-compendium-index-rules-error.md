@@ -1,6 +1,6 @@
 # ServerNext compendium 索引字段冲突（2026-09-24）
 
-> **专项证据，不是当前进度表。**本页保留标题日期的来源和检查经过；其中“当前”“未执行”等只属于当时。新对话以[唯一迁移交接报告](../plan/server-next-migration-handoff-20260927.md)为准，仅在核对应证据时读本页。
+> **专项证据，不是当前进度表。**本页保留标题日期的来源和检查经过；其中“当前”“未执行”等只属于当时。新对话以唯一迁移交接报告（已归档）为准，仅在核对应证据时读本页。
 
 目标仍是 ServerNext Foundry 14.368 / dnd5e 6.0.2。独立 Chrome 在启用 `fvtt-json-generator-spell-resolver` 0.1.1 并重载后看到 `Cannot create property 'rules' on number '1'` 通知；[当前服务 stdout](<F:/FoundryLab/foundry-v14/evidence/server-next-migration/controlled-restart-house-resolver-language-20260924/stdout.log>)在 12:59:20–22 CST 记录 156 条同类异常。服务随后仍保持 PID55224、唯一 loopback30002、原世界 active；不能因此称 compendium 索引可用。
 
