@@ -26,7 +26,9 @@ Actor、Item、单文件、合集、Vault Sync、CLI 和 Web Job 共享 `parse �
 
 ## FVTT JSON Forge（Foundry 模块）
 
-`fvtt-json-forge` 是面向 GM 的浏览器模块。当前 `0.6.0` 候选支持 Core `14.368` 及以后的 14.x、dnd5e `6.0.6` 及以后的 6.x、`core`，提供生物及关联召唤物生成、独立 Item 生成、来源库、审核记录、完整候选恢复，以及顺序执行的可恢复批量队列。旧 5.3.3 包仍可只读恢复、预览和下载；采用为当前 6.x 资料须从来源经 workflow 重新生成，没有来源的旧包保持只读。当前兼容范围见[验收说明](docs/acceptance/2026-11-13-native-dnd5e6.md)。
+`fvtt-json-forge` 是面向 GM 的浏览器模块。Foundry Setup 安装的是[公开发行版 `0.6.0`](https://github.com/bill34345/fvtt-content-workbench/releases/tag/fvtt-json-forge-v0.6.0)。主干源码仍沿用 `0.6.0` 版本号，试用该标签之后的开发功能需从主干源码[构建本地 ZIP](foundry-modules/fvtt-json-forge/README.zh-CN.md#维护者构建)。
+
+主干支持 Core `14.368` 及以后的 14.x、dnd5e `6.0.6` 及以后的 6.x、`core`，提供生物及关联召唤物生成、独立 Item 生成、来源库、审核记录、完整候选恢复，以及顺序执行的可恢复批量队列。旧 5.3.3 包仍可只读恢复、预览和下载；采用为当前 6.x 资料须从来源经 workflow 重新生成，没有来源的旧包保持只读。当前兼容范围见[验收说明](docs/acceptance/2026-11-13-native-dnd5e6.md)。
 
 生物 AI 来源支持直接选择文字型 PDF，填写目标生物名后自动得到原语言 MD 并继续生成；可选物理页码，默认保留来源语言。PDF 来源记录及 MD 可查看、下载和恢复，无需另开转换服务；扫描件 OCR 尚不支持。操作与实际接受范围见[模块 PDF 说明](foundry-modules/fvtt-json-forge/README.zh-CN.md#在-forge-中读取-pdf)。
 

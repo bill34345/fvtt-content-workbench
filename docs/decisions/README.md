@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-本目录记录 `fvttV12JsonGenerator` 的架构边界决策。ADR 只记录已经决定的方向及其后果；执行进度记录在
+本目录记录 Foundry 内容工作台（`fvtt-content-workbench`）的架构边界决策。ADR 只记录已经决定的方向及其后果；执行进度记录在
 `docs/remediation/2026-07-31-architecture-reorganization/EXECUTION_LEDGER.md`，原项目 hardening findings
 继续以 `docs/remediation/2026-07-15-project-hardening/EXECPLAN.md` 为权威来源。
 
