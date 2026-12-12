@@ -92,6 +92,12 @@ export interface EncounterIntakeResult {report:EncounterIntakeReport;prepared?:P
   /** No valid continuation started; callers must retain the prior checkpoint. */
   continuationRejected?:string}
 
+// Normalized empty sections share the same message. Keep their distinct fields in portable review notes.
+function encounterFindingText(finding: { code: string; message: string; path?: string }): string {
+  const field = finding.code === 'EMPTY_FIELD_NORMALIZED' && finding.path ? finding.path + '：' : '';
+  return finding.code + '：' + field + finding.message;
+}
+
 /** An independently downloadable Actor is never represented as a complete encounter package. */
 export function encounterActorCandidate(report:EncounterIntakeReport,key:string):{
   key:string;label:string;source:string;finalSource:string;artifact:JsonObject;artifactHash:string;
@@ -102,7 +108,7 @@ export function encounterActorCandidate(report:EncounterIntakeReport,key:string)
   const response=generation?.candidateResponse??generation?.response;
   if(!actor||!generation||!response||!('result' in response)||!response.result.artifact)
     throw new TypeError('当前生物没有可读取的 Actor 候选。');
-  const findings=generation.findings.map(finding=>`${finding.code}：${finding.message}`);
+  const findings=generation.findings.map(encounterFindingText);
   if(report.sourceHash!==hashSource(report.source)||actor.source!==report.source.slice(actor.start,actor.end))
     findings.push('保存候选的来源快照与当前资料不同；已保存的 Actor 保留。');
   return{key,label:actor.analysis.candidate?.label??String(response.result.artifact.name??key),source:actor.source,
@@ -121,7 +127,7 @@ function retainEncounterArtifacts(bundle:ForgeEncounterPackage,report:EncounterI
     if(generation?.finalSource!==input.source||!response||!('result' in response)||!response.result.artifact)return input;
     const presentation=actor?.rulePresentation??actorRulePresentation(response);
     return {...input,artifact:response.result.artifact,artifactHash:hashArtifact(response.result.artifact),
-      reviewFindings:generation.findings.map(finding=>`${finding.code}：${finding.message}`),
+      reviewFindings:generation.findings.map(encounterFindingText),
       ...(presentation?{rulePresentation:presentation}:{})};
   })};
 }
@@ -350,7 +356,7 @@ export async function generateEncounterFromHumanMarkdown(input:EncounterIntakeIn
         actor.analysis=analysis;publish();
       }
       if((!analysis.ir&&!analysis.canonicalSource)||!analysis.candidate){
-        member.status=signal?.aborted?'cancelled':'failed';member.findings=analysis.findings.map(f=>`${f.code}：${f.message}`);
+        member.status=signal?.aborted?'cancelled':'failed';member.findings=analysis.findings.map(encounterFindingText);
         report.findings.push(...member.findings.map(f=>`${candidate.label}：${f}`));publish();continue;
       }
       try{if(analysis.ir)pendingManualRules=manualPreparationRules(analysis.ir,actorSource,key);}
@@ -369,10 +375,10 @@ export async function generateEncounterFromHumanMarkdown(input:EncounterIntakeIn
       actor.generation=generation;
       actor.rulePresentation=generation.candidateResponse?actorRulePresentation(generation.candidateResponse):undefined;
       if(!generation.candidateResponse||!('result' in generation.candidateResponse)||!generation.candidateResponse.result.artifact){
-        member.status=signal?.aborted?'cancelled':'failed';member.findings=generation.findings.map(f=>`${f.code}：${f.message}`);
+        member.status=signal?.aborted?'cancelled':'failed';member.findings=generation.findings.map(encounterFindingText);
         report.findings.push(...member.findings.map(f=>`${candidate.label}：${f}`),`${candidate.label}尚无可读取的 Actor 候选；其他成员继续。`);publish();continue;
       }
-      member.status='available';member.findings=generation.findings.map(f=>`${f.code}：${f.message}`);publish();signal?.throwIfAborted();
+      member.status='available';member.findings=generation.findings.map(encounterFindingText);publish();signal?.throwIfAborted();
       if(analysis.ir&&!hasManualPreparationEvidence(generation.findings,analysis.ir,pendingManualRules,actorSource))
         report.findings.push(`${candidate.label} 的手工条件准备仍需 GM 核对，完整来源与候选保留。`);
       }catch(error){

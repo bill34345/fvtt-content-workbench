@@ -81,7 +81,7 @@
       },
       {
         "title": "对照来源验证",
-        "text": "运行来源验证，并人工核对属性、动作、豁免、效果与施法；修改来源或生成逻辑后重新生成。",
+        "text": "运行生物来源验证。对照原文核对属性、动作、效果与施法，尤其是实际豁免 DC、失败伤害和成功时是否减半。明确以自身为起点的范围豁免，检查起点使用自身并另有正确的模板尺寸。物品还需检查伤害类型、独立次数与共用充能、每次消耗、回充时点和完整骰式。治疗量不能当作充能恢复量。若物品正文规定攻击或豁免用过一次要等到黎明、黄昏、短休或长休才能再用，核对该活动的独立上限、消耗和恢复。若豁免成功另掷伤害或改受固定伤害，请根据报错核对原句并拆分处理。修改来源或生成逻辑后重新生成。",
         "command": "bun run verify:actor \"I:/OpenCode/fvttV12JsonGenerator-data/creatures/example/source.md\" \"I:/OpenCode/fvttV12JsonGenerator-data/creatures/example/actor.json\""
       }
     ],
@@ -286,7 +286,7 @@
       },
       {
         "title": "阅读机制与审查材料",
-        "text": "重点核对类别、AC、充能、恢复时机、每条施法费用、固定 DC 和法术身份。needs_review 时通过本次审查包的 decisions 恢复。",
+        "text": "核对类别、AC、共用充能与独立次数、恢复时机、每条施法费用、固定 DC 和法术身份。中文来源写“恢复所有被消耗的充能”时，应当全恢复。只恢复部分时，须核对具体数量或公式。豁免还需对照属性、伤害类型、目标与成功结果。范围豁免需有明确且唯一的球形或光环尺寸与受影响的生物。选点距离与区域半径分开核实，直径不能直接作为半径。needs_review 时通过本次审查包的 decisions 恢复。",
         "command": "bun run src/index.ts --resume-item-intake \".local/item-intake-runs/<run-id>\" --decisions \".local/item-intake-runs/<run-id>/decisions.json\" --vault \"obsidian/dnd数据转fvttjson\""
       }
     ],
@@ -724,7 +724,7 @@
       },
       {
         "title": "核对普通批量队列",
-        "text": "用已有隔离运行器检查队列、IndexedDB及Intake界面逻辑，覆盖Actor候选采用、Item严格创建、刷新后的显式重新准备和只读历史摘要。使用固定本地资料，不调用真实模型；真实Foundry页面与创建读回的验收范围另行记录。",
+        "text": "在批量确认页核对同批重名、世界同名和相同标识提示。用已有隔离运行器检查队列、IndexedDB及Intake界面逻辑，覆盖Actor候选采用、Item严格创建、刷新后的显式重新准备和只读历史摘要。使用固定本地资料，不调用真实模型；真实Foundry页面与创建读回的验收范围另行记录。",
         "command": "bun run test:forge-batch-queue"
       },
       {
@@ -734,8 +734,33 @@
       },
       {
         "title": "核对Forge蓝图与目标映射",
-        "text": "修改蓝图/资料块或结构化受影响目标映射时使用聚焦入口；正式来源验证与真实Foundry验收仍单独执行。",
+        "text": "核对蓝图的伤害防御、被动特性、通用动作、反应条件、独立次数、掷骰充能和失败状态。修改结构化目标时检查对应映射。正式来源验证与真实 Foundry 验收仍单独执行。",
         "command": "bun run test:forge-blueprint\nbun run test:structured-action-targets"
+      },
+      {
+        "title": "核对蓝图扩展与快速编辑",
+        "text": "使用工作台模板和正式转换入口，检查伤害防御、反应条件、资源、失败状态、保存载入与变体。快速编辑应只修改选中的结构化字段，保留正文与来源标识。另行核对实际环境中的创建和使用。",
+        "command": "bun run test -- tests/forge-blueprint-abilities.test.ts foundry-modules/fvtt-json-forge/tests/blueprint-extended.test.ts foundry-modules/fvtt-json-forge/tests/candidate-editor.test.ts --max-concurrency 1"
+      },
+      {
+        "title": "核对魔法物品的构建和编辑",
+        "text": "检查手工草稿、单条能力的 AI 整理、物品预览、修改世界物品、另存及撤销。模型和世界写入使用测试数据。实际模型响应、真实世界读回和角色使用效果需单独验收。",
+        "command": "bun run test -- tests/forge-gear-compile.test.ts tests/forge-gear-ai.test.ts foundry-modules/fvtt-json-forge/tests/gear-pane.test.ts foundry-modules/fvtt-json-forge/tests/gear-runtime.test.ts --max-concurrency 1"
+      },
+      {
+        "title": "核对生物能力库与范围豁免",
+        "text": "检查蓝图单项与整组保存、从世界 NPC 只读提取、在物品和生物之间复用模板，以及从自身或指定点发出的范围。测试数据不替代真实世界验收。",
+        "command": "bun run test -- tests/forge-blueprint-area.test.ts foundry-modules/fvtt-json-forge/tests/creature-world-pane.test.ts foundry-modules/fvtt-json-forge/tests/creature-actor-source.test.ts foundry-modules/fvtt-json-forge/tests/creature-gear-bridge.test.ts foundry-modules/fvtt-json-forge/tests/creature-to-gear-pane.test.ts --max-concurrency 1"
+      },
+      {
+        "title": "核对世界能力库",
+        "text": "检查模板提取与关联、跨 GM 读取、旧模板迁移、同名跳过、权限和并发冲突。使用测试合集和工作台模板，真实世界权限、持久化和读回需另行验收。",
+        "command": "bun run test -- foundry-modules/fvtt-json-forge/tests/gear-world-library.test.ts foundry-modules/fvtt-json-forge/tests/gear-template-draft.test.ts foundry-modules/fvtt-json-forge/tests/gear-world-pane.test.ts --max-concurrency 1"
+      },
+      {
+        "title": "核对中文规则与独立法术",
+        "text": "用固定资料检查中文生物的成功半伤、物品的伤害和回充、独立法术的多活动与读回。法术 AI 整理测试使用固定回复，修改了模型调用或提示词时，还需单独核对真实模型响应。世界内创建与使用另行验收。",
+        "command": "bun run test -- tests/forge-chinese-save-damage.test.ts tests/forge-item-prose.test.ts tests/forge-spell-followups.test.ts tests/forge-spell-ai.test.ts --max-concurrency 1"
       },
       {
         "title": "检查 Actor / Item 生成投影",
@@ -984,7 +1009,7 @@
       },
       {
         "title": "逐个查看生物结果",
-        "text": "“生物结果”按行显示每只生物的名称和进度。已生成的生物可直接导出，展开“需要核对”查看具体疑点，展开“查看原文”对照来源。未完成内容可明确继续；来源与生成设置折叠在列表下方。取消或某个成员失败都会保留已得到的结果，配套控制另行核对。"
+        "text": "“生物结果”按行显示每只生物的名称和进度。查看“需核对”提示时，对照具体能力和栏目，展开“查看原文”核实疑点。旧记录可能只有概括提示。已生成的生物可直接导出。未完成内容可明确继续；来源与生成设置折叠在列表下方。取消或某个成员失败都会保留已得到的结果，配套控制另行核对。"
       },
       {
         "title": "审核后导入并启动",
@@ -1012,7 +1037,7 @@
       },
       {
         "title": "核对原文与规则卡片",
-        "text": "按能力查看原文、参数和自动／GM范围，未知期限、状态和配套缺口明确显示。Actor、报告和生物导入文件可查看、复制及下载；编辑输入后旧候选绑定自身来源快照仍可取回。翻译失败保留原语言Actor，GM采用与检查结果分开，AI内容复核保持关闭。"
+        "text": "逐项对照原文与活动配置，核对豁免成功结果、伤害、次数、消耗和恢复。另看需要 GM 裁定的条件、期限和配套缺口。Actor、报告和生物导入文件可查看、复制及下载；编辑输入后旧候选绑定自身来源快照仍可取回。翻译失败保留原语言Actor，GM采用与检查结果分开，AI内容复核保持关闭。"
       },
       {
         "title": "定位问题并筛选审核项",

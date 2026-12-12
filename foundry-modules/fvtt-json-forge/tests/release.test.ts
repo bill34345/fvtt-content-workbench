@@ -38,6 +38,7 @@ describe('FVTT JSON Forge release package', () => {
       'templates/forge-actor.hbs',
       'templates/forge-connection.hbs',
       'templates/forge-encounter.hbs',
+      'templates/forge-gear.hbs',
       'templates/forge-guide.hbs',
       'templates/forge-intake.hbs',
       'templates/forge-item.hbs',

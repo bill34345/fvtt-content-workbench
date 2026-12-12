@@ -21,6 +21,135 @@ const itemSource = readFileSync('obsidian/dnd数据转fvttjson/input/items/骑�
 const template = (name: string, context: object) => Handlebars.compile(readFileSync(`foundry-modules/fvtt-json-forge/src/templates/${name}.hbs`, 'utf8'))(context);
 
 describe('unified Forge workspace using its actual templates', () => {
+  test('gear workspace keeps manual and existing Item drafts separate through navigation and rerender', async () => {
+    const c = await makeWorkspace({ directoryKind: 'Item' });
+    try {
+      const mode = (name: string) => c.root.querySelector<HTMLButtonElement>(`[data-forge-mode="${name}"]`)!;
+      const pane = () => c.root.querySelector<HTMLElement>('[data-application-part="gear"]')!;
+      expect(mode('gear').hidden).toBe(false);
+      mode('gear').click();
+      expect(pane().hidden).toBe(false);
+      const input = pane().querySelector<HTMLInputElement>('[data-basic="name"]')!;
+      input.value = '风暴领主之戒 Ring of Storms';
+      input.dispatchEvent(new input.ownerDocument.defaultView!.Event('input', { bubbles: true }));
+      pane().querySelector<HTMLButtonElement>('[data-gear-add="save"]')!.click();
+      mode('modify').click();
+      expect(pane().querySelector<HTMLElement>('[data-gear-target-panel]')!.hidden).toBe(false);
+      expect(pane().querySelector<HTMLButtonElement>('[data-gear-commit]')!.disabled).toBe(true);
+      await c.render();
+      mode('gear').click();
+      expect(pane().querySelector<HTMLInputElement>('[data-basic="name"]')!.value).toBe('风暴领主之戒 Ring of Storms');
+      expect(pane().querySelector('[data-gear-field="dc"]')).not.toBeNull();
+      c.app.selectObject('Actor');
+      expect(mode('gear').hidden).toBe(true);
+      expect(mode('modify').hidden).toBe(true);
+      expect(c.app.selectMode('gear')).toBe(false);
+      expect(c.app.selectMode('modify')).toBe(false);
+    } finally { await c.cleanup(); }
+  });
+  test('P3 quick edits never submit the previous ring when DC has changed', async () => {
+    let close = false;
+    const c = await makeWorkspace({ directoryKind: 'Item' }, async () => close);
+    try {
+      let pane = c.formal();
+      c.edit(pane, 'source', readFileSync('tests/fixtures/forge-thunderclap-ring.md', 'utf8'));
+      await c.formalController().generate(pane);
+      expect(c.button(pane, 'create').disabled).toBe(false);
+      pane.querySelector<HTMLButtonElement>('[data-quick-open]')!.click();
+      const dc = [...pane.querySelectorAll('label')].find(el => el.textContent.includes('豁免 DC'))!.querySelector('input')!;
+      dc.value = '18';
+      dc.dispatchEvent(new dc.ownerDocument.defaultView!.Event('input', { bubbles: true }));
+      expect(c.button(pane, 'create').inert).toBe(true);
+      await c.render();
+      pane = c.formal();
+      expect(pane.contains(dc)).toBe(true);
+      expect(dc.value).toBe('18');
+      expect(c.button(pane, 'create').inert).toBe(true);
+      c.root.querySelector<HTMLButtonElement>('[data-workspace-object="Spell"]')!.click();
+      expect(pane.hidden).toBe(false);
+      pane.querySelector<HTMLButtonElement>('[data-quick-apply]')!.click();
+      expect(c.button(pane, 'create').inert).toBe(false);
+      expect(c.button(pane, 'create').disabled).toBe(true);
+      expect(c.value(pane, 'source')).toContain('dc: 18');
+      await c.app.close();
+      expect(c.closed()).toBe(0);
+      expect(c.value(pane, 'source')).toContain('dc: 18');
+      close = true;
+      await c.formalController().generate(pane);
+      expect(pane.querySelector('[data-preview-text]')!.textContent).toContain('DC 18');
+      expect(pane.querySelector('[data-preview-text]')!.textContent).toContain('DC 15');
+    } finally { await c.cleanup(); }
+  });
+
+  test('P3 navigation gives context and exposes only build and runtime information', async () => {
+    const c = await makeWorkspace({ initialMode: 'ai' });
+    try {
+      const hint = () => c.root.querySelector('[data-workspace-help]')!.textContent;
+      expect(hint()).toContain('召唤');
+      c.root.querySelector<HTMLButtonElement>('[data-workspace-about]')!.click();
+      const about = c.root.querySelector<HTMLElement>('[data-workspace-identity]')!;
+      expect(about.hidden).toBe(false);
+      expect(about.textContent).toContain('14.368');
+      expect(about.textContent).toContain('6.0.6');
+      expect(about.textContent).not.toContain('session-key');
+      c.app.selectObject('Item', 'structured');
+      expect(hint()).toContain('豁免');
+      c.app.selectObject('Spell');
+      expect(hint()).toContain('法术');
+      c.root.querySelector<HTMLButtonElement>('[data-workspace-library]')!.click();
+      expect(hint()).toContain('资料库');
+    } finally { await c.cleanup(); }
+  });
+
+  test('P3 a pending spell analysis leaves cancel usable and prevents a conflicting quick edit', async () => {
+    const c = await makeWorkspace({ directoryKind: 'Item', initialMode: 'spell' });
+    const pending = Promise.withResolvers<string>();
+    try {
+      const spell = c.app.spell;
+      const initial = readFileSync('tests/fixtures/forge-spells/fireball.md', 'utf8');
+      spell.loadSource(initial, '火球术', '保留原文');
+      spell.services.getAiOptions = () => ({ model: 'fixture' });
+      spell.services.analyze = () => pending.promise;
+      const pane = c.root.querySelector<HTMLElement>('[data-application-part="spell"]')!;
+      pane.querySelector<HTMLButtonElement>('[data-spell-analyze]')!.click();
+      const quick = pane.querySelector<HTMLButtonElement>('[data-quick-open]')!;
+      expect(quick.disabled).toBe(true);
+      quick.click();
+      expect(pane.querySelector('[data-quick-apply]')).toBeNull();
+      pane.querySelector<HTMLButtonElement>('[data-spell-cancel]')!.click();
+      pending.resolve('已取消的回复');
+      await pending.promise;
+      expect(spell.sourceText).toBe(initial);
+      expect(quick.disabled).toBe(false);
+    } finally { await c.cleanup(); }
+  });
+
+  test.each(['Actor', 'Item'] as const)('P3 %s candidate copy keeps the original preview and uses an independent source', async kind => {
+    const c = await makeWorkspace({ initialMode: 'ai', directoryKind: kind });
+    try {
+      const intake = c.intakeController();
+      const id = kind.toLowerCase() + ':v1:123e4567-e89b-42d3-a456-426614174000';
+      const raw = kind === 'Actor' ? source : itemSource;
+      const finalSource = raw.replace(/^(?:\uFEFF)?---\r?\n/u, '---\nforge-source-id: ' + id + '\n');
+      const candidate = { finalSource, finalSourceHash: hashSource(finalSource) };
+      intake.generation = candidate;
+      intake.status = 'ready_for_gm_review';
+      intake.renderResult(c.intake());
+      const copy = c.button(c.intake(), 'edit-candidate');
+      expect(copy.hidden).toBe(false);
+      copy.click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      const draft = c.value(c.formal(), 'source');
+      expect(draft).toContain('forge-source-id: ' + kind.toLowerCase() + ':v1:');
+      expect(draft).not.toContain(id);
+      expect(c.formal().hidden).toBe(false);
+      expect(c.button(c.formal(), 'create').disabled).toBe(true);
+      c.app.selectMode('ai');
+      expect(intake.generation).toBe(candidate);
+      expect(intake.generation.finalSource).toBe(finalSource);
+      expect(intake.status).toBe('ready_for_gm_review');
+    } finally { await c.cleanup(); }
+  });
   test('standard creature card uses name and HP from ordinary Markdown', async () => {
     const c = await makeWorkspace({ initialMode: 'structured' });
     try {
@@ -208,7 +337,8 @@ describe('unified Forge workspace using its actual templates', () => {
       const input=c.formal().querySelector<HTMLInputElement>('[name="sourceFile"]')!;
       Object.defineProperty(input,'files',{value:[{name:'large-actor-source.md',type:'text/markdown',size:bytes,text:async()=>{reads++;return largeSource;}}],configurable:true});
       input.dispatchEvent(new input.ownerDocument.defaultView!.Event('change',{bubbles:true}));
-      for(let count=0;count<100&&c.formalController().readingFile;count++)await new Promise(resolve=>setTimeout(resolve,0));
+      // A dirty draft prompts before the file read starts.
+      for(let count=0;count<100&&(!reads||c.formalController().readingFile);count++)await new Promise(resolve=>setTimeout(resolve,0));
       expect(reads).toBe(1);expect(c.value(c.formal(),'source')).toBe(largeSource);
       c.button(c.formal(),'generate').click();
       for(let count=0;count<100&&c.formalController().controller;count++)await new Promise(resolve=>setTimeout(resolve,0));
@@ -419,6 +549,7 @@ describe('unified Forge workspace using its actual templates', () => {
       let candidateResponse: any;
       let providerCalls = 0, reviews = 0, approvals = 0, creates = 0, probes = 0;
       let finishItemCreate!: () => void;
+      const itemStarted = Promise.withResolvers<void>();
       const c = await makeWorkspace({ directoryKind: kind, intake: { services: {
         createBrowserAiProvider: (() => { providerCalls++; return {}; }) as any,
         createBrowserItemAiProvider: (() => { providerCalls++; return {}; }) as any,
@@ -440,6 +571,7 @@ describe('unified Forge workspace using its actual templates', () => {
         createAcceptedForgeActor: (async () => { creates++; return { status: 'created', uuid: 'Actor.test', actor: {} } as any; }) as any,
         createAcceptedForgeItem: (async () => { creates++; return await new Promise(resolve => {
           finishItemCreate = () => resolve({ status: 'created', uuid: 'Item.test', item: {} });
+          itemStarted.resolve();
         }); }) as any,
       } } });
       try {
@@ -465,6 +597,8 @@ describe('unified Forge workspace using its actual templates', () => {
         await c.intakeController().reviewCandidate(c.intake());
         if (kind === 'Item') {
           const creating = c.intakeController().create(c.intake());
+          // Duplicate review can now finish asynchronously before the world write starts.
+          await Promise.race([itemStarted.promise, creating]);
           expect(creates).toBe(1);
           clearAllForgeSessionApiKeys();
           expect(c.intakeController().status).toBe('committing_and_reading_back');
@@ -724,6 +858,72 @@ describe('unified Forge workspace using its actual templates', () => {
     } finally { await c.cleanup(); }
   });
 
+  test('document library: closing another pane cannot silently discard an edited spell', async () => {
+    let discard = false;
+    let confirmations = 0;
+    const c = await makeWorkspace({}, async () => { confirmations++; return discard; });
+    try {
+      c.app.selectObject('Spell');
+      const text = c.root.querySelector<HTMLTextAreaElement>('[data-spell-text]')!;
+      text.value = '保留尚未整理的原文';
+      text.dispatchEvent(new text.ownerDocument.defaultView!.Event('input'));
+      c.app.selectObject('Actor');
+      await c.app.close();
+      expect(c.closed()).toBe(0);
+      expect(confirmations).toBe(1);
+      c.app.selectObject('Spell');
+      expect(text.value).toBe('保留尚未整理的原文');
+      c.root.querySelector<HTMLButtonElement>('[data-spell-save]')!.click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect((await c.library.load()).sources[0]?.original).toBe(text.value);
+      expect(c.app.spell.hasUnsavedDraft).toBe(false);
+    } finally { discard = true; await c.cleanup(); }
+    expect(confirmations).toBe(1);
+  });
+
+  test('document library: spell versions have separate drafts and load from the actor library without model calls', async () => {
+    const c = await makeWorkspace({ initialMode: 'structured' });
+    try {
+      const source = readFileSync('tests/fixtures/forge-spells/fireball.md', 'utf8');
+      c.edit(c.formal(), 'source', '保留这份生物草稿');
+      await c.app.panes.itemIntake.saveDocument('spell', source, '火球术', '原文 8d6');
+      await c.app.panes.itemIntake.saveDocument('spell', source.replace('8d6', '9d6'), '火球术', '原文 9d6');
+      c.root.querySelector<HTMLButtonElement>('[data-workspace-library]')!.click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      const library = c.intake();
+      expect(library.querySelectorAll('[data-library-open-source]')).toHaveLength(2);
+      library.querySelector<HTMLButtonElement>('[data-library-open-source]')!.click();
+      const versions = library.querySelector<HTMLSelectElement>('[data-document-versions]')!;
+      expect(versions.options.length).toBe(2);
+      versions.value = (await c.library.load()).sources.find(x => x.original === '原文 8d6')!.id;
+      versions.dispatchEvent(new c.root.ownerDocument.defaultView!.Event('change'));
+      c.button(library, 'library-load-source').click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(c.root.querySelector('[data-workspace-object="Spell"]')?.getAttribute('aria-pressed')).toBe('true');
+      expect(c.app.spell.sourceText).toBe(source);
+      expect(c.app.spell.originalText).toBe('原文 8d6');
+      expect(c.value(c.formal(), 'source')).toBe('保留这份生物草稿');
+      expect(c.root.querySelector<HTMLButtonElement>('[data-spell-create]')!.disabled).toBe(true);
+    } finally { await c.cleanup(); }
+  });
+
+  test('document library: opens a standard Item in its own editor, never AI', async () => {
+    const c = await makeWorkspace();
+    try {
+      const source = '---\nforge-source-id: item:v1:123e4567-e89b-42d3-a456-426614174000\n名称: 银环\n---\n银环';
+      await c.app.panes.itemIntake.saveDocument('structured-item', source, '银环');
+      c.root.querySelector<HTMLButtonElement>('[data-workspace-library]')!.click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      c.intake().querySelector<HTMLButtonElement>('[data-library-open-source]')!.click();
+      c.button(c.intake(), 'library-load-source').click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      const item = c.root.querySelector<HTMLElement>('[data-application-part="item"]')!;
+      expect(item.hidden).toBe(false);
+      expect(c.value(item, 'source')).toBe(source);
+      expect(c.value(item, 'mode')).toBe('structured');
+    } finally { await c.cleanup(); }
+  });
+
   test('a file that finishes after rerender populates the current pane and survives another rerender', async () => {
     const c = await makeWorkspace();
     let resolve!: (text: string) => void;
@@ -776,7 +976,7 @@ describe('unified Forge workspace using its actual templates', () => {
   });
 });
 
-async function makeWorkspace(overrides: Partial<ForgeWorkspaceEnvironment> = {}) {
+async function makeWorkspace(overrides: Partial<ForgeWorkspaceEnvironment> = {}, confirm = async () => true) {
   const dom = new JSDOM('<!doctype html><body></body>', { url: 'http://localhost/' });
   const root = dom.window.document.createElement('div'); dom.window.document.body.append(root);
   const previousDocument = (globalThis as any).document;
@@ -798,7 +998,7 @@ async function makeWorkspace(overrides: Partial<ForgeWorkspaceEnvironment> = {})
     ui: { notifications: { error: (text: string) => notifications.push(text), info() {} } },
     window: dom.window as any,
     hooks: { on: (_event, fn) => { hooks.set(++nextHook, fn); return nextHook; }, off: (_event, id) => { hooks.delete(id as number); } },
-    foundry: { applications: { api: { ApplicationV2: Application, HandlebarsApplicationMixin: (Base: any) => Base } } },
+    foundry: { applications: { api: { ApplicationV2: Application, HandlebarsApplicationMixin: (Base: any) => Base, DialogV2: { confirm } } } },
     ...overrides,
     directoryKind: kind,
     actor: { sourceLibrary: library, ...overrides.actor },
@@ -808,7 +1008,7 @@ async function makeWorkspace(overrides: Partial<ForgeWorkspaceEnvironment> = {})
   const render = async () => {
     const context = await app._prepareContext();
     root.replaceChildren();
-    for (const [part, name] of Object.entries({ navigation: 'workspace', actor: 'actor', item: 'item', actorIntake: 'intake', itemIntake: 'intake', spell: 'spell' })) {
+    for (const [part, name] of Object.entries({ navigation: 'workspace', actor: 'actor', item: 'item', actorIntake: 'intake', itemIntake: 'intake', spell: 'spell', gear: 'gear' })) {
       const partContext = await app._preparePartContext(part, context, {});
       const holder = dom.window.document.createElement('template');
       holder.innerHTML = template('forge-' + name, partContext);

@@ -13,6 +13,7 @@ import {
 } from '@fvtt-json-generator/contracts/weapon-properties';
 
 const RING_ITEM_TYPE = /^(?:戒指|ring|饰物|饰品|accessory)(?:\s*[（(]\s*(?:戒指|ring)\s*[）)])?$|^(?:戒指|ring)\s+(?:戒指|ring)$/iu;
+const TRAIT_HEADING = /^\*\*([^*]+?)(?:[.。:：]\*\*|\*\*(?:[.。:：]|(?=\s|$)))\s*(.*)$/u;
 
 function isRingItemType(type: string): boolean {
   return /(?:戒指|\bring\b)/iu.test(type) && RING_ITEM_TYPE.test(type.trim());
@@ -204,14 +205,21 @@ export class ItemParser implements ItemParserStrategy {
       // Fall back to regex-based parsing
       stages = sourceStages;
       const attacks = this.parseAttackTraits(body);
-      const saves = this.parseSaveTraits(body);
+      const { saves: namedSaves } = this.parseSaveTraits(body);
       const utilities = this.parseUtilityTraits(body);
       const casts = this.parseCastTraits(body);
-      const bulletAbilities = this.parseBulletAbilities(body);
+      const { saves: bulletSaves, ...bulletAbilities } = this.parseBulletAbilities(body);
+      const saves = [...(namedSaves ?? []), ...(bulletSaves ?? [])];
+      for (const action of [...(attacks.attacks ?? []), ...saves]) {
+        const cost = action.useAction?.consumption;
+        if (cost && (!uses || cost > Number(uses.max))) {
+          throw new Error('“' + action.name + '”的充能消耗超出已声明的物品充能，请核对总数和本次消耗。');
+        }
+      }
 
       const allActions = {
         ...attacks,
-        ...saves,
+        ...(saves.length ? { saves } : {}),
         ...utilities,
         ...casts,
         ...bulletAbilities,
@@ -935,20 +943,7 @@ export class ItemParser implements ItemParserStrategy {
     if (abilityObj['dc'] !== undefined || abilityType === 'save') {
       const dc = typeof abilityObj['dc'] === 'number' ? abilityObj['dc'] : 18;
       const ability = typeof abilityObj['ability'] === 'string' ? abilityObj['ability'] : 'con';
-      const damages: Damage[] = [];
-
-      if (abilityObj['damage']) {
-        const damageData = abilityObj['damage'];
-        if (typeof damageData === 'string') {
-          const damageMatch = damageData.match(/(\d+d\d+(?:\s*[+-]\s*\d+)?)\s*([\u4e00-\u9fa5]+)伤害/);
-          if (damageMatch) {
-            damages.push({
-              formula: damageMatch[1]?.replace(/\s*/g, '') || '',
-              type: this.mapDamageType(damageMatch[2] || 'bludgeoning'),
-            });
-          }
-        }
-      }
+      const damages = typeof abilityObj.damage === 'string' ? this.parseAttackDamage(abilityObj.damage) : [];
 
       return {
         name,
@@ -1384,7 +1379,7 @@ export class ItemParser implements ItemParserStrategy {
 
   private parseUses(body: string): UsesData | undefined {
     const normalized = body.replace(/\*\*|__/g, '');
-    const chargeMatch = normalized.match(/(?:具有|拥有)\s*(\d+)\s*(?:发|点)?\s*充能|\b(?:has|holds)\s+(\d+)\s+charges\b/iu);
+    const chargeMatch = normalized.match(/(?:具有|拥有)\s*(\d+)\s*(?:发|点|次|个)?\s*充能|\b(?:has|holds)\s+(\d+)\s+charges\b/iu);
     const increaseMatch = normalized.match(/充能数?增加到?\s*(\d+)|\bcharges\s+increases?\s+to\s+(\d+)\b/iu);
 
     if (!chargeMatch && !increaseMatch) {
@@ -1394,20 +1389,17 @@ export class ItemParser implements ItemParserStrategy {
     const max = chargeMatch?.[1] ?? chargeMatch?.[2] ?? increaseMatch?.[1] ?? increaseMatch?.[2]!;
     const recovery: UsesData['recovery'] = [];
 
-    if (/每天黎明恢复所有被消耗的充能|\bregains? all (?:its )?(?:expended )?charges (?:daily )?at dawn\b/iu.test(normalized)) {
-      recovery.push({ period: 'dawn', type: 'recoverAll' });
-    } else {
-      const formulaMatch = normalized.match(/每天黎明恢复(\d+)/);
-      if (formulaMatch) {
-        recovery.push({ period: 'dawn', type: 'formula', formula: formulaMatch[1] });
-      }
-    }
-
-    const diceFormulaMatch = normalized.match(/(?:恢复|每[天日]黎明)\s*(\d+)d(\d+)([+-]\d+)?/);
-    if (diceFormulaMatch && recovery.length === 0) {
-      const [, num, denom, bonus] = diceFormulaMatch;
-      const formula = bonus ? `${num}d${denom}${bonus}` : `${num}d${denom}`;
-      recovery.push({ period: 'dawn', type: 'formula', formula });
+    // source-derived: a recovery formula needs both a reset time and a charge
+    // object. A healing roll in the same description belongs to the creature.
+    const chinese = /(黎明|黄昏)(?:时)?[，,]?\s*恢复\s*(所有|全部|\d+(?:d\d+(?:\s*[+-]\s*\d+)?)?)\s*(?:发|点|次|个)?\s*(?:已?被?消耗的)?充能/u.exec(normalized);
+    const english = /(?<!not |n't |never )\bregains? (all|\d+(?:d\d+(?:\s*[+-]\s*\d+)?)?) (?:its )?(?:expended )?charges (?:daily )?at (dawn|dusk)\b/iu.exec(normalized);
+    const amount = chinese?.[2] ?? english?.[1];
+    if (amount) {
+      const reset = chinese?.[1] ?? english?.[2]?.toLowerCase();
+      const period = reset === '黄昏' || reset === 'dusk' ? 'dusk' : 'dawn';
+      recovery.push(/^(?:所有|全部|all)$/iu.test(amount)
+        ? { period, type: 'recoverAll' }
+        : { period, type: 'formula', formula: amount.replace(/\s/g, '') });
     }
 
     return {
@@ -1482,15 +1474,6 @@ export class ItemParser implements ItemParserStrategy {
       const action = this.classifyBulletAbility(ability);
       if (!action) continue;
 
-      // Handle 'use-and-save' case - bullet has both charge consumption AND save DC
-      if (action === 'use-and-save') {
-        const useEntry = this.parseBulletUse(ability);
-        const saveEntry = this.parseBulletSave(ability);
-        uses.push(useEntry);
-        saves.push(saveEntry);
-        continue;
-      }
-
       switch (action.type) {
         case 'effect':
           effects.push(action);
@@ -1517,28 +1500,19 @@ export class ItemParser implements ItemParserStrategy {
 
   /**
    * Classify a bullet ability text into ActionData with appropriate type and parsed fields.
-   * Returns 'use-and-save' string to indicate a bullet should generate TWO entries.
    */
-  private classifyBulletAbility(text: string): ActionData | null | 'use-and-save' {
+  private classifyBulletAbility(text: string): ActionData | null {
     const spellMatch = text.match(/施展\s*\*([^*]+)\*\s*（?\*([^*]+)\*）?|施展\s*([^\s\d]+)/);
     if (/施展\s*\*[^*]+\*|施展\s*[^\s\d]+/.test(text) && spellMatch) {
       return this.parseBulletSpell(text, spellMatch);
     }
 
-    // Check USE FIRST - if bullet has "消耗X发充能", it's primarily a use ability
-    // If it also has DC (for the save effect that follows), generate BOTH entries
-    if (/消耗\s*\d+\s*(发|点).*充能|无需动作|以一个附赠动作/.test(text)) {
-      if (/\bDC\s*\d+\b|进行\s*\d+\s*DC|体质豁免/.test(text) && /\d+d\d+/.test(text)) {
-        // Bullet has BOTH use (charge consumption) AND save (DC + damage)
-        // Return special marker to generate two entries
-        return 'use-and-save';
-      }
-      return this.parseBulletUse(text);
-    }
-
-    // Check save only if NOT a use bullet
+    // The charge belongs to the Save itself, never a second, independent Utility.
     if (/\bDC\s*\d+\b|进行\s*\d+\s*DC|体质豁免/.test(text) && /\d+d\d+/.test(text)) {
       return this.parseBulletSave(text);
+    }
+    if (/消耗\s*\d+\s*(发|点).*充能|无需动作|以一个附赠动作/.test(text)) {
+      return this.parseBulletUse(text);
     }
 
     if (/AC\s*\+\s*\d|获得\s*\+\s*\d\s*加值|水中呼吸|游泳速度|光耀伤害/.test(text) ||
@@ -1630,21 +1604,11 @@ export class ItemParser implements ItemParserStrategy {
    * Parse a bullet as save-based ability (has DC and damage)
    */
   private parseBulletSave(text: string): ActionData {
-    const dcMatch = text.match(/\bDC\s*(\d+)\b/i);
-    const dc = dcMatch ? parseInt(dcMatch[1] ?? '18', 10) : 18;
+    const heading = TRAIT_HEADING.exec(text);
+    if (heading) return this.parseSaveFromTrait(heading[1]!.trim(), heading[2]!);
+    const { damages, outcome, failure, dc, ability, activity, useAction } = this.parseProseSave(text);
 
-    const damageMatch = text.match(/(\d+d\d+(?:\s*[+-]\s*\d+)?)\s*(光耀|火焰|寒冷|闪电|力场|暗蚀|毒素|强酸|心灵|穿刺|钝击|挥砍)伤害/);
-    const damages: Damage[] = [];
-    if (damageMatch) {
-      damages.push({
-        formula: damageMatch[1]?.replace(/\s*/g, '') || '',
-        type: this.mapDamageType(damageMatch[2] || 'bludgeoning'),
-      });
-    }
-
-    const ability = this.extractSaveAbility(text) ?? '';
-
-    let name = '保存效应';
+    let name = '豁免效果';
     if (/传送/.test(text)) {
       name = '传送';
     }
@@ -1655,30 +1619,66 @@ export class ItemParser implements ItemParserStrategy {
       save: {
         dc,
         ability,
-        ...this.extractBulletFailure(text),
+        ...this.extractBulletFailure(failure),
+        ...outcome,
       },
       damage: damages.length > 0 ? damages : undefined,
       desc: text,
+      ...(useAction ? { useAction } : {}),
+      ...(activity ? { activity } : {}),
     };
   }
 
-  private extractSaveAbility(text: string): string | undefined {
-    const abilityEntries: Array<[RegExp, string]> = [
-      [/(?:力量|strength|\bstr\b)\s*(?:豁免|saving throw|save)/i, 'str'],
-      [/(?:敏捷|dexterity|\bdex\b)\s*(?:豁免|saving throw|save)/i, 'dex'],
-      [/(?:体质|constitution|\bcon\b)\s*(?:豁免|saving throw|save)/i, 'con'],
-      [/(?:智力|intelligence|\bint\b)\s*(?:豁免|saving throw|save)/i, 'int'],
-      [/(?:感知|wisdom|\bwis\b)\s*(?:豁免|saving throw|save)/i, 'wis'],
-      [/(?:魅力|charisma|\bcha\b)\s*(?:豁免|saving throw|save)/i, 'cha'],
-      [/(?:豁免|saving throw|save)\s*(?:力量|strength|\bstr\b)/i, 'str'],
-      [/(?:豁免|saving throw|save)\s*(?:敏捷|dexterity|\bdex\b)/i, 'dex'],
-      [/(?:豁免|saving throw|save)\s*(?:体质|constitution|\bcon\b)/i, 'con'],
-      [/(?:豁免|saving throw|save)\s*(?:智力|intelligence|\bint\b)/i, 'int'],
-      [/(?:豁免|saving throw|save)\s*(?:感知|wisdom|\bwis\b)/i, 'wis'],
-      [/(?:豁免|saving throw|save)\s*(?:魅力|charisma|\bcha\b)/i, 'cha'],
-    ];
+  private parseProseSave(text: string) {
+    const dcMatch = /(?:\bDC|豁免(?:检定)?)\s*(\d+)/iu.exec(text);
+    if (!dcMatch) throw new Error('物品豁免缺少明确的 DC，请在豁免属性旁填写 DC 数值。');
+    const dc = Number(dcMatch[1]);
+    // source-derived: bind only the ability adjoining this DC. A later
+    // reference may be a different check or a penalty to another save.
+    const before = text.slice(0, dcMatch.index);
+    const after = text.slice(dcMatch.index + dcMatch[0].length);
+    const keys: Record<string, string> = {
+      力量: 'str', 敏捷: 'dex', 体质: 'con', 智力: 'int', 感知: 'wis', 魅力: 'cha',
+      strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha',
+      str: 'str', dex: 'dex', con: 'con', int: 'int', wis: 'wis', cha: 'cha',
+    };
+    const following = /^\s*的?\s*(?:豁免(?:检定)?\s*)?([\u4e00-\u9fa5]{2}|[a-z]+)/iu.exec(after);
+    const preceding = /([\u4e00-\u9fa5]{2}|[a-z]+)\s*(?:属性)?(?:豁免(?:检定)?|saving throw|save)?\s*[:：,，(（]?\s*$/iu.exec(before);
+    const ability = keys[following?.[1]?.toLowerCase() ?? ''] ?? keys[preceding?.[1]?.toLowerCase() ?? ''] ?? '';
 
-    return abilityEntries.find(([pattern]) => pattern.test(text))?.[1];
+    // Only immediately following result clauses belong to this save. Later
+    // checks may use the same success and failure labels.
+    const scope = after.split(/[。；;](?!\s*(?:若|如果)?(?:豁免)?(?:成功|失败))|[，,]\s*(?:此后|随后|之后)/u, 1)[0]!;
+    const success = /(?:若|如果)?(?:豁免)?成功/u.exec(scope);
+    const failure = scope.slice(0, success?.index);
+    const damages = this.parseAttackDamage(failure);
+    const outcome = !ability ? { outcome: 'literal' as const } : success ? this.parseSaveOutcome(scope.slice(success.index)) : {};
+    // Source-derived: the casting range selects the centre. Only an explicit
+    // sphere and its own radius give a template, not a nearby creature's aura.
+    const sphere = /(?:选择|选取|指定)\s*([1-9]\d*)\s*尺内(?:的)?(?:一|一个)点[。；，,]\s*以(?:该|此|这)点为中心[、，,]?\s*半径(?:为)?\s*([1-9]\d*)\s*尺的球形(?:区域|范围)内/u.exec(before);
+    const activity = sphere ? {
+      range: { value: sphere[1]!, units: 'ft' },
+      target: { template: { type: 'sphere', size: sphere[2]!, units: 'ft' }, affects: { type: 'creature', count: '' } },
+    } : undefined;
+    const useAction = this.parseProseRollCost(text, before) ?? (sphere ? { activation: 'action' as const, consumption: 0 } : undefined);
+    return { dc, ability, damages, outcome, failure, activity, useAction };
+  }
+
+  private parseSaveOutcome(text: string): Pick<NonNullable<ActionData['save']>, 'outcome'> {
+    // A second damage roll cannot be represented by the native save multiplier.
+    if (/\d[^，,。；;]*伤害/u.test(text)) {
+      throw new Error('豁免成功有独立伤害“' + text + '”。当前豁免活动只能设置无伤、半伤或全伤，请拆分为独立活动。');
+    }
+    const result = text.replace(/^(?:若|如果)?(?:豁免)?成功(?:时|则|后)?[，,:：]?\s*(?:目标|该生物)?/u, '');
+    if (/^(?:只|仅)?(?:受到|承受|所受(?:到)?的?)?(?:伤害减半|(?:一半的?|半数的?)伤害|减半(?:的?伤害)?(?=[，。；;,\s]|$))/u.test(result)) {
+      return { outcome: 'half' };
+    }
+    if (/^(?:仍然?|依然|也)?(?:受到|承受)?(?:全部|全额|相同|等量|完整)的?伤害/u.test(result)) return { outcome: 'full' };
+    if (/^(?:不受(?:到)?(?:任何)?伤害|无伤害)/u.test(result)) return { outcome: 'none' };
+    if (/^[^，,。；;]*伤害/u.test(result)) {
+      throw new Error('无法确定“' + text + '”的成功伤害。请明确无伤、半伤或全伤。');
+    }
+    return {};
   }
 
   private extractBulletFailure(text: string): Pick<NonNullable<ActionData['save']>, 'onFail'> {
@@ -1720,19 +1720,20 @@ export class ItemParser implements ItemParserStrategy {
     };
   }
 
-  private mapDamageType(typeRaw: string): string {
+  private mapDamageType(typeRaw: string, phrase: string): string {
     const map: Record<string, string> = {
-      '光耀': 'radiant', '火焰': 'fire', '寒冷': 'cold', '闪电': 'lightning',
-      '力场': 'force', '暗蚀': 'necrotic', '毒素': 'poison', '强酸': 'acid',
-      '心灵': 'psychic', '穿刺': 'piercing', '钝击': 'bludgeoning', '挥砍': 'slashing',
+      '光耀': 'radiant', '火焰': 'fire', '寒冷': 'cold', '冷冻': 'cold', '闪电': 'lightning',
+      '力场': 'force', '暗蚀': 'necrotic', '黯蚀': 'necrotic', '死灵': 'necrotic', '毒素': 'poison', '强酸': 'acid',
+      '心灵': 'psychic', '穿刺': 'piercing', '钝击': 'bludgeoning', '挥砍': 'slashing', '雷鸣': 'thunder',
     };
-    return map[typeRaw] || 'bludgeoning';
+    const type = map[i18n.normalize(typeRaw)];
+    if (!type) throw new Error(`无法识别“${phrase}”中的伤害类型，请核对原文并填写明确的伤害类型。`);
+    return type;
   }
 
   private parseTraits(body: string): Array<{ name: string; description: string }> {
     const traits: Array<{ name: string; description: string }> = [];
     const stageKeywords = ['休眠态', 'Dormant', '觉醒态', 'Awakened', '升华态', 'Exalted'];
-    const traitPattern = /^\*\*([^*（]+)（([^）]+)）\.\*\*\s*(.*)$/;
 
     const lines = body.split(/\r?\n/);
     let currentTrait: { name: string; description: string } | null = null;
@@ -1757,17 +1758,17 @@ export class ItemParser implements ItemParserStrategy {
         continue;
       }
 
-      const traitMatch = trimmed.match(traitPattern);
+      const traitMatch = trimmed.match(TRAIT_HEADING);
       if (traitMatch && traitMatch[1] !== undefined) {
         if (currentTrait) {
           currentTrait.description = descriptionLines.join(' ').trim();
           traits.push(currentTrait);
         }
         currentTrait = {
-          name: traitMatch[1].trim() + '（' + (traitMatch[2]?.trim() ?? '') + '）',
+          name: traitMatch[1].trim(),
           description: '',
         };
-        descriptionLines = traitMatch[3] ? [traitMatch[3]] : [];
+        descriptionLines = traitMatch[2] ? [traitMatch[2]] : [];
       } else if (currentTrait && trimmed && !trimmed.startsWith('- ') && !trimmed.startsWith('* ')) {
         descriptionLines.push(trimmed);
       }
@@ -1804,6 +1805,9 @@ export class ItemParser implements ItemParserStrategy {
    * Check if a trait description contains attack mechanics
    */
   private isAttackTrait(description: string): boolean {
+    // An incoming attack can trigger a reaction without granting an attack.
+    const effect = description.replace(/^当[^。；;]*?时[，,]\s*/u, '');
+    if (this.isSaveTrait(effect) && !/(?:攻击检定|进行(?:一次)?(?:远程|近战)?攻击|命中(?:时|：|造成))/u.test(effect)) return false;
     // Must contain both "攻击动作" (attack action) and damage info
     const hasAttackAction = /攻击动作|攻击检定|进行攻击|武器攻击|远程攻击/i.test(description);
     const hasDamage = /\d+d\d+.*伤害|造成.*伤害/i.test(description);
@@ -1814,6 +1818,7 @@ export class ItemParser implements ItemParserStrategy {
    * Parse attack data from a trait description
    */
   private parseAttackFromTrait(name: string, description: string): ActionData | null {
+    const useAction = this.parseProseRollCost(description);
     const englishNameMatch = name.match(/（([^）]+)）[。.]?$/);
     const englishName = englishNameMatch ? englishNameMatch[1] : undefined;
     const cleanName = name.replace(/（([^）]+)）[。.]?$/, '').trim();
@@ -1841,10 +1846,11 @@ export class ItemParser implements ItemParserStrategy {
       englishName,
       type: 'attack',
       desc: description,
+      ...(useAction ? { useAction } : {}),
       attack: {
         type: isRanged ? 'rwak' : 'mwak',
         ...(ability ? { ability } : {}),
-        toHit,
+        ...(useAction && ability ? {} : { toHit }),
         range,
         reach,
         damage,
@@ -1867,58 +1873,13 @@ export class ItemParser implements ItemParserStrategy {
       '你魅力调整值的': '@cha',
     };
 
-    const damagePattern = /(\d+d\d+(?:\s*[+\-]\s*(?:\d+|@\w+))*)\s*(?:[+\-]\s*)?((?:你(?:力量|敏捷|体质|智力|感知|魅力)调整值的?)?)([\u4e00-\u9fa5]+)伤害|(\d+d\d+(?:\s*[+\-]\s*\d+)*)\s*(?:点?)?([\u4e00-\u9fa5]+)伤害|(?<=的)([\u4e00-\u9fa5]+)伤害/gi;
-
+    // source-derived: 14 (4d6) 点火焰伤害 and 4d6 火焰伤害 encode the
+    // same roll. Keep the optional measure word out of the type name.
+    const damagePattern = /(\d+d\d+(?:\s*[+\-]\s*(?:\d+|@\w+))*)\s*(?:\+\s*(你(?:力量|敏捷|体质|智力|感知|魅力)调整值的))?[）)]?\s*(?:点|的)?\s*([\u4e00-\u9fa5]{1,4})伤害/giu;
     for (const match of description.matchAll(damagePattern)) {
-      let formula: string;
-      let typeRaw: string;
-
-      if (match[1] !== undefined) {
-        formula = match[1]?.trim() ?? '';
-        const attrRef = match[2]?.trim() ?? '';
-        typeRaw = match[3]?.trim() ?? '';
-
-        if (attrRef && attrMap[attrRef]) {
-          formula = formula + '+' + attrMap[attrRef];
-        }
-        formula = formula.replace(/\s*([+\-])\s*/g, '$1');
-      } else if (match[4] !== undefined) {
-        formula = match[4]?.trim() ?? '';
-        typeRaw = match[5]?.trim() ?? '';
-      } else if (match[6] !== undefined) {
-        typeRaw = match[6].trim();
-        const typeIndex = match.index ?? 0;
-        const formulaPart = description.slice(0, typeIndex);
-        const formulaMatch = formulaPart.match(/(\d+d\d+(?:\s*[+\-]\s*(?:\d+|[\u4e00-\u9fa5]+(?!\w)))*)\s*$/);
-        formula = formulaMatch?.[1] ?? formulaPart.trim();
-      } else {
-        continue;
-      }
-
-      const typeKey = i18n.getKey(typeRaw);
-      let type: string;
-
-      if (typeKey?.includes('Damage')) {
-        type = typeKey.replace('DND5E.Damage', '').toLowerCase();
-      } else {
-        const directMap: Record<string, string> = {
-          '穿刺': 'piercing',
-          '钝击': 'bludgeoning',
-          '挥砍': 'slashing',
-          '火焰': 'fire',
-          '寒冷': 'cold',
-          '闪电': 'lightning',
-          '雷鸣': 'thunder',
-          '光耀': 'radiant',
-          '暗蚀': 'necrotic',
-          '力场': 'force',
-          '毒素': 'poison',
-          '强酸': 'acid',
-          '心灵': 'psychic',
-        };
-        type = directMap[typeRaw] || 'bludgeoning';
-      }
-      damages.push({ formula, type });
+      const modifier = match[2] ? '+' + attrMap[match[2]] : '';
+      const formula = match[1]!.replace(/\s/g, '') + modifier;
+      damages.push({ formula, type: this.mapDamageType(match[3]!, match[0]) });
     }
 
     return damages;
@@ -2012,38 +1973,23 @@ export class ItemParser implements ItemParserStrategy {
     return /(?:\bDC\s*\d+|豁免(?:检定)?\s*(?:DC\s*)?\d+)/i.test(description);
   }
 
-  private parseSaveFromTrait(name: string, description: string): ActionData | null {
+  private parseSaveFromTrait(name: string, description: string): ActionData {
     const englishNameMatch = name.match(/（([^）]+)）[。.]?$/);
     const englishName = englishNameMatch ? englishNameMatch[1] : undefined;
     const cleanName = name.replace(/（([^）]+)）[。.]?$/, '').trim();
 
-    const dcMatch = description.match(/(?:DC|豁免)\s*(\d+)/i);
-    if (!dcMatch) return null;
-    const dc = parseInt(dcMatch[1] ?? '0', 10);
-
-    const abilityMap: Record<string, string> = {
-      '力量': 'str', '敏捷': 'dex', '体质': 'con',
-      '智力': 'int', '感知': 'wis', '魅力': 'cha'
-    };
-    let ability = '';
-    const normalizedDescription = description.toLowerCase();
-    for (const [cn, en] of Object.entries(abilityMap)) {
-      if (description.includes(cn) || normalizedDescription.includes(en)) {
-        ability = en;
-        break;
-      }
-    }
-
-    const damages = this.parseAttackDamage(description);
+    const { dc, ability, damages, outcome, activity, useAction } = this.parseProseSave(description);
 
     return {
       name: cleanName,
       englishName,
       type: 'save',
+      ...(useAction ? { useAction } : {}),
+      ...(activity ? { activity } : {}),
       save: {
         dc,
         ability,
-        onSave: undefined,
+        ...outcome,
       },
       damage: damages.length > 0 ? damages : undefined,
     };
@@ -2264,16 +2210,35 @@ export class ItemParser implements ItemParserStrategy {
     return undefined;
   }
 
+  private parseProseRollCost(description: string, timing = description): ActionData['useAction'] {
+    const limitedUses = this.parseTraitLimitedUses(description);
+    const cost = /(?<!不|无需|无须|免于|不能|无法)消耗\s*([1-9]\d*)\s*(?:发|点|次|个)?\s*充能/u.exec(description);
+    if (/消耗\s*(?:至多|最多)?\s*\d+\s*(?:发|点)?\s*(?:至|到|或|[-–~～])\s*\d+\s*(?:发|点)?\s*充能|消耗(?:至多|最多)\s*\d+\s*(?:发|点)?\s*充能/u.test(description)) {
+      throw new Error('“' + description + '”的充能消耗可以变化，请在标准资料中明确配置消耗范围。');
+    }
+    const activation = this.parseExplicitTraitActivation(timing)
+      ?? (/(?:以|用)(?:一个)?附赠动作/u.test(timing) ? 'bonus'
+        : /(?:以|用)(?:一个)?反应/u.test(timing) ? 'reaction' : undefined);
+    if (!limitedUses && !cost && !activation) return undefined;
+    const condition = activation === 'reaction' ? /当[^。；;]*?时(?=[，,])/u.exec(timing)?.[0] : undefined;
+    return { activation: activation ?? 'action', consumption: Number(cost?.[1] ?? 0),
+      ...(condition ? { condition } : {}), ...(limitedUses ? { limitedUses } : {}) };
+  }
+
   private parseTraitLimitedUses(
     description: string,
   ): NonNullable<ActionData['useAction']>['limitedUses'] {
-    const onceUntilDawn = /(?:直到|直至)(?:下一个|次日)?黎明前.*(?:无法|不能).*再次使用/i.test(description)
-      || /(?:cannot|can't)\s+(?:use\s+)?(?:it|this (?:reaction|ability|feature))?\s*(?:again\s+)?until (?:the )?next dawn/i.test(description);
-    if (!onceUntilDawn) return undefined;
+    // source-derived: tie “cannot use again” to its own bounded time phrase.
+    const until = /(?:直到|直至|在(?=[^，。；\s]*前))(?:下一个|下一次|次日|完成一次|完成)?(黎明|黄昏|短休|长休)(?:之前|前)?[，,]?\s*(?:你)?(?:都)?(?:无法|不能)再次使用(?!其他|别的|另一)/u.exec(description);
+    const reversed = /(?:无法|不能)再次使用(?:该|此|这项)?(?:能力|词条|特性|反应|它)?[，,]?\s*(?:直到|直至)(?:下一个|下一次|次日|完成一次|完成)?(黎明|黄昏|短休|长休)/u.exec(description);
+    const english = /(?:cannot|can't)\s+(?:use\s+)?(?:it|this (?:reaction|ability|feature))?\s*(?:again\s+)?until (?:the )?next (dawn|dusk)\b/i.exec(description);
+    const reset = until?.[1] ?? reversed?.[1] ?? english?.[1]?.toLowerCase();
+    if (!reset) return undefined;
+    const periods: Record<string, string> = { 黎明: 'dawn', 黄昏: 'dusk', 短休: 'sr', 长休: 'lr' };
     return {
       spent: 0,
       max: '1',
-      recovery: [{ period: 'dawn', type: 'recoverAll' }],
+      recovery: [{ period: periods[reset] ?? reset, type: 'recoverAll' }],
     };
   }
 

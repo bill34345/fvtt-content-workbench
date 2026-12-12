@@ -1,7 +1,11 @@
-import type { ForgeItemActivityDocumentSummary, ForgeItemDocumentSummary, ForgeItemSpellVariant, JsonObject, JsonValue } from '@fvtt-json-generator/forge-gateway-protocol';
+import type { ForgeItemActivityDocumentSummary, ForgeItemDocumentSummary, ForgeItemSpellVariant, JsonObject } from '@fvtt-json-generator/forge-gateway-protocol';
 
 const recoveryLabels: Record<string, string> = {
   lr: '长休后', sr: '短休后', dawn: '黎明时', dusk: '黄昏时', day: '每日',
+  turn: '每回合', turnStart: '回合开始时', turnEnd: '回合结束时', initiative: '掷先攻时', recharge: '充能',
+};
+const templateLabels: Record<string,string> = {
+  cone: '锥形', cube: '立方体', cylinder: '圆柱', line: '线形', radius: '半径', sphere: '球形', rect: '矩形',
 };
 const activationLabels: Record<string, string> = {
   action: '动作', bonus: '附赠动作', reaction: '反应', minute: '分钟', hour: '小时',
@@ -13,10 +17,10 @@ const itemTypeLabels: Record<string, string> = {
 const rarityLabels: Record<string, string> = {
   common: '普通', uncommon: '非普通', rare: '珍稀', veryRare: '极珍稀', legendary: '传说', artifact: '神器',
 };
-const abilityLabels: Record<string, string> = {
+export const abilityLabels: Record<string, string> = {
   str: '力量', dex: '敏捷', con: '体质', int: '智力', wis: '感知', cha: '魅力',
 };
-const damageLabels: Record<string, string> = {
+export const damageLabels: Record<string, string> = {
   acid: '强酸', bludgeoning: '钝击', cold: '寒冷', fire: '火焰', force: '力场',
   lightning: '闪电', necrotic: '黯蚀', piercing: '穿刺', poison: '毒素',
   psychic: '心灵', radiant: '光耀', slashing: '挥砍', thunder: '雷鸣',
@@ -41,7 +45,11 @@ export function renderForgeItemPreview(item: ForgeItemDocumentSummary, variants:
   const storage = item.spellStorage;
   const occupiedLevels = storage ? casts.reduce((used, { spell, uses }) =>
     used + (typeof spell?.level === 'number' && uses?.spent === 0 ? spell.level : 0), 0) : 0;
-  const activities = item.activities.filter(activity => ['heal', 'attack', 'save', 'utility'].includes(activity.type));
+  const activities = item.activities.filter(activity => ['heal', 'attack', 'save', 'utility', 'damage'].includes(activity.type));
+  const warnings = [
+    ...itemSaveDifferences(item),
+    ...item.activities.flatMap(activity => activityWarnings(activity, activity.name, item.uses)),
+  ];
   const enchants = timedSpeed ? [] : item.activities.filter(activity => activity.type === 'enchant');
   const passives = item.effects.filter(effect => effect.transfer && !effect.enchantment && !item.riderEffectIds?.includes(effect.id)).flatMap(effect => effect.changes.flatMap(change => {
     const key = change.key;
@@ -63,7 +71,7 @@ export function renderForgeItemPreview(item: ForgeItemDocumentSummary, variants:
     volumeLimit?.value ? `${volumeLimit.value} ${volumeLimit.units === 'liter' ? '升' : '立方尺'}` : '',
     item.properties.includes('weightlessContents') ? '内容物不计重量' : '',
   ].filter(Boolean);
-  return `<article class="forge-document-sheet">${renderForgeCardHeading(item.name, identity)}<div class="forge-document-body"><dl>
+  return `<article class="forge-document-sheet">${renderForgeCardHeading(item.name, identity)}<div class="forge-document-body">${renderReviewAttention(warnings)}<dl>
     ${item.stage ? `<dt>装备阶段</dt><dd>${escapeHtml(String(item.stage.name))} · 由 GM 选择并替换原阶段卡</dd>` : ''}
     ${sharedUses ? `<dt>物品共用次数</dt><dd>${escapeHtml(sharedUses)}</dd>` : ''}
     ${item.lastChargeCheck ? `<dt>最后一发充能</dt><dd>用掉后在物品说明中掷 ${escapeHtml(String(item.lastChargeCheck.formula))}，掷出 ${escapeHtml(String(item.lastChargeCheck.destroyOn))} 时由 GM 销毁。</dd>` : ''}
@@ -109,28 +117,136 @@ function renderEnchantments(activities: ForgeItemActivityDocumentSummary[], effe
   return `<dt>附魔变体</dt><dd>${applicable} · 在 Foundry 应用时选择一项<ul>${choices.join('')}</ul></dd>`;
 }
 
+export function renderReviewAttention(warnings: string[]): string {
+  if (!warnings.length) return '';
+  return `<aside class="forge-review-attention" role="note"><strong>请对照原文核对</strong><ul>${warnings.map(note => `<li>${escapeHtml(note)}</li>`).join('')}</ul></aside>`;
+}
+
+// A rule paragraph belongs to an activity only when both names match uniquely.
+// Keep this comparison separate from generation and from AI creature review.
+function itemSaveDifferences(item: ForgeItemDocumentSummary): string[] {
+  const saves = item.activities.filter(activity => activity.type === 'save');
+  if (!saves.length) return [];
+  const nameKey = (name: string) => name.replace(/[（()）]/gu, ' ').replace(/[.。]\s*$/u, '').trim().replace(/\s+/gu, ' ');
+  const sections = [...String(item.description.value ?? '').matchAll(/<p>\s*<strong>([^<]+)<\/strong>(.*?)<\/p>/giu)]
+    .map(([, name, body]) => ({ name: nameKey(name!), text: body!.replace(/<[^>]*>/gu, '') }));
+  return saves.flatMap(activity => {
+    const key = nameKey(activity.name);
+    const matches = sections.filter(section => section.name === key);
+    if (!key || matches.length !== 1 || item.activities.filter(other => nameKey(other.name) === key).length !== 1) return [];
+    const text = matches[0]!.text;
+    const dcs = [...text.matchAll(/\bDC\s*(\d+)\s*(?:力量|敏捷|体质|智力|感知|魅力)豁免/giu)];
+    if (dcs.length !== 1 || text.match(/\bDC\s*\d+/giu)?.length !== 1) return [];
+    const differences: string[] = [];
+    const dc = asRecord(activity.save?.dc);
+    const fixed = dc?.value || (!dc?.calculation && dc?.formula);
+    if (/^\d+$/u.test(String(fixed)) && Number(fixed) !== Number(dcs[0]![1])) {
+      differences.push('说明 DC ' + dcs[0]![1] + ' · 卡片 DC ' + fixed);
+    }
+    const failures = [...text.matchAll(/失败(?:时|则|[：:])?\s*受到\s*(?:\d+\s*[（(])?(\d+d\d+(?:\s*[+-]\s*\d+)?)\s*[）)]?\s*点?\s*([\u4e00-\u9fff]{2})伤害/giu)];
+    const parts = activity.damage?.parts;
+    if (failures.length === 1 && text.match(/\d+d\d+/giu)?.length === 1 && Array.isArray(parts) && parts.length <= 1) {
+      const [, formula, type] = failures[0]!;
+      const part = asRecord(parts[0]);
+      const types = part?.types;
+      const actual = Array.isArray(types) && types.length === 1 ? damageLabels[String(types[0])] : undefined;
+      const dice = part ? rollFormula(part) : '';
+      const comparable = actual && /^\d+d\d+(?:\s*[+-]\s*\d+)?$/iu.test(dice);
+      const differs = actual !== type || dice.toLowerCase() !== humanFormula(formula!).toLowerCase();
+      if (Object.values(damageLabels).includes(type!) && (!parts.length || comparable && differs)) {
+        differences.push('说明 ' + formula + ' ' + type + '伤害 · 卡片' + (parts.length ? ' ' + dice + ' ' + actual + '伤害' : '未配置伤害'));
+      }
+      const success = [...text.matchAll(/(?:豁免)?成功(?:则|时|[：:])?\s*(伤害减半|受到一半(?:的)?伤害|不受伤害|受到全部伤害)/gu)];
+      if (parts.length && success.length === 1 && saveOutcome(activity.damage)) {
+        const expected = success[0]![1] === '不受伤害' ? 'none' : success[0]![1] === '受到全部伤害' ? 'full' : 'half';
+        if (expected !== activity.damage?.onSave) differences.push('说明“' + success[0]![0] + '” · 卡片' + saveOutcome(activity.damage));
+      }
+    }
+    return differences.length ? [activity.name + ' · ' + differences.join('；')] : [];
+  });
+}
+
+// Inspect only declared native fields. An empty damage list can be a legitimate save against a condition.
+export function activityWarnings(value: unknown, label: string, sharedUses: unknown): string[] {
+  const activity = asRecord(value);
+  if (!activity) return [];
+  const missing: string[] = [];
+  if (activity.type === 'save') {
+    const save = asRecord(activity.save);
+    const dc = asRecord(save?.dc);
+    if (!save?.ability || (Array.isArray(save.ability) && !save.ability.some(value => typeof value === 'string' && value.trim()))) {
+      missing.push('豁免属性');
+    }
+    if (typeof save?.dc !== 'number' && !dc?.value && !dc?.formula && !dc?.calculation) missing.push('豁免 DC');
+    const damage = asRecord(activity.damage);
+    if (Array.isArray(damage?.parts) && damage.parts.length && !saveOutcome(damage)) missing.push('豁免成功后的伤害');
+  }
+  const template = asRecord(asRecord(activity.target)?.template);
+  if (template?.type && !template.size) missing.push('范围尺寸');
+  if (template?.type === 'line' && !template.width) missing.push('线形宽度');
+  if (template?.type === 'cylinder' && !template.height) missing.push('圆柱高度');
+  const costs = asRecord(activity.consumption)?.targets;
+  if (Array.isArray(costs)) for (const entry of costs) {
+    const cost = asRecord(entry);
+    if (!cost || cost.target) continue;
+    if (cost.type === 'activityUses' && !asRecord(activity.uses)?.max) missing.push('本活动次数上限');
+    if (cost.type === 'itemUses' && !asRecord(sharedUses)?.max) missing.push('物品共用次数上限');
+  }
+  return missing.length ? [`${label} · 未配置${missing.join('、')}`] : [];
+}
+
+export function saveOutcome(value: unknown): string {
+  switch (asRecord(value)?.onSave) {
+    case 'half': return '豁免成功时伤害减半';
+    case 'none': return '豁免成功时不受伤害';
+    case 'full': return '豁免成功时仍承受全部伤害';
+    default: return '';
+  }
+}
+
+export function templateSummary(value: unknown): string {
+  const template = asRecord(asRecord(value)?.template);
+  if (!template?.type || typeof template.type !== 'string') return '';
+  const unit = template.units === 'ft' || !template.units ? '尺' : String(template.units);
+  return [`${template.size ? template.size + ' ' + unit : ''}${templateLabels[template.type] ?? template.type}`,
+    template.width ? `宽 ${template.width} ${unit}` : '', template.height ? `高 ${template.height} ${unit}` : '',
+  ].filter(Boolean).join('，');
+}
+
+export function activityCosts(value: unknown): string[] {
+  const targets = asRecord(value)?.targets;
+  if (!Array.isArray(targets)) return [];
+  return targets.flatMap(entry => {
+    const cost = asRecord(entry);
+    if (!cost) return [];
+    const pool = cost.type === 'activityUses' ? (cost.target ? '关联活动' : '本活动') : cost.type === 'itemUses' ? (cost.target ? '关联物品' : '物品共用') : '';
+    return pool ? [`消耗${pool}次数 ${humanFormula(String(cost.value ?? '未填写'))} 次`] : [];
+  });
+}
+
 function renderNativeActivity(activity: ForgeItemActivityDocumentSummary): string {
   const { activation, attack, save, damage, healing, range, target, duration, consumption } = activity;
   const timing = String(activation?.type ?? '');
   const rows: Array<string> = [activationLabels[timing] ?? timing];
   const affects = asRecord(target?.affects);
-  const template = asRecord(target?.template);
-  if (template?.type && template.size) {
-    rows.push(`${template.size} 尺${template.type === 'sphere' ? '球形' : '半径'}`);
-  } else if (range?.value && range.units === 'ft') {
-    rows.push(`${range.value} 尺${affects?.type === 'creature' ? '内的生物' : ''}`);
+  if (range?.value && range.units === 'ft') {
+    rows.push(`距离 ${range.value} 尺${affects?.type === 'creature' ? '内的生物' : ''}`);
   } else if (range?.units === 'self' || affects?.type === 'self') {
     rows.push('自身');
   }
+  rows.push(templateSummary(target));
   if (healing) rows.push(`治疗 ${rollFormula(healing)}`);
-  if (attack?.flat === true && attack.bonus) rows.push(`固定命中 ${Number(attack.bonus) > 0 ? '+' : ''}${attack.bonus}`);
+  if (attack?.flat === true && attack.bonus != null && attack.bonus !== '') rows.push(`固定命中 ${/^\d+$/u.test(String(attack.bonus)) ? '+' : ''}${attack.bonus}`);
   if (attack?.flat === false && typeof attack.ability === 'string' && abilityLabels[attack.ability]) {
-    rows.push(`${abilityLabels[attack.ability]}与熟练加值`);
+    rows.push(`${abilityLabels[attack.ability]}与熟练加值`, attack.bonus ? `附加命中 ${humanFormula(String(attack.bonus))}` : '');
   }
   const dc = asRecord(save?.dc);
-  if (dc?.calculation === '' && dc.formula && Array.isArray(save?.ability)) {
-    const abilities = save.ability.map(value => abilityLabels[String(value)] ?? String(value));
-    rows.push(`DC ${dc.formula} ${abilities.join('/')}豁免`);
+  if (Array.isArray(save?.ability)) {
+    const abilities = save.ability.filter(Boolean).map(value => abilityLabels[String(value)] ?? String(value));
+    const calculation = String(dc?.calculation ?? '');
+    const basis = calculation === 'spellcasting' ? '施法属性' : abilityLabels[calculation] ?? calculation;
+    const targetDc = dc?.value || dc?.formula || (basis ? `由${basis}计算` : '');
+    rows.push([targetDc ? `DC ${targetDc}` : '', abilities.length ? `${abilities.join('/')}豁免` : '豁免属性未配置'].filter(Boolean).join(' '));
   }
   if (Array.isArray(damage?.parts)) {
     for (const value of damage.parts) {
@@ -140,14 +256,17 @@ function renderNativeActivity(activity: ForgeItemActivityDocumentSummary): strin
       rows.push(`${rollFormula(part)} ${types.join('/')}伤害`);
     }
   }
-  if (damage?.onSave === 'half') rows.push('豁免成功时伤害减半');
+  if (activity.type === 'save') {
+    rows.push(Array.isArray(damage?.parts) && damage.parts.length ? saveOutcome(damage) : '未配置伤害');
+  }
   if (duration?.concentration === true) rows.push('需要专注');
   const unit = String(duration?.units ?? '');
   const units: Record<string, string> = { round: '轮', minute: '分钟', hour: '小时' };
   if (duration?.value && units[unit]) rows.push(`${duration.value} ${units[unit]}`);
   if (typeof activation?.condition === 'string') rows.push(activation.condition);
-  const cost = Array.isArray(consumption?.targets) ? asRecord(consumption.targets[0]) : undefined;
-  if (cost?.type === 'itemUses' && activity.type !== 'heal') rows.push(`消耗物品次数 ${cost.value} 次`);
+  rows.push(...activityCosts(consumption));
+  const ownUses = poolSummary(activity.uses);
+  if (ownUses) rows.push(`本活动${ownUses}`);
   return `<li><strong>${escapeHtml(activity.name)}</strong><span>${escapeHtml(rows.filter(Boolean).join(' · '))}</span></li>`;
 }
 
@@ -155,7 +274,8 @@ function rollFormula(part: JsonObject): string {
   const custom = asRecord(part.custom);
   if (custom?.enabled && typeof custom.formula === 'string') return humanFormula(custom.formula);
   const dice = part.number && part.denomination ? `${part.number}d${part.denomination}` : '';
-  return humanFormula([dice, part.bonus].filter(Boolean).join(' + '));
+  const bonus = String(part.bonus ?? '');
+  return humanFormula(dice && bonus && !/^[+-]/u.test(bonus) ? dice + '+' + bonus : dice + bonus);
 }
 
 export function humanFormula(formula: string): string {
@@ -173,8 +293,7 @@ function renderCast(activity: ForgeItemActivityDocumentSummary): string {
   const activationType = String(activation?.type ?? '');
   const activationLabel = activationLabels[activationType] ?? activationType;
   const cost = Array.isArray(consumption?.targets) ? asRecord(consumption.targets[0]) : undefined;
-  const pool = cost?.type === 'activityUses' ? '本活动' : cost?.type === 'itemUses' ? '物品共用' : '';
-  const ownUses = cost?.type === 'activityUses' ? poolSummary(activity.uses) : '';
+  const ownUses = poolSummary(activity.uses);
   const scaling = asRecord(consumption?.scaling);
   const dc = asRecord(spell?.challenge);
   const level = typeof spell?.level === 'number' ? spell.level : undefined;
@@ -188,7 +307,8 @@ function renderCast(activity: ForgeItemActivityDocumentSummary): string {
     dc?.override === true && dc.save ? `固定豁免 DC ${dc.save}` : '',
     dc?.override === true && dc.attack ? `固定法术攻击 ${Number(dc.attack) < 0 ? '' : '+'}${dc.attack}` : '',
     typeof spell?.ability === 'string' && abilityLabels[spell.ability] ? `施法属性 ${abilityLabels[spell.ability]}` : '',
-    pool && cost ? `消耗${pool}次数 ${cost.value} 次` : !cost && consumption?.spellSlot === false ? '无需次数或法术位' : '',
+    ...activityCosts(consumption),
+    !cost && consumption?.spellSlot === false ? '无需次数或法术位' : '',
     ownUses,
     scaling?.allowed === true && asRecord(cost?.scaling)?.mode === 'amount'
       ? `每升 1 环多消耗 1 次${highest !== undefined ? `，受剩余次数限制，最高 ${highest} 环` : limit ? `，最多额外消耗 ${humanFormula(limit)} 次` : ''}`
@@ -210,13 +330,13 @@ function poolSummary(uses?: JsonObject): string {
     const timing = recoveryLabels[entry.period] ?? entry.period;
     if (entry.type === 'recoverAll') return [`${timing}全部恢复`];
     if (entry.type === 'formula' && entry.formula) return [`${timing}恢复 ${humanFormula(String(entry.formula))} 次`];
-    return [];
+    return [`${timing}，恢复方式请核对原文`];
   });
-  return [capacity, ...(entries.length ? recovery : ['无自动恢复'])].join('，');
+  return [capacity, ...(recovery.length ? recovery : ['无自动恢复'])].join('，');
 }
 
-function asRecord(value: JsonValue | undefined): JsonObject | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value : undefined;
+function asRecord(value: unknown): JsonObject | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as JsonObject : undefined;
 }
 
 export function escapeHtml(value: string): string {

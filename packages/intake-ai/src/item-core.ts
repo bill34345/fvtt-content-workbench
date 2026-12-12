@@ -133,7 +133,7 @@ export function normalizeItemIntakeIR(
         }
         if (normalized.kind !== 'heal' && normalized.target) {
           if (normalized.target.special === null) delete normalized.target.special;
-          if (normalized.kind === 'utility' && normalized.target.template === null) delete normalized.target.template;
+          if ('template' in normalized.target && normalized.target.template === null) delete normalized.target.template;
         }
         if ((normalized.kind === 'attack' || normalized.kind === 'save') && Array.isArray(normalized.damage)) {
           for (const part of normalized.damage) if (part?.scaling === null) delete part.scaling;

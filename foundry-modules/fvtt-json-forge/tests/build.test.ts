@@ -28,6 +28,7 @@ describe('FVTT JSON Forge browser build', () => {
       'templates/forge-actor.hbs',
       'templates/forge-connection.hbs',
       'templates/forge-encounter.hbs',
+      'templates/forge-gear.hbs',
       'templates/forge-guide.hbs',
       'templates/forge-intake.hbs',
       'templates/forge-item.hbs',
@@ -42,6 +43,8 @@ describe('FVTT JSON Forge browser build', () => {
     const manifest = JSON.parse(await readFile(resolve(result.moduleRoot, 'module.json'), 'utf8')) as Record<string, unknown>;
     validateManifest(manifest);
     const bundle = await readFile(resolve(result.moduleRoot, 'scripts/index.js'), 'utf8');
+    const workspace = await readFile(resolve(result.moduleRoot, 'templates/forge-workspace.hbs'), 'utf8');
+    expect(workspace).toMatch(/data-forge-build="[0-9a-f]{12}"/u);
     assertBrowserBundleSafe(bundle);
     expect(bundle).not.toMatch(/process\.env|\bBun\.|(?:from|require)\s*\(?\s*["'](?:node:|fs|path|sharp|crawlee)/iu);
   }, 30_000);

@@ -5,24 +5,24 @@
     "note": "核对 Web Item 作业沿用现有入口和锁定生成目标，新增物品类型随共享 Item workflow。"
   },
   "markdown-convert": {
-    "fingerprint": "1e3c03f66c3c0104716294b4ccbde6b9e84b65909f89ede0333009a0ac55ae66",
-    "reviewedOn": "2026-12-11",
-    "note": "核对根 README 的模组兼容档案入口与公开矩阵。结构化转换命令、默认版本和输出说明仍适用。"
+    "fingerprint": "92ef9763681f789fb6fc3933a7a76d4b96fee679824266bde1e85f820eb0d473",
+    "reviewedOn": "2026-12-12",
+    "note": "核对范围豁免的明确自身起点和模板尺寸分开生成，保留单体、未声明起点及其他活动的原逻辑。"
   },
   "monster-intake": {
-    "fingerprint": "fb165663906fa64272f47169bcd14e78046c8d74ca22e8bd0faa1b2644f4f09e",
-    "reviewedOn": "2026-12-11",
-    "note": "核对根 README 和公开兼容矩阵，确认来源核对、生成交付和运行验收的边界，Intake 命令沿用原说明。"
+    "fingerprint": "b9fa67e4cf3721fbcecf1bd0f0e3e3da828b74f2e691a07274007d81370acdf0",
+    "reviewedOn": "2026-12-12",
+    "note": "对照生物提取与本批同包改动。物品的充能、范围豁免、专用提示词调整不用于生物，生物输入与产物交付边界不变。"
   },
   "item-intake": {
-    "fingerprint": "ac933a4ad5e347ea536ff3ef64f02727691f8ed1532b26ee9b14bba7f7740b26",
-    "reviewedOn": "2026-12-02",
-    "note": "核对独立 Item 与 Species 的来源契约及入口。共享包变动落在生物操作提示与 Actor 生成校验，物品和种族的输入、输出及版本口径适用。"
+    "fingerprint": "d67898c837a7a178d8f2d021919d7430bc792197915c20e81604910b1852ca53",
+    "reviewedOn": "2026-12-12",
+    "note": "核对物品提取与证据验证，更新共用充能的完整或部分恢复、单体及范围豁免、选点距离、模板形状、半径与受影响生物的检查。"
   },
   "species-intake": {
-    "fingerprint": "a3fbef8c7ae51f5add250e5f5869eab89a305f1f566debc0218ea2f576a4dc86",
-    "reviewedOn": "2026-12-02",
-    "note": "核对独立 Item 与 Species 的来源契约及入口。共享包变动落在生物操作提示与 Actor 生成校验，物品和种族的输入、输出及版本口径适用。"
+    "fingerprint": "a86788f3d4ff8d13715f5f5d9bd280d0b17b54470e5c9ec5be881b0c29086537",
+    "reviewedOn": "2026-12-12",
+    "note": "核对种族入口及共享包。充能恢复和范围校验改动限定在物品提取、证据和渲染，种族来源、审查记录与累计构建不变。"
   },
   "document-extraction": {
     "fingerprint": "1fadc1f19a0a8346a15306bb247d90ae4b2bbaf709177747d8aded524ec25bcc",
@@ -55,14 +55,14 @@
     "note": "核对根 README 的归档说明。JSON 定向翻译入口和人工核对要求仍适用。"
   },
   "verification-development": {
-    "fingerprint": "0b75679744fe058031ce62ce7f0424cb32c3738c1e261c6f3757d1cfd9c37fc5",
-    "reviewedOn": "2026-12-11",
-    "note": "核对公开兼容矩阵与角色工具调研，移除已归档迁移交接来源。来源核对、CI 和手册命令仍适用。"
+    "fingerprint": "0e7b421a5436d09721ce996fa4c92c95f008a15f68077415f945996c946a1ca5",
+    "reviewedOn": "2026-12-12",
+    "note": "核对新增生物能力库与范围的五文件测试入口，覆盖模板编辑、跨类型映射、NPC 只读提取与原生起点字段。"
   },
   "human-encounter-intake": {
-    "fingerprint": "2a795f622e047fb824a8a84ccdc7f996229fcdd83ea8969d8fd5469c7ecce14a",
-    "reviewedOn": "2026-12-02",
-    "note": "核对原文未注明武器或法术的 v14 普通攻击，单一攻击方式使用原生 Attack，核对固定命中、距离及全部伤害段，条件和替代伤害保留各自规则。"
+    "fingerprint": "9176170ce572759bbf4d89176393258358afc872519d755c8d98b6ab65faa408",
+    "reviewedOn": "2026-12-12",
+    "note": "核对蓝图和范围豁免扩展。改动未新增生物与召唤物的输入、配套控制或导入步骤，原文与实际活动仍需分别核对。"
   },
   "version-selection": {
     "fingerprint": "6d94874c4b77f9ecfbfefc969f58bcb2718e2e07cf32f20fbea24e5b08d4b1c5",
@@ -100,9 +100,9 @@
     "note": "对照伤势所有权与 6.1.1 验收，核对 TAH 层数、效果读回和样本范围。三篇仍可在仓库阅读的历史调研退出离线嵌入。"
   },
   "fvtt-json-forge": {
-    "fingerprint": "ff3be4253b4f4569a558485d5e15eca2f521d72d2bc0360dfc6045375a4a8038",
-    "reviewedOn": "2026-12-11",
-    "note": "对照模块清单、支持矩阵与 Forge 说明，历史双客户端记录改用通用测试账号，保留权限、伤害结算及重载的验收结论；安装、工作台入口与版本要求沿用原说明。"
+    "fingerprint": "725eb5fccf74a6f9cc2477e355b92ea65b93d0c5c5bfa1e365d6ad4f50bc794b",
+    "reviewedOn": "2026-12-12",
+    "note": "核对生物手工蓝图的世界能力库、单项与整组保存、世界 NPC 提取、范围与起点、跨物品双向复用限制和重新预览要求。"
   },
   "monster-spell-resolver": {
     "fingerprint": "6c391c4244597e8731bc656ac2003e0da78553c3cb16126b6dfeac1f37333787",

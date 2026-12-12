@@ -372,6 +372,18 @@ export function extractNarrativePlacementRangeFeet(text: string): number | null 
   return matches.length > 0 ? Math.max(...matches) : null;
 }
 
+// Source-derived: a native Save can only take the success clause of its own check.
+export function singleChineseSaveDamageOutcome(text: string): 'half' | 'full' | undefined {
+  const check = /豁免(?:检定)?/u.exec(text);
+  if (!check || text.match(/DC\s*\d+/giu)?.length !== 1) return;
+  const afterCheck = text.slice(check.index + check[0].length);
+  const success = /[，,。；;\n]\s*若?(?:豁免)?成功时?\s*[：:，,]?\s*则?\s*/u.exec(afterCheck);
+  if (!success || /检定|豁免(?!失败)|成功/u.test(afterCheck.slice(0, success.index))) return;
+  const result = afterCheck.slice(success.index + success[0].length);
+  if (/^(?:目标|该生物|它)?(?:只|仅)?(?:所受(?:到)?的?|受到的)?(?:伤害减半|伤害为失败时的一半|(?:受(?:到)?|承受)?(?:一半|半数)的?伤害)/u.test(result)) return 'half';
+  if (/^(?:目标|该生物|它)?仍?(?:受(?:到)?|承受)(?:全部|完整)的?伤害/u.test(result)) return 'full';
+}
+
 /**
  * Check if text indicates half damage on successful save.
  */

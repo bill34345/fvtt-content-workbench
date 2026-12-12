@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./gear": "./src/gear.ts",
+    "./gear-ai": "./src/gearAi.ts",
     "./pdf-source": "./src/pdfSource.ts",
     "./pdf-reader": "./src/pdfReader.ts",
     "./pdf-types": "./src/pdfTypes.ts",
@@ -25,7 +27,8 @@
     "./spell": "./src/spell.ts",
     "./plaintext": "./src/plaintext.ts",
     "./provider-connections": "./src/providerConnections.ts",
-    "./creature-blueprint": "./src/creatureBlueprint.ts"
+    "./creature-blueprint": "./src/creatureBlueprint.ts",
+    "./candidate-editor": "./src/candidateEditor.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --pretty false"

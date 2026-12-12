@@ -4,18 +4,28 @@
       <h2 id="forge-spell-heading">来源</h2>
       <p data-spell-file-name class="forge-card-source-name"></p>
       <label class="forge-icon-upload forge-choose-source">选择资料文件
-        <input type="file" data-spell-file accept=".md,text/markdown">
+        <input type="file" data-spell-file accept=".md,.txt,text/markdown,text/plain">
       </label>
+      <details class="forge-source-editor" data-spell-text-editor>
+        <summary>普通原文 · AI 整理</summary>
+        <label>法术原文 <textarea data-spell-text rows="8" spellcheck="false" placeholder="粘贴一条法术的完整说明"></textarea></label>
+        <p>只在点击整理时发送原文，可能产生费用。整理成功后将替换下方的标准资料。</p>
+        <button type="button" data-spell-connection>AI 连接设置</button>
+        <button type="button" data-spell-analyze disabled>使用 AI 整理原文</button>
+        <button type="button" data-spell-cancel hidden>停止整理</button>
+      </details>
       <details class="forge-source-editor" data-document-source-editor>
-        <summary>粘贴或编辑资料</summary>
+        <summary>粘贴或编辑标准资料</summary>
         <label>法术资料 <textarea data-spell-source rows="12" spellcheck="false" placeholder="粘贴结构化法术资料"></textarea></label>
       </details>
+      <div data-candidate-editor hidden></div>
+      <p data-spell-original-label hidden>整理前的原文</p>
       <article class="forge-source-reading" data-document-source aria-label="原文" hidden></article>
     </section>
 
     <section class="forge-card-review" aria-label="法术预览">
       <div class="forge-card-review-title"><strong>法术预览</strong><span data-spell-preview-state></span></div>
-      <p class="forge-card-empty" data-spell-empty>选择文件、粘贴资料，或载入示例。</p>
+      <p class="forge-card-empty" data-spell-empty>可以用 AI 整理普通原文，也可以直接预览标准资料。</p>
       <section data-spell-preview hidden>
         <div class="forge-paper-card">
           <div data-spell-sheet></div>
@@ -27,6 +37,7 @@
   <footer class="forge-action-bar forge-document-actions">
     <div class="forge-action-bar-row">
       <div class="forge-action-bar-start">
+        <button type="button" data-spell-save hidden>保存到资料库</button>
         <button type="button" data-spell-example>载入疗伤术示例</button>
       </div>
       <div class="forge-action-bar-end">

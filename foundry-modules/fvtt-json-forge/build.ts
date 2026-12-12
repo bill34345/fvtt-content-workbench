@@ -1,4 +1,5 @@
-import { cp, lstat, mkdir, readFile, readdir, realpath, rm } from 'node:fs/promises';
+import { cp, lstat, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { FORGE_PDF_ENGINE_VERSION } from '@fvtt-json-generator/forge-browser-runtime/pdf-types';
@@ -42,6 +43,7 @@ export async function buildModule(): Promise<{ moduleRoot: string; files: string
   await cp(resolve(sourceRoot, 'templates/forge-spell.hbs'), resolve(moduleRoot, 'templates/forge-spell.hbs'));
   await cp(resolve(sourceRoot, 'templates/forge-intake.hbs'), resolve(moduleRoot, 'templates/forge-intake.hbs'));
   await cp(resolve(sourceRoot, 'templates/forge-encounter.hbs'), resolve(moduleRoot, 'templates/forge-encounter.hbs'));
+  await cp(resolve(sourceRoot, 'templates/forge-gear.hbs'), resolve(moduleRoot, 'templates/forge-gear.hbs'));
   await cp(resolve(sourceRoot, 'templates/forge-connection.hbs'), resolve(moduleRoot, 'templates/forge-connection.hbs'));
   await cp(resolve(sourceRoot, 'templates/forge-workspace.hbs'), resolve(moduleRoot, 'templates/forge-workspace.hbs'));
   await cp(resolve(sourceRoot, 'templates/forge-guide.hbs'), resolve(moduleRoot, 'templates/forge-guide.hbs'));
@@ -58,6 +60,17 @@ export async function buildModule(): Promise<{ moduleRoot: string; files: string
   assertBrowserBundleSafe(browserText);
 
   const files = await collectFiles(moduleRoot);
+  // Include the compiled variant and its UI, excluding the generated identifier itself.
+  const digest = createHash('sha256');
+  const workspace = resolve(moduleRoot, 'templates/forge-workspace.hbs');
+  for (const file of files) {
+    const name = relative(moduleRoot, file).replace(/\\/gu, '/');
+    if (!/^(?:scripts|templates|styles)\//u.test(name)) continue;
+    digest.update(name).update('\0').update(await readFile(file)).update('\0');
+  }
+  const template = await readFile(workspace, 'utf8');
+  if (!template.includes('data-forge-build="source"')) throw new Error('Forge 工作台缺少构建标识位置。');
+  await writeFile(workspace, template.replace('data-forge-build="source"', `data-forge-build="${digest.digest('hex').slice(0, 12)}"`));
   return { moduleRoot, files: files.map((file) => relative(moduleRoot, file).replace(/\\/g, '/')) };
 }
 

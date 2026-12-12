@@ -159,9 +159,15 @@ export function verifyGeneratedSpell(spell: ParsedSpell, output: any, { saved = 
   const { _stats, ...spellFields } = generateSpellDocument(spell);
   compareSpellFields(saved ? spellFields : { ...spellFields, _stats }, output, 'spell', diagnostics);
 
-  if (Object.keys(output?.system?.activities ?? {}).length !== 1) diagnostics.push(error(
-    'GEN_SPELL_ACTIVITY_COUNT', 'schema', 'system/activities', '需要保留唯一的来源施法活动。',
+  const activities = output?.system?.activities ?? {};
+  const expectedCount = 1 + (spell.followups?.length ?? 0);
+  if (Object.keys(activities).length !== expectedCount) diagnostics.push(error(
+    'GEN_SPELL_ACTIVITY_COUNT', 'schema', 'system/activities', `法术需要保留来源声明的 ${expectedCount} 个活动。`,
   ));
+  verifySpellUses(output?.system?.uses, 'spell/system/uses', diagnostics);
+  for (const [id, activity] of Object.entries<any>(activities)) {
+    verifySpellUses(activity?.uses, 'spell/system/activities/' + id + '/uses', diagnostics);
+  }
   for (const path of findModuleAutomationPaths(output)) diagnostics.push(error(
     'GEN_CORE_PROFILE_MODULE_LEAK', 'semantic', path, '法术包含 Core 以外的模块自动化。',
   ));
@@ -174,6 +180,13 @@ export function verifyGeneratedSpell(spell: ParsedSpell, output: any, { saved = 
     target: getFoundryTarget('14'),
     mechanicsCoverage: [],
   };
+}
+
+function verifySpellUses(uses: any, path: string, diagnostics: GenerationDiagnostic[]): void {
+  // Native models add empty uses fields even though standalone spells have no use pool.
+  if (uses && ((uses.max ?? '') !== '' || uses.spent !== 0 || uses.recovery?.length)) {
+    diagnostics.push(error('GEN_SPELL_UNEXPECTED_USES', 'semantic', path, '法术出现来源未声明的使用次数或恢复限制。'));
+  }
 }
 
 function compareSpellFields(expected: unknown, actual: any, path: string, diagnostics: GenerationDiagnostic[]): void {
@@ -977,6 +990,19 @@ function verifyItemSpecificMechanic(
     ? activities
     : activities.filter(([, activity]) => scopedActivities.includes(activity));
 
+  if (mechanic.kind === 'uses' && /^item\/structuredActions\/(attacks|saves)\/\d+\/uses$/u.test(mechanic.path)) {
+    const expected = mechanic.value as NonNullable<NonNullable<ActionData['useAction']>['limitedUses']>;
+    const match = scopedEntries.find(([, activity]) => {
+      const charges = activity.consumption?.targets?.filter((entry: any) => entry.type === 'activityUses') ?? [];
+      return String(activity.uses?.max) === expected.max && activity.uses?.spent === expected.spent
+        && sameUsesRecovery(activity.uses.recovery, expected.recovery)
+        && charges.length === 1 && charges[0].target === '' && charges[0].value === '1'
+        && !charges[0].scaling?.mode && !charges[0].scaling?.formula;
+    });
+    if (match) return [`documents/0/system/activities/${match[0]}`];
+    diagnostics.push(error('GEN_ITEM_ACTIVITY_USES_MISMATCH', 'semantic', mechanic.path, '物品能力的独立次数、消耗或恢复与来源不一致。'));
+    return [];
+  }
   if (mechanic.kind === 'uses' && mechanic.path === 'item/uses') {
     const expected = mechanic.value as { max?: string | number; spent?: number; recovery?: any[]; autoDestroy?: true };
     const actual = document?.system?.uses;
@@ -1066,7 +1092,7 @@ function verifyItemSpecificMechanic(
         && attack?.bonus === String(expected.toHit ?? '')
         && activity.range?.units === 'ft' && String(activity.range?.value) === range
         && (!long || String(activity.range?.special ?? '').includes(long))
-        && activity.damage?.includeBase === expected.includeBase
+        && activity.damage?.includeBase === (expected.includeBase ?? true)
         && activity.damage?.parts?.length === expected.damage.length
         && expected.damage.every((part, index) => matchesExpectedDamagePart(part, activity.damage.parts[index], useAttackModifier))) {
         return [`documents/0/system/activities/${activityId}`];
@@ -1129,16 +1155,8 @@ function verifyItemSpecificMechanic(
         types?: string[];
         scaling?: { mode: string; number: number; formula?: string };
       }>;
-      useAction?: {
-        consumption?: number;
-        activation?: string;
-        consumptionScaling?: { allowed: boolean; max: string };
-      };
-      activity?: {
-        range?: { value: string; units: string };
-        duration?: { value: string; units: string; concentration: boolean };
-        target?: { affects?: { count: number | string; type: string; special?: string } };
-      };
+      useAction?: ActionData['useAction'];
+      activity?: ActionData['activity'];
     };
     // Keep the legacy structured-save compatibility path on the generic
     // verifier.  The value-level Item contract below is for the formal
@@ -1153,15 +1171,14 @@ function verifyItemSpecificMechanic(
       const expectedUse = expected.useAction;
       const expectedScaling = expectedUse?.consumptionScaling ?? { allowed: false, max: '' };
       const expectedConsumption = expectedUse?.consumption ?? 0;
-      const actualTarget = (activity?.consumption?.targets ?? []).find((entry: any) => entry?.type === 'itemUses');
+      const targets = activity?.consumption?.targets ?? [];
+      const actualTarget = targets.find((entry: any) => entry?.type === 'itemUses');
       const consumptionMatches = expectedUse === undefined
         || (
           activity?.activation?.type === expectedUse.activation
-          && (expectedConsumption > 0
-            ? String(actualTarget?.value ?? '') === String(expectedConsumption)
-              && (activity?.consumption?.targets ?? []).length === 1
-              && actualTarget?.target === ''
-            : (activity?.consumption?.targets ?? []).length === 0)
+          && (activity.activation.condition ?? '') === (expectedUse.condition ?? '')
+          && targets.length === Number(expectedConsumption > 0) + Number(Boolean(expectedUse.limitedUses))
+          && (expectedConsumption === 0 || (String(actualTarget?.value ?? '') === String(expectedConsumption) && actualTarget?.target === ''))
           && (expectedConsumption > 0 ? actualTarget?.scaling?.mode === (expectedScaling.allowed ? 'amount' : '') : true)
           && Boolean(activity?.consumption?.spellSlot) === false
           && Boolean(activity?.consumption?.scaling?.allowed) === expectedScaling.allowed
@@ -1174,26 +1191,7 @@ function verifyItemSpecificMechanic(
       const damageMatches = (activity?.damage?.parts ?? []).length === (expected.damage ?? []).length
         && (expected.damage ?? []).every((damage, index) =>
         matchesExpectedDamagePart(damage, activity?.damage?.parts?.[index]));
-      const rangeMatches = expected.activity?.range === undefined
-        || (
-          String(activity?.range?.value ?? '') === String(expected.activity.range.value)
-          && activity?.range?.units === expected.activity.range.units
-        );
-      const durationMatches = expected.activity?.duration === undefined
-        || (
-          String(activity?.duration?.value ?? '') === String(expected.activity.duration.value)
-          && activity?.duration?.units === expected.activity.duration.units
-          && Boolean(activity?.duration?.concentration) === expected.activity.duration.concentration
-        );
-      const targetMatches = expected.activity?.target?.affects === undefined
-        || (
-          String(activity?.target?.affects?.count ?? '') === String(expected.activity.target.affects.count)
-          && activity?.target?.affects?.type === expected.activity.target.affects.type
-          && (expected.activity.target.affects.special === undefined
-            || activity?.target?.affects?.special === expected.activity.target.affects.special)
-        );
-
-      if (saveMatches && damageMatches && consumptionMatches && rangeMatches && durationMatches && targetMatches) {
+      if (saveMatches && damageMatches && consumptionMatches && matchesItemActivityMetadata(expected.activity, activity)) {
         return [`documents/0/system/activities/${activityId}`];
       }
     }
@@ -1319,11 +1317,11 @@ function matchesItemActionCost(expected: NonNullable<ActionData['useAction']>, a
   const action = activity?.activation;
   const consumption = activity?.consumption;
   const targets = consumption?.targets ?? [];
-  const [target] = targets;
+  const target = targets.find((entry: any) => entry?.type === 'itemUses');
   return action?.type === expected.activation && action.value === (expected.activation === 'free' ? 0 : 1)
     && (action.condition ?? '') === (expected.condition ?? '') && action.override === false
     && consumption?.spellSlot === false && consumption.scaling?.allowed === false
-    && targets.length === (expected.consumption > 0 ? 1 : 0)
+    && targets.length === Number(expected.consumption > 0) + Number(Boolean(expected.limitedUses))
     && (expected.consumption === 0 || (target?.type === 'itemUses' && target.target === ''
       && target.value === String(expected.consumption) && !target.scaling?.mode && !target.scaling?.formula));
 }

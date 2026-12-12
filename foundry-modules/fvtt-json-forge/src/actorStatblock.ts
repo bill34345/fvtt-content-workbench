@@ -1,5 +1,6 @@
-import type { BlueprintDraft } from './creatureBlueprintEditor';
-import { humanFormula } from './itemPreview';
+import { CREATURE_BLUEPRINT_FAILURE_LABELS } from '@fvtt-json-generator/forge-browser-runtime/creature-blueprint';
+import { AREA_LABELS, COMPONENT_LABELS, DEFENSE_KEYS, DEFENSE_LABELS, type BlueprintDraft } from './creatureBlueprintEditor';
+import { activityCosts, activityWarnings, humanFormula, renderReviewAttention, saveOutcome, templateSummary } from './itemPreview';
 
 const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 
@@ -72,6 +73,7 @@ const ATTACK_TYPE_LABELS: Record<string, string> = {
 };
 
 const RECOVERY_PERIOD_LABELS: Record<string, string> = {
+  dawn: '黎明', dusk: '黄昏', sr: '短休', lr: '长休', turnStart: '回合开始时', turnEnd: '回合结束时', initiative: '掷先攻时',
   day: '每日',
   longRest: '长休',
   recharge: '充能',
@@ -83,6 +85,7 @@ const RECOVERY_PERIOD_LABELS: Record<string, string> = {
 const RECOVERY_TYPE_LABELS: Record<string, string> = {
   recoverAll: '恢复全部',
   recover: '恢复',
+  formula: '恢复',
 };
 
 const MAX_TEXT_LENGTH = 1_600;
@@ -142,6 +145,7 @@ export function renderActorStatblock(artifact: unknown): string {
   const actorEffects = effectCount(actor.effects);
   const items = Array.isArray(actor.items) ? actor.items : [];
   const sections = collectSections(items);
+  const warnings = items.flatMap(item => actorActivityWarnings(item));
 
   return [
     `<article class="forge-statblock" aria-label="${escapeHtml(name)}">`,
@@ -149,6 +153,7 @@ export function renderActorStatblock(artifact: unknown): string {
     `<h3 class="forge-statblock-name">${escapeHtml(name)}</h3>`,
     `<p class="forge-statblock-type">${escapeHtml([size, CREATURE_LABELS[creatureType ?? ''] ?? creatureType ?? UNKNOWN, ALIGNMENT_LABELS[alignment?.toLowerCase() ?? ''] ?? alignment].filter(Boolean).join(' · '))}</p>`,
     '</header>',
+    renderReviewAttention(warnings),
     '<dl class="forge-statblock-highlights" aria-label="战斗数据">',
     summary,
     '</dl>',
@@ -170,15 +175,32 @@ export function renderActorStatblock(artifact: unknown): string {
 export function renderBlueprintDraftStatblock(draft: BlueprintDraft): string {
   const name = plainText(draft.name) || '未命名生物';
   const details = [formatSize(draft.size), (CREATURE_LABELS[draft.type] ?? plainText(draft.type)) || UNKNOWN, ALIGNMENT_LABELS[draft.alignment] ?? plainText(draft.alignment)].filter(Boolean).join(' · ');
-  const components = draft.components.slice(0, MAX_ACTIVITIES).map((component) => {
-    const title = plainText(component.name) || (component.kind === 'attack' ? '未命名攻击' : '未命名豁免');
+  const defenses = DEFENSE_KEYS.map(key => {
+    const names = draft.defenses[key].map(type => DAMAGE_LABELS[type] ?? type);
+    return names.length ? statEntry('伤害' + DEFENSE_LABELS[key], names.join('、')) : '';
+  });
+  const sections = new Map<StatblockSection, string[]>();
+  for (const component of draft.components.slice(0, MAX_ACTIVITIES)) {
+    const title = plainText(component.name) || '未命名' + COMPONENT_LABELS[component.kind];
+    const section = component.kind === 'trait' ? 'traits' : sectionForActivation(component.activation);
     const range = plainText(component.range);
     const damage = [plainText(component.damageFormula), DAMAGE_LABELS[component.damageType] ?? plainText(component.damageType)].filter(Boolean).join(' ');
-    const detail = component.kind === 'attack'
-      ? `${component.mode === 'ranged' ? '远程' : '近战'}攻击检定 ${plainText(component.attackBonus) || UNKNOWN}，${range ? `${component.mode === 'ranged' ? '射程' : '触及'} ${range} 尺，` : ''}命中造成 ${damage || UNKNOWN}`
-      : `${ABILITY_LABELS[component.ability] ?? (plainText(component.ability) || UNKNOWN)}豁免 DC ${plainText(component.dc) || UNKNOWN}，${range ? `范围 ${range} 尺，` : ''}失败造成 ${damage || UNKNOWN}，成功${component.onSave === 'half' ? '伤害减半' : '无额外效果'}`;
-    return `<article class="forge-statblock-entry"><h5>${escapeHtml(title)}</h5><p>${escapeHtml(detail)}</p></article>`;
-  });
+    const notes = [];
+    if (component.activation === 'reaction') notes.push('触发条件：' + (plainText(component.trigger) || UNKNOWN));
+    if (component.kind === 'attack') {
+      notes.push(`${component.mode === 'ranged' ? '远程' : '近战'}攻击检定 ${plainText(component.attackBonus) || UNKNOWN}，${range ? `${component.mode === 'ranged' ? '射程' : '触及'} ${range} 尺，` : ''}命中造成 ${damage || UNKNOWN}`);
+    } else if (component.kind === 'save') {
+      if (component.area) notes.push((range === '0' ? '以自身为起点，' : '') + (AREA_LABELS[component.area] ?? '区域')
+        + ' ' + (plainText(component.areaSize) || UNKNOWN) + ' 尺，影响区域内每个生物');
+      const status = CREATURE_BLUEPRINT_FAILURE_LABELS[component.failureStatus as keyof typeof CREATURE_BLUEPRINT_FAILURE_LABELS];
+      notes.push(`${ABILITY_LABELS[component.ability] ?? UNKNOWN}豁免 DC ${plainText(component.dc) || UNKNOWN}，${range ? `范围 ${range} 尺，` : ''}失败造成 ${damage || UNKNOWN}${status ? '并陷入' + status + '状态' : ''}，成功${component.onSave === 'half' ? '伤害减半' : component.onSave === 'full' ? '承受全部伤害' : '不受伤害'}`);
+    } else notes.push(plainText(component.description) || '请填写规则说明');
+    if (component.recovery === 'recharge') notes.push(`充能 ${component.recharge === '6' ? '6' : component.recharge + '–6'}`);
+    else if (component.recovery) notes.push(`最多 ${component.usesMax || UNKNOWN} 次 · ${RECOVERY_PERIOD_LABELS[component.recovery]}恢复`);
+    const group = sections.get(section) ?? [];
+    group.push(`<article class="forge-statblock-entry"><h5>${escapeHtml(title)}</h5>${notes.map(note => `<p>${escapeHtml(note)}</p>`).join('')}</article>`);
+    sections.set(section, group);
+  }
   const omitted = draft.components.length > MAX_ACTIVITIES
     ? `<p class="forge-statblock-limit" role="note">已省略 ${draft.components.length - MAX_ACTIVITIES} 个组件。</p>` : '';
   return [
@@ -191,8 +213,10 @@ export function renderBlueprintDraftStatblock(draft: BlueprintDraft): string {
     statEntry('速度', plainText(draft.speed) ? `${plainText(draft.speed)} 尺` : UNKNOWN),
     '</dl>',
     renderAbilities(draft.abilities, true),
-    `<div class="forge-statblock-meta">${statEntry('挑战等级', plainText(draft.challengeRating) || UNKNOWN)}</div>`,
-    components.length ? `<section class="forge-statblock-section" data-section="actions"><h4>动作</h4>${components.join('')}${omitted}</section>` : '',
+    `<div class="forge-statblock-meta">${statEntry('挑战等级', plainText(draft.challengeRating) || UNKNOWN)}${defenses.join('')}</div>`,
+    ...SECTION_ORDER.map(section => sections.has(section)
+      ? `<section class="forge-statblock-section" data-section="${section}"><h4>${SECTION_LABELS[section]}</h4>${sections.get(section)!.join('')}</section>` : ''),
+    omitted,
     '</article>',
   ].join('\n');
 }
@@ -253,11 +277,17 @@ function renderItem(value: unknown, activities: unknown[]): string {
   ].filter(Boolean).join('\n');
 }
 
-function renderActivity(value: unknown, item: Record<string, unknown>, showName: boolean): string {
+export function actorActivityWarnings(value: unknown): string[] {
+  const item = asRecord(value);
+  return Object.values(asRecord(asRecord(item.system).activities)).flatMap(activity => {
+    const label = [...new Set([scalarText(item.name), scalarText(asRecord(activity).name)].filter(Boolean))].join(' · ');
+    return activityWarnings(activity, label || '未命名活动', asRecord(item.system).uses);
+  });
+}
+
+export function actorActivityRows(value: unknown, item: Record<string, unknown>): string[] {
   const activity = asRecord(value);
   const activityType = scalarText(activity.type);
-  const activityLabel = activityType ? (ACTIVITY_LABELS[activityType] ?? activityType) : UNKNOWN;
-  const name = scalarText(activity.name);
   const activityDescription = descriptionText(activity.description);
   const activityActivation = asRecord(activity.activation);
   const itemSystem = asRecord(item.system);
@@ -265,17 +295,32 @@ function renderActivity(value: unknown, item: Record<string, unknown>, showName:
     ? formatActivation(activityActivation)
     : formatActivation(itemSystem.activation);
   const range = formatRange(activity.range) ?? formatRange(asRecord(item.system).range) ?? UNKNOWN;
-  const uses = formatUses(activity.uses) ?? formatUses(itemSystem.uses);
-  const effects = effectCount(activity.effects);
+  const uses = formatUses(activity.uses);
+  const shared = formatUses(itemSystem.uses);
   const damage = formatDamage(activity.damage, itemSystem.damage);
-  const activityFields = [
+  return [
     activityType === 'attack' ? `${formatAttackConfig(activity.attack)}；${range === UNKNOWN ? '' : `${range}；`}命中造成 ${damage}` : '',
-    activityType === 'save' ? [`豁免：${formatSaveConfig(activity.save)}`, range === UNKNOWN ? '' : range, damage === UNKNOWN ? '' : `失败造成 ${damage}`].filter(Boolean).join('；') : '',
+    activityType === 'save' ? [`豁免：${formatSaveConfig(activity.save)}`, range === UNKNOWN ? '' : range,
+      damage === UNKNOWN ? '未配置伤害' : `失败造成 ${damage}`, damage === UNKNOWN ? '' : saveOutcome(activity.damage)].filter(Boolean).join('；') : '',
     activityType === 'damage' ? `伤害：${damage}` : '',
-    activityDescription && activityDescription !== descriptionText(itemSystem.description) ? `描述：${activityDescription}` : '',
+    activityType === 'heal' ? `治疗：${formatDamagePart(activity.healing) ?? UNKNOWN}` : '',
+    activityType !== 'attack' && activityType !== 'save' && range !== UNKNOWN ? range : '',
+    templateSummary(activity.target),
     activation !== UNKNOWN ? `激活：${activation}` : '',
-    uses ? `次数与恢复：${uses}` : '',
-  ].filter(Boolean).map((entry) => `<p>${escapeHtml(entry)}</p>`).join('');
+    ...activityCosts(activity.consumption),
+    uses ? `本活动次数与恢复：${uses}` : '',
+    shared ? `物品共用次数与恢复：${shared}` : '',
+    activityDescription && activityDescription !== descriptionText(itemSystem.description) ? `描述：${activityDescription}` : '',
+  ].filter(Boolean);
+}
+
+function renderActivity(value: unknown, item: Record<string, unknown>, showName: boolean): string {
+  const activity = asRecord(value);
+  const activityType = scalarText(activity.type);
+  const activityLabel = activityType ? (ACTIVITY_LABELS[activityType] ?? activityType) : UNKNOWN;
+  const name = scalarText(activity.name);
+  const effects = effectCount(activity.effects);
+  const activityFields = actorActivityRows(value, item).map((entry) => `<p>${escapeHtml(entry)}</p>`).join('');
 
   return [
     `<div class="forge-statblock-activity" aria-label="${escapeHtml(`${name ?? activityLabel} 活动`)}">`,
@@ -342,7 +387,7 @@ function renderActorMeta(system: Record<string, unknown>): string {
     const trait = asRecord(traits[key]);
     const values = Array.isArray(trait.value) ? trait.value.slice(0, MAX_ITEMS).map(scalarText).filter((value): value is string => Boolean(value)) : [];
     const custom = plainText(trait.custom);
-    const text = [...values, ...(custom ? [custom] : [])].join('、');
+    const text = [...values.map(value => DAMAGE_LABELS[value] ?? value), ...(custom ? [custom] : [])].join('、');
     if (text) entries.push(statEntry(label, text));
   }
   const senses = asRecord(attributes.senses);
@@ -518,11 +563,13 @@ function formatSaveConfig(value: unknown): string {
   const parts = [`能力：${abilityValue ? abilityValue.split('、').map((entry) => ABILITY_LABELS[entry] ?? entry).join('、') : UNKNOWN}`];
   if (fixedDc) {
     parts.push(`固定 DC ${fixedDc}`);
+  } else if (formula && !calculation && /^\d+$/u.test(formula)) {
+    parts.push(`固定 DC ${formula}`);
   } else if (formula) {
     parts.push(`DC 公式：${formula}`);
     parts.push('完整 DC 由角色卡计算。');
   } else if (calculation) {
-    parts.push(`DC 使用${ABILITY_LABELS[calculation] ?? calculation}`);
+    parts.push(`DC 使用${calculation === 'spellcasting' ? '施法属性' : ABILITY_LABELS[calculation] ?? calculation}`);
     parts.push('完整 DC 由角色卡计算。');
   } else {
     parts.push(`DC：${UNKNOWN}`);
@@ -566,7 +613,8 @@ function formatDamagePart(value: unknown): string | undefined {
   const number = formatScalar(part.number);
   const denomination = formatScalar(part.denomination);
   const bonus = scalarText(part.bonus);
-  const formula = customFormula ?? (number && denomination ? `${number}d${denomination}${bonus ? formatSignedBonus(bonus) : ''}` : undefined);
+  const formula = customFormula ?? (number && denomination && denomination !== '0'
+    ? `${number}d${denomination}${bonus && !/^[-+]/u.test(bonus) ? '+' : ''}${bonus ?? ''}` : bonus);
   const types = Array.isArray(part.types)
     ? part.types.map((entry) => scalarText(entry)).filter((entry): entry is string => Boolean(entry)).map(entry => DAMAGE_LABELS[entry] ?? entry).join('/')
     : DAMAGE_LABELS[scalarText(part.type) ?? ''] ?? scalarText(part.type);

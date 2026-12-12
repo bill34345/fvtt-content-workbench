@@ -39,6 +39,7 @@ import {
   extractNarrativeRangeFeetFixed,
   extractNarrativePlacementRangeFeet,
   hasHalfDamageOnSave,
+  singleChineseSaveDamageOutcome,
   extractThresholdEffects,
   extractOnHitRiders,
   extractOnFailedSaveRiders,
@@ -1059,7 +1060,7 @@ export class ActorGenerator {
         activity.description = { chatFlavor: formatLiteralHtml(action.describe ?? '') };
       }
       if(embedded.length)attachEmbeddedEffectsExt(item,templates);
-      else this.attachConditionTemplates(item,inferredAppliedConditions(action.describe??''),action.describe??'',logicalPath+'/literal-conditions');
+      else if (!action.descriptionOnly) this.attachConditionTemplates(item,inferredAppliedConditions(action.describe??''),action.describe??'',logicalPath+'/literal-conditions');
       const base = Object.values(item.system.activities ?? {})[0] as any;
       for (const { part, index } of conditionalParts) {
         // The explicit relationship chooses a separate GM roll. It never
@@ -2500,7 +2501,7 @@ export class ActorGenerator {
       rules.targetCondition = action.targetCondition;
     }
 
-    if (this.hasHalfDamageOnSave(action.desc ?? '')) {
+    if (this.hasHalfDamageOnSave(action)) {
       rules.halfDamageOnSave = true;
     }
 
@@ -2856,8 +2857,13 @@ export class ActorGenerator {
     return extractNarrativePlacementRangeFeet(text);
   }
 
-  private hasHalfDamageOnSave(text: string): boolean {
-    return hasHalfDamageOnSave(text);
+  private hasHalfDamageOnSave(action: GeneratedActionData): boolean {
+    // Standard Chinese damage saves use their own native result, not a later clause in the same prose.
+    if (this.route === 'chinese' && !action.logicalPath && action.type === 'save' && action.save
+      && action.damage?.length && action.desc?.includes('豁免') && action.save.onSave === undefined) {
+      return action.save.outcome === 'half';
+    }
+    return hasHalfDamageOnSave(action.desc ?? '');
   }
 
   private extractThresholdEffects(text: string): Array<Record<string, unknown>> {
@@ -3668,6 +3674,13 @@ export class ActorGenerator {
 
   private enrichGeneratedAction(action: ActionData, rawLine: string): GeneratedActionData {
     const derived = { ...action } as GeneratedActionData;
+    // Both DC-first and ability-first prose converge here before native activity generation.
+    if (this.route === 'chinese' && derived.type === 'save' && derived.save && derived.damage?.length
+      && derived.save.outcome === undefined && derived.save.onSave === undefined
+      && derived.desc) {
+      const outcome = singleChineseSaveDamageOutcome(derived.desc);
+      if (outcome) derived.save = { ...derived.save, outcome };
+    }
     // source-derived; schema-derived: dnd5e 5.3.3 UsesField supports a single sr/lr recharge.
     const rest = rawLine.match(/\(\s*Recharges?\s+after\s+(?:a\s+)?(Short\s+or\s+Long|Short|Long)\s+Rest\s*\)/i);
     if (rest?.[1]) {

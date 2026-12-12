@@ -11,6 +11,21 @@ import {encounterFixture} from '../../../tests/helpers/forge-encounter';
 import {createForgeEncounterApplicationClass} from '../src/encounterApplication';
 import type {ConfiguredConditionDefinition} from '@fvtt-json-generator/contracts/configured-conditions';
 import {draftForgeEncounterLocalization} from '@fvtt-json-generator/forge-browser-runtime/encounter-localization';
+import {encounterActorCandidate} from '@fvtt-json-generator/forge-browser-runtime/encounter-intake';
+
+test('actor deliveries carry distinct normalized field paths even when their messages match', () => {
+  const source = '测试生物';
+  const findings = ['reactions', 'legendaryActions'].map(field => ({
+    path: '/creature/'+field, code: 'EMPTY_FIELD_NORMALIZED', message: '提取结果未提供此栏。',
+  }));
+  const candidate = encounterActorCandidate({source, sourceHash: hashSource(source), actors: [{
+    key: 'guard', source, start: 0, end: source.length, analysis: {}, generation: {
+      findings, response: { result: { artifact: { name: source }, status: 'needs_review' } },
+    },
+  }]} as any, 'guard');
+  expect(candidate.findings[0]).toContain('/creature/reactions');
+  expect(candidate.findings[1]).toContain('/creature/legendaryActions');
+});
 
 test('uploaded candidates display retained findings without an AI report',()=>{
   const html=Handlebars.compile(readFileSync('foundry-modules/fvtt-json-forge/src/templates/forge-encounter.hbs','utf8'))({
@@ -19,6 +34,42 @@ test('uploaded candidates display retained findings without an AI report',()=>{
   expect(document.querySelector('[data-candidate-findings]')?.closest('details')?.open).toBe(false);
   expect(document.querySelector('[data-candidate-findings]')?.textContent).toContain('MANUAL_RESOURCE_SOURCE_CONFLICT');
   expect(document.querySelector('[data-candidate-findings]')?.textContent).toContain('Legendary Resistance');
+});
+
+test('NPC review opens an incomplete native activity and shows its configuration together with the rule text', async () => {
+  class Base { render() { return this; } }
+  const game = { version:'14.370', system:{id:'dnd5e',version:'6.0.6'}, world:{id:'lab'},
+    user:{id:'gm',isGM:true}, macros:{contents:[]}, actors:{} };
+  const App = createForgeEncounterApplicationClass({game,foundry:{applications:{api:{
+    ApplicationV2:Base,HandlebarsApplicationMixin:(base: typeof Base)=>base,
+  }}}});
+  const source = '---\n名称: 矿坑守卫 Quarry Guard\n类型: npc\n护甲等级: 14\n生命值: 28\n挑战等级: 2\n---';
+  const bundle = {...encounterFixture(), id:'forge-npc-activity-review', primaryActorKey:'guard',
+    target:{foundry:'14.370',system:'dnd5e',systemVersion:'6.0.6',effectProfile:'core'} as const,
+    actors:[{key:'guard',label:'守卫',source,sourceHash:hashSource(source)}],macros:[],assets:[]};
+  const app: any = new App();
+  app.prepared = structuredClone(await prepareForgeEncounter(serializeForgeEncounterPackage(bundle)));
+  app.prepared.actors[0].artifact.items = [{ name: '焰光', system: {
+    description: { value: '原文中的焰光说明。' },
+    activities: { light: {
+      type: 'save', name: '喷发', activation: { type: 'action' },
+      save: { ability: ['dex'], dc: {} },
+      damage: { onSave:'half', parts:[{number:4,denomination:6,types:['fire']}] },
+    } },
+  } }];
+  const render = Handlebars.compile(readFileSync('foundry-modules/fvtt-json-forge/src/templates/forge-encounter.hbs','utf8'));
+  const doc = new JSDOM(render(await app._prepareContext())).window.document;
+  app.element = doc.querySelector('.forge-encounter-panel');
+  app._onRender();
+  const link = doc.querySelector<HTMLAnchorElement>('[data-npc-jump]')!;
+  expect(link.textContent).toContain('豁免 DC');
+  link.click();
+  const activity = doc.querySelector<HTMLDetailsElement>('.forge-npc-ability')!;
+  expect(activity.open).toBe(true);
+  expect(activity.querySelector('.forge-review-config')?.textContent).toContain('4d6 火焰');
+  expect(activity.querySelector('.forge-review-config')?.textContent).toContain('豁免成功时伤害减半');
+  expect(activity.textContent).toContain('原文中的焰光说明。');
+  expect(doc.querySelector<HTMLButtonElement>('[data-action="encounter-import"]')?.disabled).toBe(true);
 });
 
 test('NPC review compares source XP with the prepared Foundry value and keeps export under More', async () => {
@@ -54,10 +105,14 @@ test('NPC review compares source XP with the prepared Foundry value and keeps ex
         {key:'guard',label,source,sourceHash:hashSource(source)}],macros:[],assets:[]};
     const app: any = new App();
     app.prepared = await prepareForgeEncounter(serializeForgeEncounterPackage(bundle));
-    const notes = ['EMPTY_FIELD_NORMALIZED：提取结果未提供此栏','EMPTY_FIELD_NORMALIZED：提取结果未提供另一栏'];
+    const notes = ['EMPTY_FIELD_NORMALIZED：提取结果未提供此栏','EMPTY_FIELD_NORMALIZED：提取结果未提供另一栏',
+      label+'：EMPTY_FIELD_NORMALIZED：/creature/reactions：提取结果未提供此栏。',
+      label+'：EMPTY_FIELD_NORMALIZED：/creature/legendaryActions：提取结果未提供此栏。'];
     app.prepared = {...app.prepared, reviewFindings:[...app.prepared.reviewFindings, ...notes]};
     const context = await app._prepareContext();
-    expect(context.diagnostics.filter((entry: string) => entry === '部分栏目未填写，请对照原文检查是否遗漏。')).toHaveLength(1);
+    expect(context.diagnostics.join(' ')).toContain('提取结果未提供另一栏');
+    expect(context.diagnostics.join(' ')).toContain(label+'：反应');
+    expect(context.diagnostics.join(' ')).toContain(label+'：传奇动作');
     expect(context.diagnostics.join(' ')).not.toContain('EMPTY_FIELD_NORMALIZED');
     expect(app.prepared.reviewFindings).toEqual(expect.arrayContaining(notes));
     const dom = new JSDOM(render(context));

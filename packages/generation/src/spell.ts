@@ -1,22 +1,13 @@
 
-import type { ParsedSpell, SpellActivity, SpellRoll } from '@fvtt-json-generator/models/spell';
+import type { ParsedSpell, SpellActivity, SpellFollowup, SpellRoll } from '@fvtt-json-generator/models/spell';
 import { renderFoundryItemDescriptionHtml } from './item-description';
 import { createStableDocumentId } from './stableId';
 import { getFoundryTarget } from './target';
 
 /** Schema-derived from dnd5e 6.0.6 SpellData and its native Activities. */
 export function generateSpellDocument(spell: ParsedSpell) {
-  const id = createStableDocumentId(['standalone-spell', spell.identifier, spell.activity.type]);
-  const activity = {
-    _id: id,
-    activation: { override: false },
-    duration: { override: false },
-    range: { override: false },
-    target: { override: false, prompt: spell.target.template !== undefined || spell.target.type !== 'self' },
-    consumption: { spellSlot: spell.level > 0, targets: [], scaling: { allowed: false } },
-    effects: [],
-    ...projectActivity(spell.activity),
-  };
+  const activities: Array<ReturnType<typeof spellActivity> & { img?: string }> =
+    [spell.activity, ...(spell.followups ?? [])].map(entry => spellActivity(spell, entry));
 
   const description = spell.gm ? spell.description + '\n\n### GM 裁定\n\n' + spell.gm : spell.description;
   return {
@@ -45,9 +36,32 @@ export function generateSpellDocument(spell: ParsedSpell) {
           width: formulaValue(spell.target.template.width), height: formulaValue(spell.target.template.height),
         } }),
       },
-      activities: { [id]: activity },
+      activities: Object.fromEntries(activities.map(activity => [activity._id, activity])),
     },
     _stats: { ...getFoundryTarget('14').stats },
+  };
+}
+
+function spellActivity(spell: ParsedSpell, entry: SpellActivity | SpellFollowup) {
+  const followup = 'name' in entry;
+  const id = followup
+    ? createStableDocumentId(['standalone-spell', spell.identifier, 'followup', entry.name])
+    : createStableDocumentId(['standalone-spell', spell.identifier, entry.type]);
+  // dnd5e 6 inherits the spell's duration (including concentration) and template by default.
+  // A follow-up resolves part of the existing cast without starting those a second time.
+  return {
+    _id: id,
+    ...(followup && { name: entry.name }),
+    activation: followup ? {
+      override: true, type: entry.activation?.type ?? 'special',
+      value: entry.activation?.value ?? null, condition: entry.activation?.condition ?? '',
+    } : { override: false },
+    duration: followup ? { override: true, units: 'inst', concentration: false } : { override: false },
+    range: { override: false },
+    target: { override: false, prompt: !followup && (spell.target.template !== undefined || spell.target.type !== 'self') },
+    consumption: { spellSlot: !followup && spell.level > 0, targets: [], scaling: { allowed: false } },
+    effects: [],
+    ...projectActivity(entry),
   };
 }
 

@@ -6,6 +6,8 @@ import { captureIntakeCandidate, revalidateIntakeCandidate, IndexedDbIntakeCandi
   capturePlaintextBatchCandidate, restorePlaintextBatchCandidate, matchPlaintextBatchResponse,
   type StoredIntakeCandidates, type IntakeCandidateStore, type IntakeCandidateRepairOrigin } from './intakeCandidateRecovery';
 import { createForgePaneBase, type ForgePaneBinding, type ForgePaneState } from './workspacePane';
+import { batchDuplicateNotices, checkDuplicate } from './duplicateReview';
+import { documentKindLabel, isBlueprintSource, renderDocumentHistory } from './documentHistory';
 import {
   BROWSER_GENERATOR_VERSION,
   buildForgeActorRequest,
@@ -67,6 +69,7 @@ import {
   serializeForgeSourceLibrary,
   serializeForgeSourceLibrarySource,
   type ForgeSourceLibraryV1,
+  type ForgeSourceLibrarySourceV1,
   type ForgeSourceLibraryReviewV1,
 } from '@fvtt-json-generator/forge-browser-runtime/source-library';
 import { IndexedDbForgeSourceLibraryStore } from '@fvtt-json-generator/forge-browser-runtime/source-library-indexed-db';
@@ -180,6 +183,7 @@ export interface ForgeIntakeApplicationEnvironment {
   pane?: ForgePaneBinding;
   onRecordsViewChange?: (view: 'editor' | 'saved' | 'batch', returnToPrevious: boolean) => void;
   openOtherLibrarySource?: (kind: 'Actor' | 'Item', id: string) => Promise<boolean>;
+  openLibraryDocument?: (source: ForgeSourceLibrarySourceV1, blueprint: boolean) => Promise<boolean>;
   game: any;
   ui?: any;
   foundry?: any;
@@ -190,6 +194,7 @@ export interface ForgeIntakeApplicationEnvironment {
   directoryKind?: 'Actor' | 'Item';
   openConnectionSettings?: () => unknown;
   openStructuredImport?: () => unknown;
+  editCandidate?: (source: string, name: string) => Promise<void>;
   sourceLibrary?: ManagedForgeSourceLibrary;
   batchQueue?: ManagedForgeBatchQueue;
   candidateStore?: IntakeCandidateStore;
@@ -365,7 +370,7 @@ export function createForgeIntakeApplicationClass(environment: ForgeIntakeApplic
     workspaceState(): ForgePaneState {
       return { stage: this.createdDocument ? 'created' : this.editingSource ? 'input'
         : this.analysis || this.generation || this.response || this.status !== 'empty' ? 'review' : 'input',
-      locked: this.creating || this.batchApplying || this.batchRunning || this.importing };
+      locked: this.creating || this.batchApplying || this.batchRunning || this.importing || this.libraryMutation };
     }
 
     showRecords(view: 'editor' | 'saved' | 'batch'): void {
@@ -417,6 +422,11 @@ export function createForgeIntakeApplicationClass(environment: ForgeIntakeApplic
         const root = this.element as HTMLElement | undefined;
         if (root) this.renderResult(root);
       });
+    }
+
+    documentAiOptions(controller: AbortController) {
+      this.assertLibraryAuthority();
+      return this.encounterAiProviderOptions(controller);
     }
 
     private encounterAiProviderOptions(controller: AbortController) {
@@ -570,6 +580,7 @@ export function createForgeIntakeApplicationClass(environment: ForgeIntakeApplic
       this.bind(root, 'cancel', () => this.cancel());
       this.bind(root, 'clear', () => this.clear(root));
       this.bind(root, 'edit-source', () => this.editSource(root));
+      this.bind(root, 'edit-candidate', () => void this.editCandidate(root));
       this.bind(root, 'resume-review', () => this.resumeReview(root));
       this.bind(root, 'open-created', () => this.openCreatedDocument());
       this.bind(root, 'refresh-result', () => this.renderResult(root));
@@ -1129,6 +1140,19 @@ export function createForgeIntakeApplicationClass(environment: ForgeIntakeApplic
       source?.focus?.();
     }
 
+    private async editCandidate(root: HTMLElement): Promise<void> {
+      if (this.busy() || this.batchRunning || this.batchApplying || this.importedReview || !environment.editCandidate) return;
+      const generation = this.generation;
+      if (!generation?.finalSource || !generation.finalSourceHash) return;
+      try {
+        if (hashSource(generation.finalSource) !== generation.finalSourceHash) throw new Error('候选的标准资料已发生变化，请重新生成预览。');
+        if (this.directoryKind === 'Item' && (this.analysis as BrowserItemIntakeAnalysis | undefined)?.spellVariants?.length) {
+          throw new Error('这件物品需要随卡建立专用法术，标准副本不能保留绑定。请用“返回编辑”修改原文。');
+        }
+        await environment.editCandidate(generation.finalSource, readForm(root).displayName);
+      } catch (error) { this.notify('error', messageOf(error)); }
+    }
+
     private editSource(root: HTMLElement): void {
       if (this.busy() || this.importedReview || this.createdDocument || this.batchRunning || this.batchApplying) return;
       this.editingSource = true;
@@ -1340,13 +1364,35 @@ export function createForgeIntakeApplicationClass(environment: ForgeIntakeApplic
       try {
         const loaded = await this.sourceLibrary.load();
         this.assertLibraryReadable();
-        this.libraryState = loaded;
+        if (!this.libraryState || loaded.revision >= this.libraryState.revision) this.libraryState = loaded;
         if (notify) this.notify('info', '资料库已刷新。');
       } catch (error) {
         this.notify('error', safeLibraryMessage(error));
       } finally {
         this.libraryLoading = false;
         this.renderLibrary(root);
+      }
+    }
+
+    async saveDocument(mode: 'structured-actor' | 'structured-item' | 'spell', rawSource: string, sourceLabel: string, original?: string): Promise<void> {
+      this.assertLibraryAuthority();
+      const root = this.element as HTMLElement | undefined;
+      if (!root || this.libraryMutation) throw new Error('无法保存，请在资料库就绪后重试。');
+      const settings = coerceForgeSessionSettings(this.sessionApi.readForgeSessionSettings?.(), this.settings);
+      const form = readForm(root);
+      this.libraryMutation = true;
+      environment.pane?.changed();
+      try {
+        this.libraryState = await this.sourceLibrary.saveDocument({
+          mode, rawSource, sourceLabel, original: original?.trim() ? original : undefined,
+          objectKind: mode === 'spell' ? 'spell' : mode === 'structured-actor' ? 'actor' : 'item',
+          forbiddenValues: [form.apiKey, form.endpoint, settings.apiKey, settings.endpoint, ...Object.values(settings.savedApiKeys ?? {})],
+          beforeCommit: () => this.assertLibraryAuthority(),
+        });
+      } finally {
+        this.libraryMutation = false;
+        this.renderLibrary(root);
+        environment.pane?.changed();
       }
     }
 
@@ -1445,6 +1491,13 @@ export function createForgeIntakeApplicationClass(environment: ForgeIntakeApplic
       if (this.busy() || this.libraryMutation) return false;
       const sourceRecord = this.libraryState?.sources.find((source) => source.id === id);
       if (!sourceRecord) { this.notify('error', '这份资料已不存在，请刷新资料库。'); return false; }
+      const blueprint = isBlueprintSource(sourceRecord);
+      if (sourceRecord.mode === 'spell' || sourceRecord.mode === 'structured-item' || sourceRecord.mode === 'structured-actor' || blueprint && environment.openLibraryDocument) {
+        try {
+          if (!environment.openLibraryDocument) throw new Error('请在 Forge 工作台的资料库中打开这份资料。');
+          return await environment.openLibraryDocument(sourceRecord, blueprint);
+        } catch (error) { this.notify('error', safeLibraryMessage(error)); return false; }
+      }
       if (!this.isDirectoryMode(sourceRecord.mode)
         || (this.directoryKind === 'Item' && sourceRecord.objectKind !== 'item')
         || (this.directoryKind === 'Actor' && sourceRecord.objectKind !== 'actor')) {
@@ -1517,11 +1570,12 @@ export function createForgeIntakeApplicationClass(environment: ForgeIntakeApplic
       const review = this.selectedLibraryReview();
       const bundle = review?.bundle;
       text(root, 'library-detail-title', source.sourceLabel || '未命名资料');
-      text(root, 'library-detail-kind', bundle ? '整理记录 · 只读' : '已保存的输入 · 只读');
+      text(root, 'library-detail-kind', bundle ? '整理记录 · 只读' : documentKindLabel(source) + ' · 已保存的输入 · 只读');
+      renderDocumentHistory(root, source, this.libraryState!.sources, id => this.showLibraryEntry(root, 'source', id));
       setDisabled(root, 'library-load-source', this.busy() || this.libraryMutation);
       this.libraryReader.mount(root.querySelector('[data-library-reader]'), {
         key: review?.id ?? source.id,
-        source: bundle?.rawSource ?? source.rawSource,
+        source: bundle?.rawSource ?? source.original ?? source.rawSource,
         sourceLabel: '输入原文',
         readingOnly: true,
         ...(bundle ? savedReadingResult(bundle) : {}),
@@ -1535,7 +1589,7 @@ export function createForgeIntakeApplicationClass(environment: ForgeIntakeApplic
         if (!source) throw new Error('这份资料已不存在，请刷新资料库。');
         const serialized = serializeForgeSourceLibrarySource(source);
         assertSafeLibraryExport(serialized, readForm(root));
-        this.services.downloadReviewBundle(`forge-source-${safeName(source.rawSourceHash)}.json`, serialized);
+        this.services.downloadReviewBundle(`forge-source-${safeName(source.original ? hashSource(source.id) : source.rawSourceHash)}.json`, serialized);
       } catch (error) { this.notify('error', safeLibraryMessage(error)); }
     }
 
@@ -1656,6 +1710,11 @@ export function createForgeIntakeApplicationClass(environment: ForgeIntakeApplic
         }
         if(mode!=='ai-item')this.response=(this.generation as BrowserActorGenerationResult|undefined)?.candidateResponse??this.response;
         if (!this.response) throw new Error('缺少生成产物。');
+        const confirmed = mode === 'ai-item'
+          ? await checkDuplicate(environment.game, foundryGlobal, { kind: 'item', response: this.response as ForgeItemResponse,
+            ...(root.querySelector('[data-item-icon]') ? { iconPath: this.itemIcon.selection.path } : {}) })
+          : await checkDuplicate(environment.game, foundryGlobal, { kind: 'actor', response: this.response as ForgeActorResponse });
+        if (!confirmed) return;
         this.status = mode==='ai-item'?transitionForgeIntakeReviewStatus(this.status, 'commit'):'committing_and_reading_back';
         if (mode === 'ai-item') {
           const result = await this.services.createAcceptedForgeItem({ game: environment.game, response: this.response as ForgeItemResponse,
@@ -2216,6 +2275,11 @@ export function createForgeIntakeApplicationClass(environment: ForgeIntakeApplic
         button.dataset.primary = primary === action ? 'true' : 'false';
       }
       setDisabled(root, 'edit-source', locked || imported || Boolean(this.createdDocument));
+      const editCandidate = root.querySelector<HTMLButtonElement>('[data-action="edit-candidate"]');
+      if (editCandidate) {
+        editCandidate.hidden = !environment.editCandidate || step !== 'review' || imported || !this.generation?.finalSource || !this.generation.finalSourceHash;
+        editCandidate.disabled = locked;
+      }
       setDisabled(root, 'resume-review', locked || imported || this.status === 'empty');
       setDisabled(root, 'open-created', locked || !this.createdDocument);
       setDisabled(root, 'clear', locked || (!imported && step === 'input' && this.status === 'empty' && !form.source && !form.displayName && !this.itemPdfFile));
@@ -2393,9 +2457,9 @@ export function createForgeIntakeApplicationClass(environment: ForgeIntakeApplic
               return `<li class="forge-library-source${expanded ? ' is-expanded' : ''}">
                 <div class="forge-library-source-row">
                   <div class="forge-library-identity">
-                    <i class="fas fa-${source.objectKind === 'item' ? 'box' : 'file-lines'}" aria-hidden="true"></i>
+                    <i class="fas fa-${source.objectKind === 'item' ? 'box' : source.objectKind === 'spell' ? 'wand-magic-sparkles' : 'file-lines'}" aria-hidden="true"></i>
                     <div><strong>${label}</strong>
-                      <span>${source.objectKind === 'item' ? '物品' : '生物'} · <time datetime="${escapeHtml(source.updatedAt)}" title="${escapeHtml(date.toLocaleString('zh-CN'))}">${escapeHtml(date.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' }))}</time></span>
+                      <span>${documentKindLabel(source)} · <time datetime="${escapeHtml(source.updatedAt)}" title="${escapeHtml(date.toLocaleString('zh-CN'))}">${escapeHtml(date.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' }))}</time></span>
                     </div>
                   </div>
                   <div class="forge-library-row-actions">
@@ -3040,21 +3104,29 @@ export function createForgeIntakeApplicationClass(environment: ForgeIntakeApplic
 
     private async confirmBatchApply(manifest: Readonly<{ id: string; items: readonly ForgeBatchApplyCandidate[] }>): Promise<boolean> {
       const dialog = foundryGlobal?.applications?.api?.DialogV2;
-      const summary = manifest.items.map((item) => {
+      const cards = manifest.items.map(item => {
+        const saved = this.batchResponses.get(item.jobId);
+        const response = saved?.response ?? saved?.candidate?.candidateResponse;
+        const name = response && 'result' in response && 'artifact' in response.result ? response.result.artifact?.name : undefined;
+        return { ...item, name: typeof name === 'string' ? name : '' };
+      });
+      const notices = batchDuplicateNotices(environment.game, cards);
+      const summary = cards.map((item, index) => {
         const job = this.batchState?.jobs.find((job) => job.id === item.jobId);
         const review=job?.latestReview;
         const label=job&&this.batchState?batchQueueEntry(this.batchState,job).sourceLabel:item.objectKind;
         const ir=(this.batchResponses.get(item.jobId)?.candidate as BrowserActorGenerationResult|undefined)?.analysis?.ir;
         const findings = [...(review?.deterministicFindings ?? []), ...(review?.aiReviewFindings ?? []),
           ...(review?.candidateResponse?.diagnostics ?? [])];
-        return `<li><strong>${escapeHtml(ir?.creature?.identity?.name??label)}</strong>
+        return `<li><strong>${escapeHtml(item.name || ir?.creature?.identity?.name || label)}</strong>
+          ${notices[index] ? `<p>${escapeHtml(notices[index]!)}</p>` : ''}
           ${findings.length ? `<ul>${renderIssueList(findings,ir)}</ul>` : ''}</li>`;
       }).join('');
       if (!dialog?.confirm) return false;
       try {
         return await dialog.confirm({
           window: { title: '确认批量创建' },
-          content: `<p>将创建 ${manifest.items.length} 张卡片。需要核对的内容会保存在批量记录里。</p><ul>${summary}</ul>`,
+          content: `<p>${notices.some(Boolean) ? '将处理' : '将创建'} ${manifest.items.length} 张卡片。需要核对的内容会保存在批量记录里。</p>${notices.some(Boolean) ? '<p>请核对同名或同标识的项目。不会覆盖已有卡片，可返回队列取消勾选。</p>' : ''}<ul>${summary}</ul>`,
           modal: true,
         }) === true;
       } catch { return false; }
@@ -3803,9 +3875,19 @@ function renderIssueList(entries:readonly DisplayIssue[],ir?:any):string{
   const operationCodes=new Set(['SOURCE_OPERATION_FACT_CONFLICT','SOURCE_OPERATION_INVENTORY_CONFLICT','MIXED_FEATURE_SOURCE_CONFLICT','SOURCE_BASIC_OPERATION_OMITTED']);
   const parentSummary=(entry:DisplayIssue)=>operationCodes.has(entry.code)?operationSummaries.find(summary=>summary.path&&(entry.path===summary.path||entry.path?.startsWith(summary.path+'/'))):undefined;
   const labels:Record<string,string>={languages:'语言',attributes:'基础数值',hp:'生命值',ac:'护甲等级',saveDc:'施法豁免 DC',
-    usageGroups:'可施放法术与次数',sourceOperations:'动作活动',damage:'伤害',attack:'攻击',identity:'基本信息'};
+    usageGroups:'可施放法术与次数',sourceOperations:'动作活动',damage:'伤害',attack:'攻击',identity:'基本信息',
+    uses:'使用次数',recovery:'次数恢复',ability:'属性',dc:'豁免 DC',outcome:'豁免成功结果',consumption:'资源消耗',target:'目标',template:'范围模板'};
   const messages:Record<string,string>={
     SOURCE_REVIEW_REQUIRED:'这份资料有规则需要对照原文。',
+    USES_RECOVERY_PERIOD_NOT_EXPLICIT:'回充时间与引文不符。请核对原文是否同时写明恢复时点和恢复的是哪一组充能。',
+    USES_RECOVERY_FORMULA_NOT_EXPLICIT:'回充量与引文不符。请核对骰式、加值和次数。',
+    USES_DICE_RECOVERY_AS_FULL:'原文要求掷骰恢复充能，不能记作全部恢复。请保留完整骰式。',
+    USES_NUMERIC_RECOVERY_AS_FULL:'原文指定了部分恢复的数量，请核对回充量。',
+    USES_RECOVERY_OMITTED:'引文含有尚未录入的恢复规则，请核对时点与恢复数量。',
+    SPELL_SAVE_DC_NOT_EXPLICIT:'请对照法术引文中的固定豁免 DC，不能改用施法者的数值。',
+    SPELL_COST_OUTSIDE_ACTIVITY_POOL:'这次施法所需的次数超过了活动自身的额度，请核对消耗。',
+    SPELL_COST_OUTSIDE_ITEM_POOL:'这次施法所需的次数超过了物品的共用额度，请核对消耗。',
+    UNRESOLVED_SPELL:'未能匹配法术。请核对法术名、版本和当前世界可用的法术来源。',
     STALE_SNAPSHOT:'资料或设置有改动。请重新预览。',
     INTAKE_CANCELLED:'已取消，可以重新开始。',
     CUSTOM_RENDER_INCOMPLETE:'部分规则需要手动填写，请核对预览。',

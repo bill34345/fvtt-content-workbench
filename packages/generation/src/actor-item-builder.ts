@@ -178,6 +178,9 @@ export function structuredActionToActivityData(action: StructuredActionData): an
   };
   if(action.type!=='attack'&&action.range&&/^\d+\s*(?:尺|ft\.?)?$/iu.test(action.range.trim()))
     base.activity={range:{value:Number(action.range.match(/\d+/u)![0]),units:'ft'}};
+  if (action.type === 'save' && action.aoe && action.range === '自身') {
+    base.activity = { range: { value: '', units: 'self' } };
+  }
   if(action.targetSpecial)base.activity={...base.activity,targetSpecial:action.targetSpecial};
 
   if (action.type === 'attack' && action.attackType) {

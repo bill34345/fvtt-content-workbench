@@ -44,6 +44,7 @@
         <label data-structured-source for="forge-actor-source">生物资料
           <textarea id="forge-actor-source" name="source" rows="16" spellcheck="false" required></textarea>
         </label>
+        <div data-candidate-editor hidden></div>
         <section class="forge-blueprint-editor" data-blueprint-editor hidden aria-labelledby="forge-blueprint-heading">
           <h2 id="forge-blueprint-heading" class="forge-visually-hidden">生物蓝图</h2>
           <section class="forge-blueprint-panel" id="forge-panel-basic" data-blueprint-panel="basic" role="tabpanel" aria-labelledby="forge-tab-basic">
@@ -80,9 +81,16 @@
         </label>
       </div>
     </fieldset>
+            <details class="forge-blueprint-defenses">
+              <summary>伤害抗性、免疫与易伤</summary>
+              <table aria-label="伤害防御">
+                <thead><tr><th scope="col">伤害类型</th><th scope="col">抗性</th><th scope="col">免疫</th><th scope="col">易伤</th></tr></thead>
+                <tbody data-blueprint-defenses></tbody>
+              </table>
+            </details>
           </section>
           <section class="forge-blueprint-panel" id="forge-panel-abilities" data-blueprint-panel="abilities" role="tabpanel" aria-labelledby="forge-tab-abilities" hidden>
-            <header class="forge-blueprint-heading"><h3>能力与动作</h3><p>调整六项属性，为生物添加攻击与豁免。</p></header>
+            <header class="forge-blueprint-heading"><h3>能力与动作</h3><p>调整属性，添加特性或可在角色卡上使用的动作。</p></header>
     <fieldset>
       <legend>能力值</legend>
       <div class="forge-blueprint-abilities">
@@ -96,10 +104,65 @@
     </fieldset>
     <fieldset>
       <legend>动作与能力</legend>
-      <p class="forge-blueprint-help">这里可添加单目标攻击和豁免能力。</p>
+      <details class="forge-ability-library" data-ability-library>
+        <summary>世界能力库 <span>复用能力、提取原卡或保存模板</span></summary>
+        <div data-ability-main>
+          <div class="forge-ability-row">
+            <input type="search" data-ability-search aria-label="搜索世界能力" placeholder="搜索模板或能力名称" autocomplete="off">
+            <select data-ability-filter aria-label="按分类筛选"></select>
+            <button type="button" data-ability-refresh title="刷新能力库" aria-label="刷新能力库"><i class="fas fa-rotate" aria-hidden="true"></i> 刷新</button>
+          </div>
+          <div class="forge-ability-row">
+            <select data-ability-template aria-label="选择世界能力模板"></select>
+            <button type="button" data-ability-insert>加入蓝图</button>
+          </div>
+          <p data-ability-info class="forge-ability-summary"></p>
+          <div class="forge-ability-row" data-ability-manage hidden>
+            <button type="button" data-ability-edit>编辑模板</button>
+            <button type="button" data-ability-copy>另存模板</button>
+            <button type="button" data-ability-remove>删除模板</button>
+          </div>
+          <details data-ability-npc-panel>
+            <summary>从世界生物提取能力</summary>
+            <label>来源生物<select data-ability-npc></select></label>
+            <label>原卡能力<select data-ability-npc-entry></select></label>
+            <p class="forge-ability-summary" data-ability-npc-info></p>
+            <button type="button" data-ability-npc-insert>复制到蓝图</button>
+            <p>只读取世界目录里的 NPC。复制后可修改和入库，不改动原卡。</p>
+          </details>
+          <details data-ability-store-panel>
+            <summary>把蓝图能力保存到世界</summary>
+            <label>保存内容<select data-ability-source></select></label>
+            <div class="forge-ability-row">
+              <label>模板名称<input data-ability-name maxlength="80" placeholder="例如 冰霜吐息"></label>
+              <label>分类（选填）<input data-ability-category maxlength="40" placeholder="例如 龙类"></label>
+            </div>
+            <p>只保存所选能力的规则，不保存生物资料。当前世界有权限的 GM 可见。</p>
+            <button type="button" data-ability-store>保存到能力库</button>
+          </details>
+        </div>
+        <section data-ability-editor hidden>
+          <h4 data-ability-editor-title></h4>
+          <p>修改模板只影响今后的使用，已加入蓝图的能力保持原样。</p>
+          <div class="forge-ability-row">
+            <label>模板名称<input data-ability-edit-name maxlength="80"></label>
+            <label>分类（选填）<input data-ability-edit-category maxlength="40"></label>
+          </div>
+          <div class="forge-blueprint-components" data-ability-edit-cards></div>
+          <div class="forge-ability-row">
+            <button type="button" data-ability-cancel-edit>取消编辑</button>
+            <button type="button" data-ability-save-edit>保存模板</button>
+          </div>
+        </section>
+        <p data-ability-status role="status"></p>
+        <p data-ability-error class="forge-error" role="alert" hidden></p>
+      </details>
+      <p class="forge-blueprint-help">被动特性只保留说明。通用动作可记录消耗与触发条件，具体效果由 GM 处理。</p>
       <div class="forge-actions forge-blueprint-component-actions">
         <button type="button" data-action="blueprint-add-attack">添加攻击</button>
         <button type="button" data-action="blueprint-add-save">添加豁免</button>
+        <button type="button" data-action="blueprint-add-trait">添加特性</button>
+        <button type="button" data-action="blueprint-add-utility">添加通用动作</button>
       </div>
       <div class="forge-blueprint-components" data-blueprint-components aria-live="polite"></div>
     </fieldset>
@@ -125,6 +188,7 @@
     </div>
     <aside class="forge-preview-pane" data-preview-pane aria-labelledby="forge-preview-heading">
       <header class="forge-preview-header"><div><h2 id="forge-preview-heading">生物预览</h2></div><span data-preview-badge>尚未验证</span></header>
+      <p data-blueprint-draft-warning role="status" hidden>创建时会使用右侧已有的生物。要采用当前修改，请先重新点「预览生物」。</p>
       <div class="forge-preview-scroll">
         <div data-statblock aria-live="polite"></div>
       </div>
@@ -134,6 +198,7 @@
     <div class="forge-action-bar-row">
       <div class="forge-action-bar-start">
         <button type="button" data-action="clear">清空资料</button>
+        <button type="button" data-action="save-standard" hidden>保存到资料库</button>
         <button type="button" data-action="cancel" disabled>停止处理</button>
       </div>
       <div class="forge-action-bar-end">

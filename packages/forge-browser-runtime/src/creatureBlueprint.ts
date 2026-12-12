@@ -8,14 +8,14 @@ import {
   type JsonValue,
   type Sha256,
 } from '@fvtt-json-generator/forge-gateway-protocol';
+import type { NativeFailureStatus } from '@fvtt-json-generator/models/action';
+import { SOURCE_NATIVE_FAILURE_LABELS } from '@fvtt-json-generator/models/source-rule-facts';
 
 export type { ForgeSourceId } from '@fvtt-json-generator/forge-gateway-protocol';
 
 /**
- * The first-phase creature authoring contract is intentionally small.  It is
- * a source model, not an Actor document and it carries no provider or review
- * evidence.  The rendered source is still sent through the normal parser and
- * generation workflow.
+ * The blueprint stores authored inputs, without provider or review evidence.
+ * Its canonical Markdown still goes through the normal parser and generator.
  */
 export const CREATURE_BLUEPRINT_SCHEMA = 'fvtt-json-forge-creature-blueprint' as const;
 export const CREATURE_BLUEPRINT_VERSION = 1 as const;
@@ -81,7 +81,18 @@ export interface CreatureBlueprintDamage {
   type: CreatureBlueprintDamageType;
 }
 
-export interface CreatureBlueprintAttack {
+export const CREATURE_BLUEPRINT_FAILURE_LABELS = SOURCE_NATIVE_FAILURE_LABELS;
+const FAILURE_STATUSES = Object.keys(CREATURE_BLUEPRINT_FAILURE_LABELS) as NativeFailureStatus[];
+const PERIODS = ['day', 'longRest', 'shortRest', 'dawn'] as const;
+
+interface BlueprintTiming {
+  activation?: 'action' | 'bonus' | 'reaction';
+  trigger?: string;
+  uses?: { max: number; period: typeof PERIODS[number] };
+  recharge?: number;
+}
+
+export interface CreatureBlueprintAttack extends BlueprintTiming {
   type: 'attack';
   name: string;
   mode: 'melee' | 'ranged';
@@ -90,17 +101,21 @@ export interface CreatureBlueprintAttack {
   damage: CreatureBlueprintDamage;
 }
 
-export interface CreatureBlueprintSave {
+export interface CreatureBlueprintSave extends BlueprintTiming {
   type: 'save';
   name: string;
   ability: CreatureBlueprintAbility;
   dc: number;
   range: number;
   damage: CreatureBlueprintDamage;
-  success: 'half' | 'none';
+  success: 'half' | 'none' | 'full';
+  failureStatus?: NativeFailureStatus;
+  template?: { type: 'sphere' | 'cone' | 'cube'; size: number };
 }
 
-export type CreatureBlueprintComponent = CreatureBlueprintAttack | CreatureBlueprintSave;
+export type CreatureBlueprintComponent = CreatureBlueprintAttack | CreatureBlueprintSave
+  | { type: 'trait'; name: string; description: string }
+  | ({ type: 'utility'; name: string; description: string } & BlueprintTiming);
 
 export interface CreatureBlueprintAbilities {
   str: number;
@@ -137,10 +152,14 @@ export interface CreatureBlueprintV1 {
   speed: number;
   abilities: CreatureBlueprintAbilities;
   cr: number;
+  resistances?: CreatureBlueprintDamageType[];
+  immunities?: CreatureBlueprintDamageType[];
+  vulnerabilities?: CreatureBlueprintDamageType[];
   components: CreatureBlueprintComponent[];
   lineage?: CreatureBlueprintLineage;
 }
 
+const DEFENSE_FIELDS = ['resistances', 'immunities', 'vulnerabilities'] as const;
 const TOP_LEVEL_KEYS = [
   'schema',
   'version',
@@ -154,13 +173,15 @@ const TOP_LEVEL_KEYS = [
   'speed',
   'abilities',
   'cr',
+  ...DEFENSE_FIELDS,
   'components',
   'lineage',
 ] as const;
 const ABILITY_KEYS = [...CREATURE_BLUEPRINT_ABILITIES] as const;
 const DAMAGE_KEYS = ['formula', 'type'] as const;
-const ATTACK_KEYS = ['type', 'name', 'mode', 'hitBonus', 'range', 'damage'] as const;
-const SAVE_KEYS = ['type', 'name', 'ability', 'dc', 'range', 'damage', 'success'] as const;
+const TIMING_KEYS = ['activation', 'trigger', 'uses', 'recharge'] as const;
+const ATTACK_KEYS = ['type', 'name', 'mode', 'hitBonus', 'range', 'damage', ...TIMING_KEYS] as const;
+const SAVE_KEYS = ['type', 'name', 'ability', 'dc', 'range', 'damage', 'success', 'failureStatus', 'template', ...TIMING_KEYS] as const;
 const LINEAGE_KEYS = ['parentSourceId', 'parentSourceHash', 'changes'] as const;
 const CHANGE_KEYS = ['path', 'before', 'after'] as const;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
@@ -279,7 +300,17 @@ export function decodeCreatureBlueprint(value: unknown): CreatureBlueprintV1 {
   const speed = decodeInteger(record.speed, 'blueprint.speed', 0, 1_000);
   const abilities = decodeAbilities(record.abilities);
   const cr = decodeChallengeRating(record.cr, 'blueprint.cr');
-  const components = decodeComponents(record.components);
+  const defenses: Pick<CreatureBlueprintV1, typeof DEFENSE_FIELDS[number]> = {};
+  for (const field of DEFENSE_FIELDS) {
+    const values = record[field];
+    if (values === undefined) continue;
+    if (!Array.isArray(values)) throw new TypeError(`blueprint.${field} 需要伤害类型列表。`);
+    if (!values.length) continue;
+    const types = values.map(value => decodeEnum(value, CREATURE_BLUEPRINT_DAMAGE_TYPES, `blueprint.${field}`));
+    if (new Set(types).size !== types.length) throw new TypeError(`blueprint.${field} 伤害类型不能重复。`);
+    defenses[field] = types;
+  }
+  const components = decodeCreatureBlueprintComponents(record.components);
   const lineage = record.lineage === undefined ? undefined : decodeLineage(record.lineage);
 
   return {
@@ -295,13 +326,14 @@ export function decodeCreatureBlueprint(value: unknown): CreatureBlueprintV1 {
     speed,
     abilities,
     cr,
+    ...defenses,
     components,
     ...(lineage ? { lineage } : {}),
   };
 }
 
 /**
- * Render the blueprint to the canonical English source consumed by the
+ * Render the blueprint to the canonical Chinese source consumed by the
  * existing ParserFactory/workflow.  The reserved comment is deliberately one
  * JSON line so it survives Source Library rawSource persistence without
  * becoming parser-owned YAML metadata.
@@ -329,8 +361,10 @@ export function renderCreatureBlueprintSource(blueprint: CreatureBlueprintV1): s
     `生命值: ${decoded.hp}`,
     `速度: ${JSON.stringify(`步行 ${decoded.speed} 尺`)}`,
     `挑战等级: ${JSON.stringify(formatChallengeRating(decoded.cr))}`,
-    '动作:',
-    ...decoded.components.flatMap((component) => renderStructuredComponent(component)),
+    ...(decoded.resistances ? [`伤害抗性: ${JSON.stringify(decoded.resistances)}`] : []),
+    ...(decoded.immunities ? [`伤害免疫: ${JSON.stringify(decoded.immunities)}`] : []),
+    ...(decoded.vulnerabilities ? [`伤害易伤: ${JSON.stringify(decoded.vulnerabilities)}`] : []),
+    ...renderAbilitySections(decoded.components),
     '---',
     '',
   ];
@@ -433,15 +467,16 @@ export function diffCreatureBlueprintFields(
     'speed',
     'abilities',
     'cr',
+    ...DEFENSE_FIELDS,
     'components',
   ];
   for (const field of fields) {
-    compareJsonValues(left[field] as unknown as JsonValue, right[field] as unknown as JsonValue, `/${field}`, changes);
+    compareJsonValues((left[field] ?? null) as JsonValue, (right[field] ?? null) as JsonValue, `/${field}`, changes);
   }
   return changes;
 }
 
-function decodeComponents(value: unknown): CreatureBlueprintComponent[] {
+export function decodeCreatureBlueprintComponents(value: unknown): CreatureBlueprintComponent[] {
   if (!Array.isArray(value)) throw new TypeError('blueprint.components must be an array.');
   return value.map((entry, index) => {
     const path = `blueprint.components[${index}]`;
@@ -451,6 +486,7 @@ function decodeComponents(value: unknown): CreatureBlueprintComponent[] {
       assertKeys(component, ATTACK_KEYS, path);
       return {
         type: 'attack' as const,
+        ...decodeTiming(component, path),
         name: decodeComponentName(component.name, `${path}.name`),
         mode: decodeEnum(component.mode, ['melee', 'ranged'] as const, `${path}.mode`),
         hitBonus: decodeInteger(component.hitBonus, `${path}.hitBonus`, -30, 30),
@@ -462,16 +498,59 @@ function decodeComponents(value: unknown): CreatureBlueprintComponent[] {
       assertKeys(component, SAVE_KEYS, path);
       return {
         type: 'save' as const,
+        ...decodeTiming(component, path),
         name: decodeComponentName(component.name, `${path}.name`),
         ability: decodeEnum(component.ability, CREATURE_BLUEPRINT_ABILITIES, `${path}.ability`),
         dc: decodeInteger(component.dc, `${path}.dc`, 1, 40),
-        range: decodeInteger(component.range, `${path}.range`, 1, 1_000),
+        range: decodeInteger(component.range, `${path}.range`, component.template === undefined ? 1 : 0, 1_000),
         damage: decodeDamage(component.damage, `${path}.damage`),
-        success: decodeEnum(component.success, ['half', 'none'] as const, `${path}.success`),
+        success: decodeEnum(component.success, ['half', 'none', 'full'] as const, `${path}.success`),
+        ...(component.template === undefined ? {} : { template: decodeSaveTemplate(component.template, `${path}.template`) }),
+        ...(component.failureStatus === undefined ? {} : {
+          failureStatus: decodeEnum(component.failureStatus, FAILURE_STATUSES, `${path}.failureStatus`),
+        }),
       };
     }
-    throw new TypeError(`${path}.type must be attack or save; unsupported component types are rejected.`);
+    if (type === 'utility' || type === 'trait') {
+      assertKeys(component, ['type', 'name', 'description', ...(type === 'trait' ? [] : TIMING_KEYS)], path);
+      if (typeof component.description !== 'string' || !component.description.trim()
+        || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(component.description)) {
+        throw new TypeError(`${path}.description 请填写有效的规则说明。`);
+      }
+      const common = { name: decodeComponentName(component.name, `${path}.name`), description: normalizeSource(component.description).trim() };
+      return type === 'trait' ? { type, ...common } : { type, ...common, ...decodeTiming(component, path) };
+    }
+    throw new TypeError(`${path}.type: unsupported component type.`);
   });
+}
+
+function decodeSaveTemplate(value: unknown, path: string): NonNullable<CreatureBlueprintSave['template']> {
+  const template = asPlainRecord(value, path);
+  assertKeys(template, ['type', 'size'], path);
+  return {
+    type: decodeEnum(template.type, ['sphere', 'cone', 'cube'] as const, `${path}.type`),
+    size: decodeInteger(template.size, `${path}.size`, 1, 1_000),
+  };
+}
+
+function decodeTiming(component: Record<string, unknown>, path: string): BlueprintTiming {
+  const timing: BlueprintTiming = {};
+  if (component.activation !== undefined && component.activation !== 'action') {
+    timing.activation = decodeEnum(component.activation, ['bonus', 'reaction'] as const, `${path}.activation`);
+  }
+  if (timing.activation === 'reaction') {
+    if (typeof component.trigger !== 'string' || !component.trigger.trim()) throw new TypeError(`${path}.trigger 请填写反应触发条件。`);
+    timing.trigger = decodeName(component.trigger.trim(), `${path}.trigger`);
+  } else if (component.trigger !== undefined) throw new TypeError(`${path}.trigger 只有反应可填写触发条件。`);
+  if (component.uses !== undefined) {
+    if (component.recharge !== undefined) throw new TypeError(`${path} 请在独立次数与掷骰充能中选择一种。`);
+    const uses = asPlainRecord(component.uses, `${path}.uses`);
+    assertKeys(uses, ['max', 'period'], `${path}.uses`);
+    timing.uses = { max: decodeInteger(uses.max, `${path}.uses.max`, 1, Number.MAX_SAFE_INTEGER),
+      period: decodeEnum(uses.period, PERIODS, `${path}.uses.period`) };
+  }
+  if (component.recharge !== undefined) timing.recharge = decodeInteger(component.recharge, `${path}.recharge`, 2, 6);
+  return timing;
 }
 
 function decodeDamage(value: unknown, path: string): CreatureBlueprintDamage {
@@ -644,16 +723,64 @@ function assertKeys(value: Record<string, unknown>, allowed: readonly string[], 
   }
 }
 
-function renderStructuredComponent(component: CreatureBlueprintComponent): string[] {
+function renderAbilitySections(components: CreatureBlueprintComponent[]): string[] {
+  // Keep the v1 empty action section and order within each Foundry activation group.
+  const sections: Record<string, string[]> = { 特性: [], 动作: [], 附赠动作: [], 反应: [] };
+  for (const component of components) {
+    const key = component.type === 'trait' ? '特性' : component.activation === 'reaction' ? '反应'
+      : component.activation === 'bonus' ? '附赠动作' : '动作';
+    sections[key]!.push(...renderStructuredComponent(component));
+  }
+  return Object.entries(sections).flatMap(([name, lines]) => name === '动作' || lines.length ? [name + ':', ...lines] : []);
+}
+
+export function describeCreatureBlueprintComponent(component: CreatureBlueprintComponent): string {
+  if (component.type === 'trait' || component.type === 'utility') return component.description;
   const average = averageDamage(component.damage.formula);
-  const description = component.type === 'attack'
-    ? `${component.mode === 'melee' ? '近战' : '远程'}武器攻击：命中 ${formatSignedBonus(component.hitBonus)}，${component.mode === 'melee' ? '触及' : '射程'} ${component.range} 尺，单一生物。命中：${average}（${component.damage.formula}）点${CREATURE_DAMAGE_LABELS[component.damage.type]}伤害。`
-    : `选择一个${component.range}尺内的生物。该生物必须进行一次 DC ${component.dc} ${CREATURE_ABILITY_LABELS[component.ability]}豁免检定。豁免失败时受到 ${average}（${component.damage.formula}）点${CREATURE_DAMAGE_LABELS[component.damage.type]}伤害；${component.success === 'half' ? '豁免成功时伤害减半。' : '豁免成功时不受伤害。'}`;
+  const damage = `${average}（${component.damage.formula}）点${CREATURE_DAMAGE_LABELS[component.damage.type]}伤害`;
+  if (component.type === 'attack') {
+    return `${component.mode === 'melee' ? '近战' : '远程'}武器攻击：命中 ${formatSignedBonus(component.hitBonus)}，${component.mode === 'melee' ? '触及' : '射程'} ${component.range} 尺，单一生物。命中：${damage}。`;
+  }
+  const failure = component.failureStatus ? '并陷入' + CREATURE_BLUEPRINT_FAILURE_LABELS[component.failureStatus] + '状态' : '';
+  const outcomes = { half: '豁免成功时伤害减半。', none: '豁免成功时不受伤害。', full: '豁免成功时仍受到完整伤害。' };
+  let target = `选择一个${component.range}尺内的生物。该生物`;
+  if (component.template) {
+    const { type, size } = component.template;
+    const area = {
+      sphere: `以该点为中心、半径 ${size} 尺的球形`,
+      cone: `从该点向选定方向延伸、长度 ${size} 尺的锥形`,
+      cube: `以该点为一面上的起点、边长 ${size} 尺的立方体`,
+    };
+    const origin = component.range === 0 ? '以自身所在位置为起点。' : `选择 ${component.range} 尺内一点。`;
+    target = `${origin}${area[type]}区域内的每个生物`;
+  }
+  return `${target}必须进行一次 DC ${component.dc} ${CREATURE_ABILITY_LABELS[component.ability]}豁免检定。豁免失败时受到 ${damage}${failure}；${outcomes[component.success]}`;
+}
+
+function renderStructuredComponent(component: CreatureBlueprintComponent): string[] {
+  const description = describeCreatureBlueprintComponent(component);
+  const extra: string[] = [];
+  if (component.type !== 'trait') {
+    if (component.trigger) extra.push(`    activation: ${JSON.stringify({ type: 'reaction', condition: component.trigger })}`);
+    if (component.uses) extra.push(`    使用次数: ${JSON.stringify(component.uses)}`);
+    if (component.recharge) extra.push(`    充能: [${component.recharge}, 6]`);
+  }
+  if (component.type === 'trait' || component.type === 'utility') {
+    return [
+      `  - 名称: ${JSON.stringify(component.name)}`,
+      '    类型: utility',
+      '    literalMechanics: true',
+      '    descriptionOnly: true',
+      ...extra,
+      `    描述: ${JSON.stringify(description)}`,
+    ];
+  }
 
   if (component.type === 'attack') {
     return [
       `  - 名称: ${JSON.stringify(component.name)}`,
       '    类型: attack',
+      ...extra,
       `    攻击类型: ${component.mode === 'melee' ? 'mwak' : 'rwak'}`,
       `    命中: ${component.hitBonus}`,
       `    范围: ${JSON.stringify(`${component.mode === 'melee' ? '触及' : '射程'} ${component.range} 尺`)}`,
@@ -667,14 +794,22 @@ function renderStructuredComponent(component: CreatureBlueprintComponent): strin
     ];
   }
 
+  // Keep the original v1 single-target source byte-stable. Areas need an explicit range and outcome.
+  if (component.template || component.failureStatus || component.success === 'full') {
+    const range = component.range === 0 ? '自身' : `${component.range} 尺`;
+    extra.push('    literalMechanics: true', '    saveOutcome: ' + component.success, `    范围: "${range}"`);
+    if (component.template) extra.push(`    aoe: ${JSON.stringify({ shape: component.template.type, range: component.template.size })}`);
+    if (component.failureStatus) extra.push(`    nativeFailureStatuses: [${component.failureStatus}]`);
+  }
   return [
     `  - 名称: ${JSON.stringify(component.name)}`,
     '    类型: save',
+    ...extra,
     `    DC: ${component.dc}`,
     `    属性: ${component.ability}`,
     '    DC来源: literal',
     '    目标:',
-    '      数量: 1',
+    component.template ? '      数量: all' : '      数量: 1',
     '      类型: creature',
     '    伤害:',
     `      - 公式: ${JSON.stringify(component.damage.formula)}`,
@@ -719,7 +854,8 @@ function isAllowedChangePath(path: string): boolean {
     return true;
   }
   if (/^\/abilities\/(?:str|dex|con|int|wis|cha)$/u.test(path)) return true;
-  return /^\/components\/(?:0|[1-9]\d*)(?:\/(?:type|name|mode|hitBonus|range|ability|dc|success|damage|damage\/(?:formula|type)))?$/u.test(path);
+  if (/^\/(?:resistances|immunities|vulnerabilities)(?:\/(?:0|[1-9]\d*))?$/u.test(path)) return true;
+  return /^\/components\/(?:0|[1-9]\d*)(?:\/(?:type|name|mode|hitBonus|range|ability|dc|success|description|activation|trigger|failureStatus|recharge|uses(?:\/(?:max|period))?|damage(?:\/(?:formula|type))?|template(?:\/(?:type|size))?))?$/u.test(path);
 }
 
 function stableJsonStringify(value: JsonValue): string {

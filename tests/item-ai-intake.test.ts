@@ -775,6 +775,67 @@ describe('AI Item Intake V14 mechanics', () => {
     }
   });
 
+  test.each([
+    ['每天黎明恢复所有被消耗的充能', undefined],
+    ['每天黎明恢复全部已被用掉的充能', undefined],
+    ['每天黎明恢复 2 发被消耗的充能', 'USES_NUMERIC_RECOVERY_AS_FULL'],
+    ['每天黄昏恢复所有被消耗的充能', 'USES_RECOVERY_PERIOD_NOT_EXPLICIT'],
+    ['每天黎明恢复所有被消耗的生命值', 'USES_RECOVERY_PERIOD_NOT_EXPLICIT'],
+  ] as const)('P3 Chinese shared charge recovery evidence: %s', (clause, expected) => {
+    const pool = '这颗宝珠具有 3 发充能，' + clause + '。';
+    const fixture = itemFixture('Orb of Starfire', 'Wondrous Item', [pool], {
+      pool: { max: 3, recovery: [{ period: 'dawn', type: 'recoverAll' }], quote: pool },
+    });
+    const codes = validateItemIntakeIR(fixture.source, fixture.ir, fixture.candidate).blocking.map(f => f.code);
+    if (expected) expect(codes).toContain(expected);
+    else expect(codes).toEqual([]);
+  });
+
+  function areaSaveFixture(rule: string, shape: 'sphere' | 'radius', size = 10) {
+    return itemFixture('Ring of Echoes', 'Ring', [rule], { abilities: [{
+      kind: 'save', id: 'echo', name: 'Echo', activation: 'action', consumption: 0,
+      dc: 15, ability: 'dex', outcome: 'half', damage: [{ type: 'thunder', formula: '4d6' }],
+      range: { value: 60, units: 'ft' }, target: { type: 'creature', count: '', template: { type: shape, size, units: 'ft' } },
+      quote: rule,
+    }] });
+  }
+
+  const sphereRule = '使用一个魔法动作，选择 60 尺内一点。以该点为中心、半径 10 尺的球形区域内，每个生物进行 DC 15 敏捷豁免。失败受到 4d6 点雷鸣伤害，成功则伤害减半。';
+  test.each([
+    [sphereRule, 'sphere'],
+    ['As a Magic action, choose a point within 60 feet. Each creature in a 10-foot-radius Sphere there makes a DC 15 Dexterity saving throw, taking 4d6 Thunder damage on a failure or half damage on a success.', 'sphere'],
+    [sphereRule.replace('半径 10 尺的球形区域', '10 尺光环'), 'radius'],
+  ] as const)('P3 AI save template through formal conversion: %s', async (rule, shape) => {
+    const fixture = areaSaveFixture(rule, shape);
+    expect(validateItemIntakeIR(fixture.source, fixture.ir, fixture.candidate).blocking).toEqual([]);
+    const { item } = await generateItemFixture(fixture);
+    const activity = Object.values<any>(item.system.activities).find(entry => entry.type === 'save');
+    expect(activity.target.template).toMatchObject({ type: shape, size: '10', units: 'ft' });
+    expect(String(activity.target.affects.count ?? '')).toBe('');
+    expect(String(activity.range.value)).toBe('60');
+    expect(activity.damage.onSave).toBe('half');
+  });
+
+  test('P3 AI save template rejects absent, omitted, unrelated, swapped or mistyped areas', () => {
+    const check = (rule: string, type: 'sphere' | 'radius', size: number, remove = false) => {
+      const f = areaSaveFixture(rule, type, size);
+      const ability = f.ir.item.abilities[0]!;
+      if (ability.kind === 'save' && remove) ability.target = { type: 'creature', count: 1 };
+      expect(validateItemIntakeIR(f.source, f.ir, f.candidate).blocking.some(x => x.path.includes('/target'))).toBe(true);
+    };
+    check(sphereRule, 'sphere', 60);
+    check(sphereRule.replace('半径', '直径'), 'sphere', 10);
+    check(sphereRule, 'radius', 10);
+    check(sphereRule, 'sphere', 10, true);
+    check(sphereRule.replace('半径 10 尺的球形区域内，', ''), 'sphere', 10);
+    check(sphereRule.replace('半径 10 尺的球形区域', '10 尺光环'), 'sphere', 10);
+    const mismatch = areaSaveFixture(sphereRule, 'sphere');
+    const save = mismatch.ir.item.abilities[0]!;
+    if (save.kind !== 'save') throw new Error('Expected a Save activity');
+    save.range = { value: 10, units: 'ft' };
+    expect(validateItemIntakeIR(mismatch.source, mismatch.ir, mismatch.candidate).blocking.some(x => x.path.endsWith('/range'))).toBe(true);
+  });
+
   test('checks annotated charge-table rows and keeps other rest and die rules out of shared charges', () => {
     const pool = '这根魔杖具有10充能。黎明重获1d6+4已消耗的充能。';
     const fixture = itemFixture('Shared pool and spell options', 'Wand', [

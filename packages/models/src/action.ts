@@ -311,6 +311,8 @@ export interface StructuredActionData {
   actorResource?: 'legres';
   /** Program-owned canonical conversion boundary: never infer mechanics from prose. */
   literalMechanics?: true;
+  /** A descriptive utility can have timing and uses, but no implicit condition templates. */
+  descriptionOnly?: true;
   candidateReview?: import('./sourceOperationTypes').SourceCandidateReview;
   candidateCounters?: import('./sourceOperationTypes').SourceCandidateCounter[];
   sourceFeatureId?:string;

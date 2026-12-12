@@ -107,7 +107,10 @@ describe('Forge creature blueprint model', () => {
 
   test('does not invent one point of damage for nonpositive attack or save averages', async () => {
     const blueprint = authoredBlueprint();
-    for (const component of blueprint.components) component.damage.formula = '1d4-5';
+    for (const component of blueprint.components) {
+      assert.ok('damage' in component);
+      component.damage.formula = '1d4-5';
+    }
     const source = renderCreatureBlueprintSource(blueprint);
     expect(source).toContain('0（1d4-5）');
     expect(source).not.toContain('1（1d4-5）');

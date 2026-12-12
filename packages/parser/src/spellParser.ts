@@ -3,7 +3,7 @@ import { JSON_SCHEMA, load } from 'js-yaml';
 import {
   SPELL_ACTIVATIONS, SPELL_AREAS, SPELL_COMPONENTS, SPELL_DAMAGE_TYPES, SPELL_DURATIONS, SPELL_HEALING_TYPES,
   SPELL_RANGES, SPELL_SAVE_ABILITIES, SPELL_SCHOOLS, SPELL_TARGETS,
-  type ParsedSpell, type SpellActivity, type SpellRoll,
+  type ParsedSpell, type SpellActivity, type SpellFollowup, type SpellRoll,
 } from '@fvtt-json-generator/models/spell';
 
 export function parseSpellSource(content: string): ParsedSpell {
@@ -12,17 +12,14 @@ export function parseSpellSource(content: string): ParsedSpell {
   let yaml: unknown;
   try { yaml = load(match[1]!, { schema: JSON_SCHEMA }); }
   catch { invalid('YAML', 'YAML 头格式有误。'); }
-  const root = fields(yaml, '来源', 'kind rules name identifier source level school activation duration range components materials target activity gm');
+  const root = fields(yaml, '来源', 'kind rules name identifier source level school activation duration range components materials target activity followups gm');
   if (root.kind !== 'spell' || (root.rules !== 2024 && root.rules !== '2024')) {
     invalid('kind / rules', '需要 kind: spell 和 rules: 2024。');
   }
   const identifier = requiredText(root.identifier, 'identifier');
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(identifier)) invalid('identifier', '使用小写英文字母、数字和连字符。');
   const level = integer(root.level, 'level', 0, 9);
-  const activation = fields(root.activation, 'activation', 'type value condition');
-  const cast = choice(activation.type, SPELL_ACTIVATIONS, 'activation.type');
-  const condition = optionalText(activation.condition, 'activation.condition');
-  if (cast === 'reaction' && !condition) invalid('activation.condition', '反应法术需要保留来源中的触发条件。');
+  const activation = parseActivation(root.activation, 'activation');
   const duration = fields(root.duration, 'duration', 'units value');
   const durationUnits = choice(duration.units, SPELL_DURATIONS, 'duration.units');
   const range = fields(root.range, 'range', 'units value');
@@ -33,21 +30,47 @@ export function parseSpellSource(content: string): ParsedSpell {
   if (components.includes('concentration') && durationUnits === 'inst') invalid('duration', '专注需要非瞬时持续时间。');
   if (level === 0 && components.includes('ritual')) invalid('components', '戏法不能标为仪式。');
   const gm = optionalText(root.gm, 'gm');
-  const activity = parseActivity(root.activity);
-  if ((activity.type === 'utility' || (activity.type === 'save' && !activity.damage.length)) && !gm) {
+  const activity = parseActivity(root.activity, 'activity');
+  const followups = parseFollowups(root.followups);
+  if (!gm && [activity, ...followups].some(entry => entry.type === 'utility' || (entry.type === 'save' && !entry.damage.length))) {
     invalid('gm', '效用活动或无伤害豁免需要说明由 GM 处理的规则。');
   }
 
   return {
     name: requiredText(root.name, 'name'), identifier, rules: '2024', source: optionalText(root.source, 'source'),
     level, school: choice(root.school, SPELL_SCHOOLS, 'school'),
-    activation: { type: cast, value: quantity(activation.value, cast === 'minute' || cast === 'hour', 'activation.value'), condition },
+    activation,
     duration: { units: durationUnits, value: quantity(duration.value, !['inst', 'disp', 'dstr', 'perm', 'spec'].includes(durationUnits), 'duration.value') },
     range: { units: rangeUnits, value: quantity(range.value, rangeUnits === 'ft' || rangeUnits === 'mi', 'range.value') },
     components, materials: parseMaterials(root.materials, components.includes('material')),
-    target: parseTarget(root.target), activity,
+    target: parseTarget(root.target), activity, ...(followups.length > 0 && { followups }),
     description: requiredText(match[2], '正文').replace(/\r\n/gu, '\n'), gm,
   };
+}
+
+function parseActivation(value: unknown, path: string): ParsedSpell['activation'] {
+  const record = fields(value, path, 'type value condition');
+  const type = choice(record.type, SPELL_ACTIVATIONS, path + '.type');
+  const condition = optionalText(record.condition, path + '.condition');
+  if (type === 'reaction' && !condition) invalid(path + '.condition', '反应法术需要保留来源中的触发条件。');
+  return { type, value: quantity(record.value, type === 'minute' || type === 'hour', path + '.value'), condition };
+}
+
+function parseFollowups(value: unknown): SpellFollowup[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) invalid('followups', '后续活动需要逐项列出。');
+  const names = new Set<string>();
+  return value.map((entry, index) => {
+    const path = 'followups.' + index;
+    const { name: label, activation, ...activity } = namedFields(entry, path);
+    const name = requiredText(label, path + '.name');
+    if (names.has(name)) invalid(path + '.name', '后续活动名称不能重复。');
+    names.add(name);
+    return {
+      ...parseActivity(activity, path), name,
+      ...(activation !== undefined && { activation: parseActivation(activation, path + '.activation') }),
+    };
+  });
 }
 
 function parseMaterials(value: unknown, hasMaterial: boolean): ParsedSpell['materials'] {
@@ -80,29 +103,29 @@ function parseTarget(value: unknown): ParsedSpell['target'] {
   };
 }
 
-function parseActivity(value: unknown): SpellActivity {
-  const record = fields(value, 'activity', 'type attack save onSave damage healing');
-  const type = choice(record.type, ['attack', 'save', 'damage', 'heal', 'utility'] as const, 'activity.type');
+function parseActivity(value: unknown, path: string): SpellActivity {
+  const record = namedFields(value, path);
+  const type = choice(record.type, ['attack', 'save', 'damage', 'heal', 'utility'] as const, path + '.type');
   const allowed = { attack: 'attack damage', save: 'save onSave damage', damage: 'damage', heal: 'healing', utility: '' };
-  fields(record, 'activity', 'type ' + allowed[type]);
+  assertKeys(record, path, 'type ' + allowed[type]);
   if (type === 'utility') return { type };
   if (type === 'heal') {
-    const healing = fields(record.healing, 'activity.healing', 'dice bonus scaling type');
-    return { type, healing: { ...parseRoll(healing, 'activity.healing'), type: choice(healing.type, SPELL_HEALING_TYPES, 'activity.healing.type') } };
+    const healing = fields(record.healing, path + '.healing', 'dice bonus scaling type');
+    return { type, healing: { ...parseRoll(healing, path + '.healing'), type: choice(healing.type, SPELL_HEALING_TYPES, path + '.healing.type') } };
   }
   if (record.damage === undefined && type === 'save' && record.onSave === 'none') {
-    return { type, save: choice(record.save, SPELL_SAVE_ABILITIES, 'activity.save'), onSave: 'none', damage: [] };
+    return { type, save: choice(record.save, SPELL_SAVE_ABILITIES, path + '.save'), onSave: 'none', damage: [] };
   }
-  if (!Array.isArray(record.damage) || !record.damage.length) invalid('activity.damage', '至少需要一项伤害。');
+  if (!Array.isArray(record.damage) || !record.damage.length) invalid(path + '.damage', '至少需要一项伤害。');
   const damage = record.damage.map((entry, index) => {
-    const path = 'activity.damage.' + index;
-    const part = fields(entry, path, 'dice bonus scaling type');
-    return { ...parseRoll(part, path), type: choice(part.type, SPELL_DAMAGE_TYPES, path + '.type') };
+    const partPath = path + '.damage.' + index;
+    const part = fields(entry, partPath, 'dice bonus scaling type');
+    return { ...parseRoll(part, partPath), type: choice(part.type, SPELL_DAMAGE_TYPES, partPath + '.type') };
   });
-  if (type === 'attack') return { type, attack: choice(record.attack, ['melee', 'ranged'] as const, 'activity.attack'), damage };
+  if (type === 'attack') return { type, attack: choice(record.attack, ['melee', 'ranged'] as const, path + '.attack'), damage };
   if (type === 'save') {
-    return { type, damage, save: choice(record.save, SPELL_SAVE_ABILITIES, 'activity.save'),
-      onSave: choice(record.onSave, ['half', 'none', 'full'] as const, 'activity.onSave') };
+    return { type, damage, save: choice(record.save, SPELL_SAVE_ABILITIES, path + '.save'),
+      onSave: choice(record.onSave, ['half', 'none', 'full'] as const, path + '.onSave') };
   }
   return { type, damage };
 }
@@ -120,13 +143,22 @@ function invalid(path: string, message: string): never {
   throw new Error(path + ' · ' + message);
 }
 
-function fields(value: unknown, path: string, allowed: string): Record<string, unknown> {
+function namedFields(value: unknown, path: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid(path, '需要具名字段。');
+  return value as Record<string, unknown>;
+}
+
+function assertKeys(value: Record<string, unknown>, path: string, allowed: string): void {
   const keys = allowed.split(' ');
   for (const key of Object.keys(value)) {
     if (!keys.includes(key)) invalid(path + '.' + key, '当前法术契约不支持此字段。');
   }
-  return value as Record<string, unknown>;
+}
+
+function fields(value: unknown, path: string, allowed: string): Record<string, unknown> {
+  const record = namedFields(value, path);
+  assertKeys(record, path, allowed);
+  return record;
 }
 
 function requiredText(value: unknown, path: string): string {

@@ -521,6 +521,17 @@ export class ItemGenerator {
             weaponConfiguration: action.weaponConfiguration ?? weaponConfiguration,
           });
           for (const activity of Object.values(activities) as any[]) {
+            if ((activity.type === 'attack' || activity.type === 'save') && action.useAction?.condition) {
+              activity.activation.condition = action.useAction.condition;
+            }
+            // Source-derived: an Item's charge cost and an individual power's reset
+            // are distinct. Preserve both on the same roll, never on its siblings.
+            if ((activity.type === 'attack' || activity.type === 'save') && action.useAction?.limitedUses) {
+              activity.uses = structuredClone(action.useAction.limitedUses);
+              activity.consumption.targets.push({
+                type: 'activityUses', target: '', value: '1', scaling: { mode: '', formula: '' },
+              });
+            }
             const activityFlags = (activity.flags ??= {});
             activityFlags.fvttJsonGenerator = {
               ...(activityFlags.fvttJsonGenerator ?? {}),

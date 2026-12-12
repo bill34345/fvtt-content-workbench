@@ -10,12 +10,13 @@
     <div class="forge-workspace-tools" role="group" aria-label="资料与任务">
       <button type="button" data-workspace-library aria-pressed="false">资料库</button>
       <button type="button" data-workspace-batch aria-pressed="false">批量处理</button>
-      <button type="button" data-workspace-encounter>生物与召唤物</button>
+      <button type="button" data-workspace-encounter title="一起生成本体和关联成员，或导入生物文件">生物与召唤物</button>
       <details class="forge-workspace-menu">
         <summary aria-label="工作台选项"><i class="fas fa-ellipsis" aria-hidden="true"></i></summary>
         <div class="forge-workspace-menu-popover">
           <button type="button" data-workspace-archive hidden>归档位置</button>
           <button type="button" data-workspace-guide>图解手册</button>
+          <button type="button" data-workspace-about aria-expanded="false">关于 Forge</button>
         </div>
       </details>
     </div>
@@ -25,11 +26,18 @@
       <button type="button" data-forge-mode="blueprint" aria-pressed="false">手工蓝图</button>
       <button type="button" data-forge-mode="structured" aria-pressed="false">标准资料</button>
       <button type="button" data-forge-mode="ai" aria-pressed="false">AI 整理</button>
+      <button type="button" data-forge-mode="gear" aria-pressed="false" hidden>手工构建</button>
+      <button type="button" data-forge-mode="modify" aria-pressed="false" hidden>编辑已有物品</button>
     </div>
     <div class="forge-workspace-tools">
       <span data-workspace-connection-summary role="status" aria-live="polite" hidden></span>
       <button type="button" data-workspace-connection hidden>AI 连接设置</button>
     </div>
+  </div>
+  <div class="forge-workspace-help" data-workspace-help></div>
+  <div class="forge-workspace-identity" data-workspace-identity data-forge-build="source" hidden>
+    <strong>Forge</strong><span data-workspace-build></span>
+    <button type="button" data-workspace-about-close aria-label="收起版本信息">收起</button>
   </div>
   <div class="forge-ai-setup" data-workspace-connection-notice hidden>
     <i class="fas fa-plug" aria-hidden="true"></i>

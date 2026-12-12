@@ -37,6 +37,35 @@ beforeAll(async () => {
 });
 
 describe('Forge world Item adapter', () => {
+  test('creates and reopens a ring with a native Save, rejects changed template readback', async () => {
+    const content = readFileSync('tests/fixtures/forge-thunderclap-ring.md', 'utf8');
+    const world = makeWorld();
+    const response = await convertFinalItemSource(buildForgeItemRequest({
+      content, displayName: '震雷之戒 Thunderclap Ring', requestId: 'ring-save',
+      fvttVersion: world.game.version, systemVersion: world.game.system.version,
+    }));
+    const created = await createAcceptedForgeItem({ game: world.game, response });
+    expect(created.status).toBe('created');
+    const doc = projectForgeItemDocument(created.item.toObject());
+    expect(doc.activities).toMatchObject([{
+      type: 'save', activation: { type: 'action' },
+      consumption: { spellSlot: false, targets: [{ type: 'itemUses', value: '1' }] },
+      save: { ability: ['dex'], dc: { formula: '15' } }, range: { value: '60', units: 'ft' },
+      target: { template: { type: 'sphere', size: '10', units: 'ft' } },
+      damage: { onSave: 'half', parts: [{ types: ['thunder'], number: 4, denomination: 6 }] },
+    }]);
+    expect((await createAcceptedForgeItem({ game: world.game, response })).status).toBe('existing');
+    expect(world.createCalls).toBe(1);
+    expect(world.game.actors.contents).toHaveLength(1);
+
+    const drifted = makeWorld();
+    drifted.mutateCreated = data => {
+      Object.values<any>((data.system as any).activities)[0]!.target.template.size = '20';
+      return data;
+    };
+    await expect(createAcceptedForgeItem({ game: drifted.game, response })).rejects.toThrow(/template.*size/u);
+    expect(drifted.items).toHaveLength(0);
+  });
   test('previews and creates spell damage variants from an unlinked source in one Item confirmation', async () => {
     const scripts = [
       { name: 'Elemental Burst', slug: 'elemental-burst', sourceRules: '2024', types: ['fire'], level: 1, id: 'burst12345678901', base: 1 },

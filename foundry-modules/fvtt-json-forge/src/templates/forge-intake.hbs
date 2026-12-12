@@ -175,6 +175,7 @@
           <p data-library-detail-kind></p>
           <button type="button" data-action="library-back">返回资料库</button>
         </header>
+        <div data-library-document-history hidden></div>
         <div data-library-reader class="forge-intake-reader"></div>
       </section>
     </section>
@@ -242,6 +243,7 @@
     <div class="forge-action-bar-row">
       <div class="forge-action-bar-start">
         <button type="button" data-action="edit-source" data-workspace-action hidden>返回编辑</button>
+        <button type="button" data-action="edit-candidate" title="保留原候选，在标准资料里修改副本并重新预览，无需再次调用 AI" hidden>编辑标准副本</button>
         <button type="button" data-action="clear" data-workspace-action>清空资料</button>
         <button type="button" data-action="cancel" data-workspace-action hidden disabled>停止处理</button>
         <details class="forge-workspace-more" data-workspace-more>

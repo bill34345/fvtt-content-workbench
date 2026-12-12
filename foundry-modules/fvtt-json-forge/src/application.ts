@@ -3,10 +3,12 @@ import { analyzePlaintextActorSource } from '@fvtt-json-generator/forge-browser-
 import { nativeProjectionForGame } from './nativeProjection';
 import { downloadTextFile } from './downloadTextFile';
 import { describeForgeWorldFolder } from './worldFolder';
+import { checkDuplicate } from './duplicateReview';
 import {
   BROWSER_MAX_CONCURRENT_ACTOR_JOBS,
   buildForgeActorRequest,
   convertFinalActorSource,
+  prepareForgeFinalSource,
 } from '@fvtt-json-generator/forge-browser-runtime';
 import {
   convertRawActorSourceWithAi,
@@ -17,7 +19,9 @@ import {
 import { normalizeForgeProviderConnection } from '@fvtt-json-generator/forge-browser-runtime/provider-connections';
 import {
   decodeForgeActorResponse,
+  readForgeSourceId,
   type ForgeActorResponse,
+  type ForgeSourceId,
 } from '@fvtt-json-generator/forge-gateway-protocol';
 import {
   assertExactRuntime,
@@ -29,16 +33,23 @@ import {
 } from './runtime';
 import { readForgeSessionSettings, subscribeForgeSessionSettings } from './settings';
 import { claimForgeAiJob, releaseForgeAiJob } from './aiJobGate';
-import { createForgePaneBase, type ForgePaneBinding, type ForgePaneState } from './workspacePane';
+import { confirmDiscardDraft, createForgePaneBase, type ForgePaneBinding, type ForgePaneState } from './workspacePane';
 import { renderActorStatblock, renderBlueprintDraftStatblock } from './actorStatblock';
+import { CreatureAbilityPanel } from './creatureAbilityPanel';
 import {
+  bindBlueprintComponents,
+  componentToCore, coreComponentToDraft, scalarString, parseBlueprintInteger, changeComponentList,
   createBlueprintComponent,
+  DEFENSE_KEYS,
+  DEFENSE_LABELS,
   createEmptyBlueprintDraft,
   describeBlueprintDiff,
   readBlueprintDraft,
   renderBlueprintComponents,
   writeBlueprintDraft,
   type BlueprintComponentDraft,
+  type BlueprintComponentKind,
+  type ComponentCommand,
   type BlueprintDraft,
 } from './creatureBlueprintEditor';
 import {
@@ -126,6 +137,9 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
     private controller?: AbortController;
     private generationRevision = 0;
     private sourceSnapshot?: string;
+    private standardIdentity?: { text: string; id: ForgeSourceId };
+    private standardDirty = false;
+    private savingSource = false;
     private creating = false;
     private readingFile = false;
     private statusMessage = '';
@@ -140,6 +154,27 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
     private blueprintSource = '';
     private blueprintGenerationSnapshot?: string;
     private blueprintDirty = false;
+    private beforeAbilityInsert?: ForgeActorResponse;
+    private readonly abilities = new CreatureAbilityPanel(environment.game, foundryGlobal, {
+      active: () => this.activeMode === 'blueprint' && !this.creating && !this.blueprintLibraryMutation
+        && environment.pane?.active() !== false,
+      components: () => this.blueprintDraft.components,
+      changed: () => environment.pane?.changed(),
+      insert: cards => {
+        const root = this.element as HTMLElement;
+        this.beforeAbilityInsert = this.response;
+        this.blueprintDraft.components.push(...cards);
+        this.blueprintDirty = true;
+        this.blueprintOperationRevision++;
+        this.created = undefined;
+        this.errorMessage = '';
+        this.statusMessage = '能力已加入蓝图，请重新预览生物。';
+        this.invalidateCurrentPreview(root);
+        renderBlueprintComponents(root, this.blueprintDraft.components);
+        this.abilities.renderSources();
+        if (cards[0]) focusComponent(root, cards[0].id);
+      },
+    });
     private blueprintLibraryState?: Readonly<ForgeSourceLibraryV1>;
     private blueprintLibraryLoading = false;
     private blueprintLibraryMutation = false;
@@ -176,7 +211,76 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
 
     workspaceState(): ForgePaneState {
       return { stage: this.created ? 'created' : this.response ? 'review' : 'input',
-        locked: this.creating || this.blueprintLibraryMutation };
+        locked: this.creating || this.blueprintLibraryMutation || this.savingSource || this.abilities.busy };
+    }
+
+    hasUnsavedBlueprint(): boolean { return this.blueprintDirty || this.abilities.dirty; }
+    hasUnsavedStandard(): boolean { return this.standardDirty; }
+
+    hasStandardDraft(blueprint = false): boolean {
+      if (blueprint) return this.blueprintDirty || Boolean(this.blueprintSource);
+      return Boolean(this.modeDrafts.structured.source.trim() || this.modeDrafts.structured.displayName.trim());
+    }
+
+    loadStandardSource(source: string, name: string, blueprint = false, edited = false): boolean {
+      const root = this.element as HTMLElement | undefined;
+      const mode = root?.querySelector<HTMLSelectElement>('[name="mode"]');
+      if (!root || !mode || this.workspaceState().locked) return false;
+      assertGm(environment.game);
+      assertExactRuntime(environment.game);
+      const parsed = blueprint ? this.services.parseCreatureBlueprintSource(source) : undefined;
+      this.cancel();
+      this.response = undefined;
+      this.intake = undefined;
+      this.sourceSnapshot = undefined;
+      this.created = undefined;
+      this.stageProgress = [];
+      mode.value = blueprint ? 'blueprint' : 'structured';
+      const EventClass = mode.ownerDocument.defaultView?.Event ?? Event;
+      mode.dispatchEvent(new EventClass('change'));
+      if (parsed) this.applyBlueprint(root, parsed, source);
+      else {
+        this.standardDirty = edited;
+        this.standardIdentity = undefined;
+        this.modeDrafts.structured = { source, displayName: name };
+        this.restoreModeDraft(root, 'structured');
+      }
+      this.statusMessage = edited ? '已载入编辑副本，请核对后预览或保存。' : '已从资料库载入，请重新预览。';
+      this.errorMessage = '';
+      this.renderResult(root);
+      return true;
+    }
+
+    private async saveStandardSource(root: HTMLElement): Promise<void> {
+      const save = environment.pane?.saveStandardSource;
+      const input = root.querySelector<HTMLTextAreaElement>('[name="source"]');
+      if (!save || !input?.value.trim() || this.activeMode !== 'structured' || this.workspaceState().locked
+        || this.controller || this.readingFile || !environment.pane?.active()) return;
+      try {
+        assertGm(environment.game);
+        assertExactRuntime(environment.game);
+        const revision = this.generationRevision;
+        const text = input.value.trim();
+        const id = this.standardIdentity?.text === text ? this.standardIdentity.id : undefined;
+        const source = prepareForgeFinalSource(input.value, id).content;
+        const previewName = valueOf(root, 'displayName') || 'Forge Actor';
+        if (this.sourceSnapshot === JSON.stringify({ mode: 'structured', source: text, displayName: previewName })) {
+          this.sourceSnapshot = JSON.stringify({ mode: 'structured', source: source.trim(), displayName: previewName });
+        }
+        input.value = source;
+        this.captureModeDraft(root);
+        this.savingSource = true;
+        this.renderResult(root);
+        const name = valueOf(root, 'displayName') || /^(?:名称:|#+)\s*([^\r\n]+)/mu.exec(text)?.[1] || '未命名生物';
+        await save(source, name);
+        if (this.generationRevision === revision) this.standardDirty = false;
+        this.notify('info', '生物资料已保存到资料库。');
+      } catch (error) {
+        this.notify('error', messageOf(error));
+      } finally {
+        this.savingSource = false;
+        this.renderResult((this.element as HTMLElement | undefined) ?? root);
+      }
     }
 
     invalidateWorkspaceCandidate(): boolean {
@@ -211,6 +315,7 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
 
     private activateBlueprintDraft(root: HTMLElement): void {
       if (!this.blueprintInitialized) {
+        this.abilities.resetSource();
         const displayName = valueOf(root, 'displayName');
         try {
           const initial = this.services.createCreatureBlueprint();
@@ -238,35 +343,45 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
         if (!input) continue;
         const update = () => {
           if (valueOf(root, 'mode') !== 'blueprint') return;
-          this.blueprintDraft = readBlueprintDraft(root, this.blueprintDraft);
           this.blueprintDirty = true;
           invalidate();
-          this.renderBlueprintEditor(root);
         };
         input.oninput = update;
         input.onchange = update;
       }
-      renderBlueprintComponents(
-        root,
-        this.blueprintDraft.components,
-        (componentId, patch) => {
-          if (valueOf(root, 'mode') !== 'blueprint') return;
-          const component = this.blueprintDraft.components.find((entry) => entry.id === componentId);
-          if (!component) return;
-          Object.assign(component, patch);
-          this.blueprintDirty = true;
-          invalidate();
-          this.renderBlueprintEditor(root);
-        },
-        (componentId) => {
-          if (valueOf(root, 'mode') !== 'blueprint') return;
-          this.blueprintDraft.components = this.blueprintDraft.components.filter((entry) => entry.id !== componentId);
-          this.blueprintDirty = true;
-          invalidate();
-          this.renderBlueprintEditor(root, true);
-        },
-        true,
-      );
+      const defenses = root.querySelector<HTMLElement>('[data-blueprint-defenses]');
+      if (defenses) defenses.onchange = () => {
+        if (this.activeMode !== 'blueprint' || this.creating) return;
+        this.blueprintDirty = true;
+        invalidate();
+      };
+      bindBlueprintComponents(root, (id, patch) => {
+        if (this.activeMode !== 'blueprint' || this.creating) return;
+        const component = this.blueprintDraft.components.find(entry => entry.id === id);
+        if (!component) return;
+        if (Object.entries(patch).every(([key, value]) => component[key as keyof BlueprintComponentDraft] === value)) return;
+        Object.assign(component, patch);
+        this.blueprintDirty = true;
+        invalidate();
+      }, (id, command) => this.editComponentList(root, id, command, invalidate));
+    }
+
+    private editComponentList(root: HTMLElement, id: string, command: ComponentCommand, invalidate: () => void): void {
+      if (this.activeMode !== 'blueprint' || this.creating) return;
+      const { components } = this.blueprintDraft;
+      if (command === 'store') {
+        const card = components.find(c => c.id === id);
+        if (card) this.abilities.offerSave(card);
+        return;
+      }
+      const next = changeComponentList(components, id, command);
+      if (next === undefined) return;
+      this.blueprintDirty = true;
+      invalidate();
+      renderBlueprintComponents(root, this.blueprintDraft.components);
+      const focusId = (components[next] ?? components[next - 1])?.id;
+      if (focusId) focusComponent(root, focusId);
+      else root.querySelector<HTMLButtonElement>('[data-action="blueprint-add-attack"]')?.focus();
     }
 
     private renderBlueprintEditor(root: HTMLElement, rebuildComponents = false): void {
@@ -274,19 +389,8 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
       const editor = root.querySelector('[data-blueprint-editor]') as HTMLElement | null;
       if (!editor) return;
       writeBlueprintDraft(root, this.blueprintDraft);
-      renderBlueprintComponents(root, this.blueprintDraft.components, (componentId, patch) => {
-        const component = this.blueprintDraft.components.find((entry) => entry.id === componentId);
-        if (!component) return;
-        Object.assign(component, patch);
-        this.blueprintDirty = true;
-        this.invalidateCurrentPreview(root);
-        this.renderBlueprintEditor(root);
-      }, (componentId) => {
-        this.blueprintDraft.components = this.blueprintDraft.components.filter((entry) => entry.id !== componentId);
-        this.blueprintDirty = true;
-        this.invalidateCurrentPreview(root);
-        this.renderBlueprintEditor(root, true);
-      }, rebuildComponents);
+      this.abilities.renderSources();
+      if (rebuildComponents) renderBlueprintComponents(root, this.blueprintDraft.components);
       const parent = root.querySelector('[data-blueprint-parent]') as HTMLElement | null;
       const variant = root.querySelector('[data-blueprint-variant]') as HTMLElement | null;
       const variantUnavailable = !this.blueprintInitialized || !this.blueprintCore;
@@ -327,16 +431,18 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
       this.generationRevision += 1;
       this.blueprintGenerationSnapshot = undefined;
       this.controller?.abort();
-      this.renderResult(root);
       this.updateBlueprintSource(root);
+      this.renderResult(root);
     }
 
-    private addBlueprintComponent(root: HTMLElement, kind: 'attack' | 'save', invalidate: () => void): void {
+    private addBlueprintComponent(root: HTMLElement, kind: BlueprintComponentKind, invalidate: () => void): void {
       if (valueOf(root, 'mode') !== 'blueprint' || this.creating) return;
-      this.blueprintDraft.components.push(createBlueprintComponent(kind));
+      const component = createBlueprintComponent(kind);
+      this.blueprintDraft.components.push(component);
       this.blueprintDirty = true;
       invalidate();
-      this.renderBlueprintEditor(root, true);
+      renderBlueprintComponents(root, this.blueprintDraft.components);
+      focusComponent(root, component.id);
     }
 
     private deriveBlueprint(root: HTMLElement): void {
@@ -349,6 +455,7 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
         this.blueprintParentCore = parent;
         this.blueprintCore = derived;
         this.blueprintDraft = coreToBlueprintDraft(derived);
+        this.abilities.resetSource();
         this.blueprintInitialized = true;
         this.blueprintDirty = true;
         writeBlueprintDraft(root, this.blueprintDraft, false);
@@ -356,8 +463,20 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
         this.renderBlueprintEditor(root, true);
         this.notify('info', '已派生独立蓝图来源；请重新生成预览。');
       } catch (error) {
-        this.notify('error', messageOf(error));
+        this.showBlueprintError(root, error);
       }
+    }
+
+    private showBlueprintError(root: HTMLElement, error: unknown): void {
+      const message = messageOf(error);
+      const problem = locateBlueprintError(root, message);
+      this.errorMessage = problem?.message ?? message;
+      this.renderResult(root);
+      this.notify('error', this.errorMessage);
+      if (!problem?.field) return;
+      this.selectBlueprintTab(root, problem.tab);
+      problem.field.setAttribute('aria-invalid', 'true');
+      problem.field.focus();
     }
 
     private updateBlueprintSource(root: HTMLElement): void {
@@ -375,7 +494,7 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
       const current = asRecord(this.blueprintCore);
       let sourceId = typeof current.sourceId === 'string' ? current.sourceId : draft.sourceId;
       if (!sourceId) sourceId = asRecord(this.services.createCreatureBlueprint()).sourceId;
-      const components = draft.components.map((component) => componentToCore(component));
+      const components = draft.components.map(componentToCore);
       const candidate: Record<string, unknown> = {
         schema: current.schema,
         version: current.version,
@@ -384,11 +503,12 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
         size: draft.size,
         type: draft.type,
         alignment: draft.alignment,
-        ac: parseBlueprintInteger(draft.armorClass, '护甲等级'),
-        hp: parseBlueprintInteger(draft.hitPoints, '生命值'),
-        speed: parseBlueprintInteger(draft.speed, '速度'),
-        abilities: Object.fromEntries(Object.entries(draft.abilities).map(([key, value]) => [key, parseBlueprintInteger(value, `能力值 ${key}`)])),
+        ac: parseBlueprintInteger(draft.armorClass),
+        hp: parseBlueprintInteger(draft.hitPoints),
+        speed: parseBlueprintInteger(draft.speed),
+        abilities: Object.fromEntries(Object.entries(draft.abilities).map(([key, value]) => [key, parseBlueprintInteger(value)])),
         cr: parseChallengeRating(draft.challengeRating),
+        ...Object.fromEntries(DEFENSE_KEYS.filter(key => draft.defenses[key].length).map(key => [key, draft.defenses[key]])),
         components,
       };
       const lineage = asRecord(current.lineage);
@@ -462,13 +582,24 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
         if (this.creating) return;
         this.generationRevision += 1;
         this.blueprintOperationRevision += 1;
+        this.blueprintGenerationSnapshot = undefined;
+        root.querySelector('[aria-invalid="true"]')?.removeAttribute('aria-invalid');
         this.controller?.abort();
         this.created = undefined;
         this.readingFile = false;
         this.statusMessage = this.response?'已保留此前生成的 Actor；编辑内容将用于下一次生成。':'';
         this.errorMessage = '';
+        if (valueOf(root, 'mode') === 'blueprint') {
+          this.updateBlueprintSource(root);
+          this.abilities.renderSources();
+          const diff = root.querySelector<HTMLElement>('[data-blueprint-diff]');
+          if (diff && this.blueprintDraft.parent) diff.textContent = describeBlueprintDiff(this.blueprintDraft);
+        }
         this.renderResult(root);
-        if (valueOf(root, 'mode') === 'blueprint') this.updateBlueprintSource(root);
+      };
+      const editSource = () => {
+        this.captureModeDraft(root, this.activeMode);
+        if (this.activeMode === 'structured') this.standardDirty = this.hasStandardDraft();
       };
       if (mode) mode.onchange = () => {
         const previousMode = this.activeMode;
@@ -482,17 +613,18 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
       const source = root.querySelector('[name="source"]') as HTMLTextAreaElement | null;
       const displayName = root.querySelector('[name="displayName"]') as HTMLInputElement | null;
       if (source) source.oninput = () => {
-        if (mode?.value !== 'blueprint') this.captureModeDraft(root, this.activeMode);
+        if (mode?.value !== 'blueprint') editSource();
         invalidatePreview();
       };
       if (displayName) displayName.oninput = () => {
         if (mode?.value === 'blueprint') {
           this.blueprintDraft.name = displayName.value;
           this.blueprintDirty = true;
-        } else this.captureModeDraft(root, this.activeMode);
+        } else editSource();
         invalidatePreview();
       };
       this.bindBlueprintEditor(root, invalidatePreview);
+      this.abilities.mount(root);
       refreshModeVisibility();
       if (mode?.value === 'blueprint') this.activateBlueprintDraft(root);
       else if (hadActiveMode && (resolvedMode === 'structured' || resolvedMode === 'ai')) this.restoreModeDraft(root, resolvedMode);
@@ -511,11 +643,20 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
       });
       this.bind(root, '[data-action="generate"]', () => void this.generate(root));
       this.bind(root, '[data-action="cancel"]', () => this.cancel());
-      this.bind(root, '[data-action="clear"]', () => this.clear(root));
+      this.bind(root, '[data-action="clear"]', async () => {
+        const revision = this.generationRevision;
+        const label = this.activeMode === 'blueprint' && this.blueprintDirty ? '生物蓝图'
+          : this.activeMode === 'structured' && this.standardDirty ? '标准生物资料' : undefined;
+        if (label && !await confirmDiscardDraft(foundryGlobal, label, '清空', message => this.notify('error', message))) return;
+        if (revision === this.generationRevision && !this.workspaceState().locked) this.clear(root);
+      });
       this.bind(root, '[data-action="create"]', () => void this.create());
+      this.bind(root, '[data-action="save-standard"]', () => void this.saveStandardSource(root));
       this.bind(root, '[data-action="open-created"]', () => void this.openCreated());
       this.bind(root, '[data-action="blueprint-add-attack"]', () => this.addBlueprintComponent(root, 'attack', invalidatePreview));
       this.bind(root, '[data-action="blueprint-add-save"]', () => this.addBlueprintComponent(root, 'save', invalidatePreview));
+      this.bind(root, '[data-action="blueprint-add-trait"]', () => this.addBlueprintComponent(root, 'trait', invalidatePreview));
+      this.bind(root, '[data-action="blueprint-add-utility"]', () => this.addBlueprintComponent(root, 'utility', invalidatePreview));
       this.bind(root, '[data-action="blueprint-derive"]', () => this.deriveBlueprint(root));
       this.bind(root, '[data-action="blueprint-library-refresh"]', () => void this.refreshBlueprintLibrary(root, true));
       this.bind(root, '[data-action="blueprint-library-load"]', () => void this.loadBlueprintFromLibrary(root));
@@ -557,12 +698,14 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
     }
 
     async close(options?: unknown) {
+      if (this.abilities.busy) return this;
       if (this.creating) {
         this.notify('error', 'Actor 正在提交并回读；完成前不能关闭 Forge 窗口。');
         return this;
       }
       this.cancel();
       this.unregisterAvailabilityHooks();
+      this.abilities.dispose();
       this.unregisterPageGuard();
       this.unsubscribeConnection?.();
       this.unsubscribeConnection = undefined;
@@ -576,6 +719,11 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
       if (this.creating) return;
       const file = input.files?.[0];
       if (!file) return;
+      input.value = '';
+      const before = this.generationRevision;
+      if (this.activeMode === 'structured' && this.standardDirty
+        && !await confirmDiscardDraft(foundryGlobal, '标准生物资料', '载入文件', message => this.notify('error', message))) return;
+      if (before !== this.generationRevision || this.workspaceState().locked) return;
       this.generationRevision += 1;
       const revision = this.generationRevision;
       this.controller?.abort();
@@ -595,7 +743,11 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
         if (source) {
           source.value = sourceText;
         }
-        if (displayName && !displayName.value.trim()) displayName.value = sourceFileBaseName(file.name);
+        if (displayName && (!displayName.value.trim() || this.standardDirty)) displayName.value = sourceFileBaseName(file.name);
+        if (this.activeMode === 'structured') {
+          this.standardDirty = false;
+          this.standardIdentity = undefined;
+        }
         this.captureModeDraft(root);
         this.errorMessage = '';
         this.statusMessage = `已读取 ${file.name || '来源文件'}，请检查内容后生成预览。`;
@@ -623,7 +775,7 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
         try {
           source = this.prepareBlueprintSource(root);
         } catch (error) {
-          this.notify('error', messageOf(error));
+          this.showBlueprintError(root, error);
           return;
         }
       }
@@ -694,11 +846,13 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
         } else {
           const request = buildForgeActorRequest({
             content: mode === 'structured' ? standardActorSource(source) : source,
+            sourceId: mode === 'structured' && this.standardIdentity?.text === source ? this.standardIdentity.id : undefined,
             displayName,
             requestId: randomRequestId(),
             fvttVersion: environment.game.version,
             systemVersion: environment.game.system.version,
           });
+          if (mode === 'structured') this.standardIdentity = { text: source, id: request.source.sourceId };
           const response = await this.services.convertFinalActorSource(request,{nativeProjection:nativeProjectionForGame(environment.game)});
           if (!this.isCurrentGeneration(controller, revision)) return;
           if('result'in response&&response.result.artifact){
@@ -708,9 +862,8 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
             this.errorMessage='本次未产生新的 Actor；此前完整产物保留。';
           }else this.response=response;
           this.statusMessage = '';
-          if (mode === 'blueprint') {
+          if (mode === 'blueprint' && 'result' in response && response.result.artifact) {
             this.blueprintGenerationSnapshot = source;
-            this.blueprintDirty = false;
           }
         }
         if (!this.isCurrentGeneration(controller, revision)) return;
@@ -758,13 +911,18 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
       this.statusMessage = '';
       this.errorMessage = '';
       const currentMode = this.normalizeMode(valueOf(root, 'mode'));
+      if (currentMode === 'structured') {
+        this.standardIdentity = undefined;
+        this.standardDirty = false;
+      }
       if (currentMode === 'structured' || currentMode === 'ai') this.modeDrafts[currentMode] = { source: '', displayName: '' };
-      this.blueprintDraft = createEmptyBlueprintDraft();
-      this.blueprintParentCore = undefined;
-      this.blueprintSource = '';
       this.blueprintGenerationSnapshot = undefined;
-      this.blueprintDirty = false;
-      if (valueOf(root, 'mode') === 'blueprint') {
+      if (currentMode === 'blueprint') {
+        this.blueprintDraft = createEmptyBlueprintDraft();
+        this.abilities.resetSource();
+        this.blueprintParentCore = undefined;
+        this.blueprintSource = '';
+        this.blueprintDirty = false;
         try {
           this.blueprintCore = this.services.createCreatureBlueprint();
           const defaults = coreToBlueprintDraft(this.blueprintCore);
@@ -776,9 +934,6 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
           this.blueprintInitialized = false;
         }
         writeBlueprintDraft(root, this.blueprintDraft, false);
-      } else {
-        this.blueprintCore = undefined;
-        this.blueprintInitialized = false;
       }
       this.response = undefined;
       this.intake = undefined;
@@ -789,6 +944,10 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
 
     private async create(): Promise<void> {
       if (!this.response || this.creating || environment.pane?.active() === false) return;
+      if (this.abilities.busy || this.beforeAbilityInsert === this.response) {
+        this.notify('error', '请先完成能力编辑，重新预览生物后再创建。');
+        return;
+      }
       if (!isApplyable(this.response, this.intake)) {
         this.notify('error', '当前没有已生成的 Actor 产物。');
         return;
@@ -799,9 +958,12 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
       try {
         assertGm(environment.game);
         assertExactRuntime(environment.game);
+        const response = this.response;
+        if (!await checkDuplicate(environment.game, foundryGlobal, { kind: 'actor', response })) return;
+        if (this.response !== response) throw new Error('生物预览已更新，请重新核对后创建。');
         const result = await this.services.createAcceptedForgeActor({
           game: environment.game,
-          response: this.response,
+          response,
           rawSourceHash: this.intake?.rawSourceHash,
         });
         this.created = result;
@@ -939,19 +1101,23 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
         this.assertBlueprintLibraryAuthority();
         if (operation !== this.blueprintOperationRevision || this.blueprintWorkspaceDirty(root)) return;
         this.cancel();
-        this.blueprintCore = parsed;
-        this.blueprintParentCore = undefined;
-        this.blueprintDraft = coreToBlueprintDraft(parsed);
-        this.blueprintInitialized = true;
-        this.blueprintDirty = false;
-        this.blueprintSource = entry.source.rawSource;
-        writeBlueprintDraft(root, this.blueprintDraft, false);
-        this.renderBlueprintEditor(root, true);
-        this.renderResult(root);
+        this.applyBlueprint(root, parsed, entry.source.rawSource);
         this.notify('info', '蓝图已载入；请重新生成预览。');
       } catch (error) {
         this.notify('error', messageOf(error));
       }
+    }
+
+    private applyBlueprint(root: HTMLElement, parsed: CreatureBlueprintV1, source: string): void {
+      this.blueprintCore = parsed;
+      this.blueprintParentCore = undefined;
+      this.blueprintDraft = coreToBlueprintDraft(parsed);
+      this.abilities.resetSource();
+      this.blueprintInitialized = true;
+      this.blueprintDirty = false;
+      this.blueprintSource = source;
+      writeBlueprintDraft(root, this.blueprintDraft, false);
+      this.renderBlueprintEditor(root, true);
     }
 
     private async saveBlueprintToLibrary(root: HTMLElement): Promise<void> {
@@ -980,7 +1146,7 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
           this.notify('info', '蓝图已保存。重新打开后可编辑并预览。');
         }
       } catch (error) {
-        this.notify('error', messageOf(error));
+        this.showBlueprintError(root, error);
       } finally {
         this.blueprintLibraryMutation = false;
         this.renderBlueprintLibrary(root);
@@ -994,7 +1160,7 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
         downloadTextFile(`${safeDownloadName(this.blueprintDraft.name || 'creature-blueprint')}.md`, source, 'text/markdown;charset=utf-8');
       } catch (error) {
         this.blueprintSource = '';
-        this.notify('error', messageOf(error));
+        this.showBlueprintError(root, error);
       }
     }
 
@@ -1077,12 +1243,22 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
       if (preview) preview.hidden = !formalArtifact;
       if (statblock) {
         if (formalArtifact && result && 'artifact' in result) statblock.innerHTML = renderActorStatblock(result.artifact);
-        else if (mode?.value === 'blueprint') statblock.innerHTML = renderBlueprintDraftStatblock(readBlueprintDraft(root, this.blueprintDraft));
+        else if (mode?.value === 'blueprint') statblock.innerHTML = renderBlueprintDraftStatblock(this.blueprintDraft);
         else statblock.innerHTML = '<p class="forge-preview-empty">填写来源并生成预览后，角色数据会显示在这里。</p>';
       }
       const previewHeading = root.querySelector('#forge-preview-heading') as HTMLElement | null;
       const previewBadge = root.querySelector('[data-preview-badge]') as HTMLElement | null;
       if (previewHeading) previewHeading.textContent = '生物预览';
+      const draftWarning = root.querySelector<HTMLElement>('[data-blueprint-draft-warning]');
+      if (draftWarning) {
+        draftWarning.textContent = this.response && this.beforeAbilityInsert === this.response
+          ? '右侧是加入能力前的生物，请重新点「预览生物」后再创建。'
+          : '创建时会使用右侧已有的生物。要采用当前修改，请先重新点「预览生物」。';
+        const draftSource = mode?.value === 'blueprint' ? this.blueprintSource : source?.value.trim();
+        draftWarning.hidden = !formalArtifact || (this.beforeAbilityInsert !== this.response && this.sourceSnapshot === JSON.stringify({
+          mode: mode?.value, source: draftSource, displayName: displayName?.value.trim() || 'Forge Actor',
+        }));
+      }
       if (previewBadge) {
         previewBadge.textContent = formalArtifact ? messages.length ? '需核对' : '' : mode?.value === 'blueprint' ? '草稿' : '';
         previewBadge.hidden = !previewBadge.textContent;
@@ -1105,14 +1281,17 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
       if (displayName) displayName.disabled = this.creating;
       if (mode) mode.disabled = this.creating;
       const blueprintEditor = root.querySelector('[data-blueprint-editor]') as HTMLElement | null;
-      if (blueprintEditor && typeof blueprintEditor.querySelectorAll === 'function') blueprintEditor.querySelectorAll('input, select, textarea, button').forEach((element) => {
-        (element as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | HTMLButtonElement).disabled = this.creating;
-      });
+      if (blueprintEditor?.querySelectorAll && this.creating !== blueprintEditor.hasAttribute('data-committing')) {
+        blueprintEditor.toggleAttribute('data-committing', this.creating);
+        for (const input of blueprintEditor.querySelectorAll<HTMLInputElement>('input, select, textarea, button')) {
+          input.disabled = this.creating || input.hasAttribute('data-at-edge');
+        }
+      }
       const blueprintLibrary = root.querySelector('[data-blueprint-library]') as HTMLElement | null;
       if (this.creating && blueprintLibrary && typeof blueprintLibrary.querySelectorAll === 'function') blueprintLibrary.querySelectorAll('input, select, button').forEach((element) => {
         (element as HTMLInputElement | HTMLSelectElement | HTMLButtonElement).disabled = true;
       });
-      if (create) create.disabled = this.creating
+      if (create) create.disabled = this.creating || (!!this.response && this.response === this.beforeAbilityInsert)
         || !isApplyable(this.response, this.intake)
         || !isCurrentGmRuntime(environment.game);
       if (createdDocument) createdDocument.hidden = !this.created;
@@ -1125,6 +1304,11 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
       if (sourceFile) sourceFile.disabled = this.creating || this.readingFile;
       if (source) source.disabled = this.creating || this.readingFile;
       if (generate) generate.disabled = Boolean(this.controller || this.creating || this.readingFile);
+      const save = root.querySelector<HTMLButtonElement>('[data-action="save-standard"]');
+      if (save) {
+        save.hidden = !environment.pane?.saveStandardSource || mode?.value !== 'structured';
+        save.disabled = this.workspaceState().locked || this.readingFile || Boolean(this.controller) || !source?.value.trim();
+      }
     }
 
     private registerAvailabilityHooks(): void {
@@ -1230,6 +1414,7 @@ function coreToBlueprintDraft(value: unknown): BlueprintDraft {
       int: scalarString(abilities.int), wis: scalarString(abilities.wis), cha: scalarString(abilities.cha),
     },
     components: components.map((entry, index) => coreComponentToDraft(entry, index)),
+    defenses: { resistances: core.resistances ?? [], immunities: core.immunities ?? [], vulnerabilities: core.vulnerabilities ?? [] },
     parent: typeof lineage.parentSourceId === 'string'
       ? { sourceId: lineage.parentSourceId, sourceHash: typeof lineage.parentSourceHash === 'string' ? lineage.parentSourceHash : '', name: '' }
       : undefined,
@@ -1237,71 +1422,45 @@ function coreToBlueprintDraft(value: unknown): BlueprintDraft {
   };
 }
 
-function coreComponentToDraft(value: unknown, index: number): BlueprintComponentDraft {
-  const component = asRecord(value);
-  const damage = asRecord(component.damage);
-  const kind = component.type === 'save' ? 'save' : 'attack';
-  return {
-    id: `component-${index + 1}`,
-    kind,
-    name: typeof component.name === 'string' ? component.name : kind === 'attack' ? '新攻击' : '新豁免',
-    mode: typeof component.mode === 'string' ? component.mode : 'melee',
-    ability: typeof component.ability === 'string' ? component.ability : 'con',
-    attackBonus: scalarString(component.hitBonus),
-    range: scalarString(component.range),
-    damageFormula: typeof damage.formula === 'string' ? damage.formula : '',
-    damageType: typeof damage.type === 'string' ? damage.type : '',
-    dc: scalarString(component.dc),
-    onSave: typeof component.success === 'string' ? component.success : 'half',
-  };
-}
-
-function componentToCore(component: BlueprintComponentDraft): Record<string, unknown> {
-  const damage = {
-    formula: component.damageFormula,
-    type: component.damageType,
-  };
-  if (component.kind === 'save') {
-    return {
-      type: 'save',
-      name: component.name,
-      ability: component.ability,
-      dc: parseBlueprintInteger(component.dc, '豁免 DC'),
-      range: parseBlueprintInteger(component.range, '豁免范围'),
-      damage,
-      success: component.onSave,
-    };
-  }
-  return {
-    type: 'attack',
-    name: component.name,
-    mode: component.mode,
-    hitBonus: parseBlueprintInteger(component.attackBonus, '命中加值'),
-    range: parseBlueprintInteger(component.range, '攻击范围'),
-    damage,
-  };
-}
-
-function parseBlueprintInteger(value: string, label: string): number {
-  if (!/^\d+$/u.test(value)) throw new TypeError(`${label}必须是整数。`);
-  const number = Number(value);
-  if (!Number.isSafeInteger(number)) throw new TypeError(`${label}超出支持范围。`);
-  return number;
-}
-
 function parseChallengeRating(value: string): number {
   const normalized = value.trim();
   if (normalized === '1/8') return 0.125;
   if (normalized === '1/4') return 0.25;
   if (normalized === '1/2') return 0.5;
-  if (!/^\d+(?:\.0+)?$/u.test(normalized)) throw new TypeError('挑战等级必须是 0、1/8、1/4、1/2 或整数。');
-  const result = Number(normalized);
-  if (!Number.isInteger(result) || result < 0 || result > 30) throw new TypeError('挑战等级必须在 0 到 30 之间。');
-  return result;
+  return /^\d+(?:\.0+)?$/u.test(normalized) ? Number(normalized) : Number.NaN;
 }
 
-function scalarString(value: unknown): string {
-  return typeof value === 'number' && Number.isFinite(value) ? String(value) : typeof value === 'string' ? value : '';
+function focusComponent(root: HTMLElement, id: string): void {
+  const input = root.querySelector<HTMLInputElement>(`[data-blueprint-component="${id}"] [data-blueprint-field="name"]`);
+  input?.focus();
+  input?.select();
+}
+
+function locateBlueprintError(root: HTMLElement, message: string) {
+  const match = /^blueprint\.(?:components\[(\d+)\]\.)?([\w.]+)/u.exec(message);
+  if (!match) return;
+  const index = match[1];
+  const key = match[2]!;
+  const controls: Record<string, string> = index === undefined
+    ? { name: 'displayName', size: 'blueprintSize', type: 'blueprintType', alignment: 'blueprintAlignment',
+        ac: 'blueprintArmorClass', hp: 'blueprintHitPoints', speed: 'blueprintSpeed', cr: 'blueprintCr' }
+    : { hitBonus: 'attackBonus', 'damage.type': 'damageType', 'damage.formula': 'damageFormula',
+        'uses.max': 'usesMax', 'uses.period': 'recovery', success: 'onSave', 'template.type': 'area', 'template.size': 'areaSize' };
+  const ability = /^abilities\.(str|dex|con|int|wis|cha)$/u.exec(key)?.[1];
+  const control = ability ? 'blueprintScore-' + ability : controls[key] ?? key;
+  const host = index === undefined ? root : root.querySelectorAll?.<HTMLElement>('[data-blueprint-components] [data-blueprint-component]')[Number(index)];
+  const field = host?.querySelector<HTMLElement>(index === undefined ? `[name="${control}"]` : `[data-blueprint-field="${control}"]`);
+  const title = field?.closest?.('label')?.firstChild?.textContent?.trim();
+  if (!title) return;
+  const name = index === undefined ? title : `第 ${Number(index) + 1} 项能力 · ${title}`;
+  const bounds = /from (-?\d+) through (\d+)/u.exec(message);
+  const hint = key === 'cr' ? '请填写 0、1/8、1/4、1/2 或 1 到 30 的整数。'
+    : key === 'damage.formula' ? '请填写骰式，例如 1d6+2。'
+    : bounds ? `请输入 ${bounds[1]} 到 ${bounds[2]} 之间的整数。`
+    : key === 'name' ? '请填写单行名称，去掉首尾空格或句点后的空格。'
+    : '请填写或选择有效内容。';
+  const tab: 'basic' | 'abilities' = index === undefined && !ability ? 'basic' : 'abilities';
+  return { field, message: `${name} · ${hint}`, tab };
 }
 
 function formatChallengeRatingString(value: unknown): string {
@@ -1318,11 +1477,14 @@ function formatLineageChanges(value: unknown[]): string {
     str: '力量', dex: '敏捷', con: '体质', int: '智力', wis: '感知', cha: '魅力',
     mode: '攻击方式', ability: '豁免属性', hitBonus: '命中加值', dc: '豁免 DC',
     range: '范围', success: '豁免成功', damage: '伤害', formula: '公式',
+    ...DEFENSE_LABELS, activation: '使用时机', description: '规则说明', trigger: '触发条件', failureStatus: '失败状态',
+    uses: '次数', max: '上限', period: '恢复', recharge: '掷骰充能',
   };
   return value.map((entry) => {
     const change = asRecord(entry);
     const field = String(change.path ?? '').split('/').filter(Boolean)
-      .map((part) => /^\d+$/u.test(part) ? String(Number(part) + 1) : labels[part] ?? '资料').join(' · ');
+      .map((part, i, all) => all[i - 1] === 'template' ? (part === 'size' ? '尺寸' : '形状')
+        : part === 'template' ? '目标范围' : /^\d+$/u.test(part) ? String(Number(part) + 1) : labels[part] ?? '资料').join(' · ');
     return `${field}　${blueprintChangeValue(change.before)} → ${blueprintChangeValue(change.after)}`;
   }).join('\n');
 }
@@ -1335,7 +1497,11 @@ function blueprintChangeValue(value: unknown): string {
     if (typeof named.name === 'string') return named.name;
     return Object.values(named).map(blueprintChangeValue).join('、');
   }
-  const labels: Record<string, string> = { melee: '近战', ranged: '远程', attack: '攻击', save: '豁免', half: '伤害减半', none: '无额外效果' };
+  const labels: Record<string, string> = {
+    melee: '近战', ranged: '远程', attack: '攻击', save: '豁免', half: '伤害减半', none: '不受伤害', full: '承受全部伤害',
+    trait: '被动特性', utility: '通用动作', action: '动作', bonus: '附赠动作', reaction: '反应',
+    longRest: '长休', shortRest: '短休', day: '每日', dawn: '黎明',
+  };
   return labels[String(value)] ?? String(value);
 }
 
@@ -1354,7 +1520,7 @@ function reconstructLineageParent(current: Record<string, any>): Record<string, 
 }
 
 function isSafeBlueprintPath(path: string): boolean {
-  return /^\/(?:name|size|type|alignment|ac|hp|speed|cr|abilities(?:\/(?:str|dex|con|int|wis|cha))?|components(?:\/\d+(?:\/(?:type|name|mode|ability|hitBonus|dc|range|success|damage\/(?:formula|type))?)?)?)$/u.test(path);
+  return /^\/(?:name|size|type|alignment|ac|hp|speed|cr|abilities(?:\/(?:str|dex|con|int|wis|cha))?|(?:resistances|immunities|vulnerabilities)(?:\/\d+)?|components(?:\/\d+(?:\/(?:type|name|mode|ability|hitBonus|dc|range|success|activation|trigger|uses(?:\/(?:period|max))?|recharge|description|failureStatus|template(?:\/(?:type|size))?|damage(?:\/(?:formula|type))?))?)?)$/u.test(path);
 }
 
 function setBlueprintPath(root: Record<string, any>, path: string, value: unknown): boolean {
@@ -1389,12 +1555,16 @@ function safeAbilities(artifact: unknown): Record<string, Record<string, number>
 }
 
 function standardActorSource(source: string): string {
-  if (!/^#{1,6}[ \t]/u.test(source.trimStart())) return source;
-  const analysis = analyzePlaintextActorSource(source);
+  // The library stamps otherwise unstructured Markdown without replacing the user's text.
+  const body = source.replace(/^---\r?\nforge-source-id:[^\r\n]+\r?\n---\r?\n/u, '');
+  if (!/^#{1,6}[ \t]/u.test(body.trimStart())) return source;
+  const analysis = analyzePlaintextActorSource(body);
   if (analysis.canonicalSource && analysis.creature) {
     const name = displayName(analysis.creature.chineseName, analysis.creature.englishName);
-    return analysis.canonicalSource.replace(/^(---\r?\n名称:[ \t]*)[^\r\n]+/u,
+    const canonical = analysis.canonicalSource.replace(/^(---\r?\n名称:[ \t]*)[^\r\n]+/u,
       (_line, key: string) => key + JSON.stringify(name));
+    const identity = readForgeSourceId(source);
+    return identity.status === 'valid' ? prepareForgeFinalSource(canonical, identity.sourceId).content : canonical;
   }
   throw new Error(analysis.candidates.length > 1
     ? '资料中有多只生物，请在此处保留一只，或使用「生物与召唤物」。'

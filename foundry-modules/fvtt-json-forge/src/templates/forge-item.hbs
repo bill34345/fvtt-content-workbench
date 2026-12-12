@@ -12,6 +12,7 @@
         <label>物品资料 <textarea name="source" rows="12" spellcheck="false" placeholder="粘贴标准物品资料"></textarea></label>
         <label>物品名称（可选） <input name="displayName" type="text" autocomplete="off"></label>
       </details>
+      <div data-candidate-editor hidden></div>
       <article class="forge-source-reading" data-document-source aria-label="原文" hidden></article>
       <label hidden>装备阶段 <select name="itemStage"></select></label>
     </section>
@@ -35,6 +36,7 @@
     <div class="forge-action-bar-row">
       <div class="forge-action-bar-start">
         <button type="button" data-action="clear" hidden>清空资料</button>
+        <button type="button" data-action="save-standard" hidden>保存到资料库</button>
         <button type="button" data-action="cancel" hidden>停止处理</button>
         <span data-created-document role="status" hidden><strong data-created-summary>物品已创建</strong></span>
       </div>

@@ -281,12 +281,12 @@ function declaresChargePool(source: string): boolean {
 function restoresItemChargePool(clause: string): boolean {
   if (INDEPENDENT_POOL.test(clause)
     || /\b(?:if|when)\b[^,;]*(?:roll(?:ed|s)?|die result)|(?:如果|若)(?:骰值|掷出|擲出)|骰值为|骰值為/iu.test(clause)) return false;
-  return /\b(?:regain|recover|recharge|restore|replenish)(?:s|ed|ing)?\s+(?:(?:all|of|the|its|up to|expended|spent|used|[\ddD]+(?:\s*[+-]\s*\d+)?)\s+)*(?:charges?|uses?)\b|(?:恢复|恢復|重获|重獲|补充|補充)(?:\s*(?:所有|全部|最多|至多|[\ddD]+(?:\s*[+-]\s*\d+)?|次|点|點|发|發|已?消耗的?|已?用掉的?|已?花[费費]的?))*\s*(?:充[能電]|使用[次]?[数數])/iu.test(clause);
+  return /\b(?:regain|recover|recharge|restore|replenish)(?:s|ed|ing)?\s+(?:(?:all|of|the|its|up to|expended|spent|used|[\ddD]+(?:\s*[+-]\s*\d+)?)\s+)*(?:charges?|uses?)\b|(?:恢复|恢復|重获|重獲|补充|補充)(?:\s*(?:所有|全部|最多|至多|[\ddD]+(?:\s*[+-]\s*\d+)?|次|点|點|发|發|已?被?(?:消耗|用掉|花[费費])的?))*\s*(?:充[能電]|使用[次]?[数數])/iu.test(clause);
 }
 
 function hasPartialNumericRecovery(clause: string, maximum: number): boolean {
   const amounts = clause.matchAll(
-    /\b(?:regain|recover|recharge|restore)(?:s|ed|ing)?\s+(?:up to\s+)?(\d+)(?:\s+of(?:\s+its)?(?:\s+\d+)?)?\s+(?:(?:expended|spent|used)\s+)?(?:charges?|uses?)\b|(?:恢复|恢復|重获|重獲|补充|補充)\s*(?:最多|至多)?\s*(\d+)\s*(?:次|点|點|发|發|个|個)?\s*(?:(?:已)?(?:消耗|用掉|花费|花費)的?)?\s*(?:充能|使用次数|使用次數)/giu,
+    /\b(?:regain|recover|recharge|restore)(?:s|ed|ing)?\s+(?:up to\s+)?(\d+)(?:\s+of(?:\s+its)?(?:\s+\d+)?)?\s+(?:(?:expended|spent|used)\s+)?(?:charges?|uses?)\b|(?:恢复|恢復|重获|重獲|补充|補充)\s*(?:最多|至多)?\s*(\d+)\s*(?:次|点|點|发|發|个|個)?\s*(?:已?被?(?:消耗|用掉|花[费費])的?)?\s*(?:充能|使用次数|使用次數)/giu,
   );
   return [...amounts].some((match) => Number(match[1] ?? match[2]) < maximum);
 }

@@ -149,7 +149,10 @@ export interface ItemIntakeSaveAbility extends ItemIntakeNamedAbility {
   scaleMax?: number;
   damage: ItemIntakeDamage[];
   range?: ItemIntakeRange;
-  target?: ItemIntakeTarget;
+  target?: ItemIntakeTarget | {
+    type: 'creature'; count: ''; special?: string;
+    template: { type: 'radius' | 'sphere'; size: number; units: 'ft' };
+  };
   duration?: ItemIntakeDuration;
 }
 

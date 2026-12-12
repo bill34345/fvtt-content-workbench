@@ -15,6 +15,7 @@ import { configuredConditionsApi, configuredConditionsCatalog, configuredConditi
 import { encounterReviewCards, statusLifecycleSummary } from './encounterReviewCards';
 import { encounterReviewNavigation } from './encounterReviewNavigation';
 import { encounterNpcSheet, encounterAbilitySection } from './encounterNpcSheet';
+import { actorActivityRows, actorActivityWarnings } from './actorStatblock';
 import { iconReviewPresentation } from './iconReviewPresentation';
 import { decodeEncounterRecovery, serializeEncounterRecovery, IndexedDbEncounterRecoveryStore, type EncounterRecoveryStore, type EncounterRecoverySnapshot } from './encounterRecoveryStore';
 import { forgeConnectionSetupMessage, isForgeSessionConnectionReady, readForgeSessionSettings, subscribeForgeSessionSettings } from './settings';
@@ -151,7 +152,13 @@ export function createForgeEncounterApplicationClass(environment: {
         const report = activeReport?.actors.find(entry => entry.key === actor.key);
         const sheet = encounterNpcSheet({actor, preview:actorPreviews[index]!,
           nativeSystem:this.nativePreview(actor), source, report, issues:navigation.issues.filter(issue=>issue.actorKey===actor.key)});
-        return {...actorPreviews[index], ...sheet, open:this.openNpcSheets.has(actor.key), source:report?.source ?? source, isPrimary:actor.key===this.prepared!.bundle.primaryActorKey};
+        const gaps = actorPreviews[index]!.abilities.flatMap((ability, position) => {
+          const target = 'ability-' + position;
+          if (!ability.warnings.length || sheet.issueRows.some(issue => issue.target === target)) return [];
+          return [{ target, label: ability.name + ' · 活动配置', summary: ability.warnings.join('；') }];
+        });
+        const issueRows = [...sheet.issueRows, ...gaps];
+        return {...actorPreviews[index], ...sheet, issueRows, knownCount:issueRows.length, open:this.openNpcSheets.has(actor.key), source:report?.source ?? source, isPrimary:actor.key===this.prepared!.bundle.primaryActorKey};
       }) ?? [];
       const selectedActor=this.actorFilter && candidateActors.some(actor=>actor.key===this.actorFilter)?this.actorFilter:'';
       const issueItems=navigation.issues.map((issue,index)=>{
@@ -1173,7 +1180,7 @@ function encounterActorPreview(actor:PreparedForgeEncounter['actors'][number]){
   const armor=record(attributes.ac);
   const hp=scalar(record(attributes.hp).max,'生命值'),ac=scalar(armor.value??armor.override??armor.flat
     ??(Array.isArray(armor.formulas)?armor.formulas.map(entry=>record(entry).formula).filter(Boolean).join('；')||undefined:undefined),'护甲等级'),cr=scalar(details.cr,'挑战等级');
-  const abilities:Array<{name:string;description:string;section:string;manual:boolean}>=[];
+  const abilities:Array<{name:string;description:string;section:string;manual:boolean;configuration:string[];warnings:string[]}>=[];
   const manualSourceRules:Array<{actorKey:string;actorName:string;name:string;sourceText:string}>=[];
   if(!Array.isArray(artifact.items))previewIssues.push('能力列表无法预览。');
   for(const[index,value]of(Array.isArray(artifact.items)?artifact.items:[]).entries()){
@@ -1182,7 +1189,14 @@ function encounterActorPreview(actor:PreparedForgeEncounter['actors'][number]){
     }
     const item=record(value),itemSystem=record(item.system),manual=record(record(record(item.flags).fvttJsonGenerator).manualRule);
     const name=typeof item.name==='string'&&item.name.trim()?item.name:`未命名能力 ${index+1}`;
-    abilities.push({name, description:displayText(typeof itemSystem.description==='string'?itemSystem.description:record(itemSystem.description).value),
+    const configuration = Object.values(record(itemSystem.activities)).flatMap((activity, position) => {
+      const rows = actorActivityRows(activity, item);
+      if (!rows.length) return [];
+      const label = record(activity).name;
+      return [(typeof label === 'string' && label.trim() ? label : '活动 ' + (position + 1)) + ' · ' + rows.join(' · ')];
+    });
+    abilities.push({name, configuration, warnings:actorActivityWarnings(item),
+      description:displayText(typeof itemSystem.description==='string'?itemSystem.description:record(itemSystem.description).value),
       section:encounterAbilitySection(record(itemSystem.activation).type,itemSystem.activities), manual:manual.mode==='gm-manual'});
     if(manual.mode==='gm-manual'){
       if(typeof manual.sourceText!=='string')previewIssues.push(`${name}的手工规则原文无法预览。`);
@@ -1194,10 +1208,18 @@ function encounterActorPreview(actor:PreparedForgeEncounter['actors'][number]){
 }
 
 function message(error:unknown):string{return error instanceof Error?error.message:String(error);}
+const emptyFieldLabels: Record<string, string> = {
+  saves:'豁免', skills:'技能', defenses:'防御', 'defenses/resistances':'伤害抗性', 'defenses/immunities':'伤害免疫',
+  'defenses/vulnerabilities':'伤害易伤', 'defenses/conditionImmunities':'状态免疫', senses:'感官', languages:'语言',
+  'languages/values':'语言列表', traits:'特性', actions:'动作', bonusActions:'附赠动作', reactions:'反应', legendaryActions:'传奇动作',
+};
 function visibleEncounterFindings(findings:readonly string[]):string[]{
-  return [...new Set(findings.map(finding=>finding.startsWith('EMPTY_FIELD_NORMALIZED')
-    ?'部分栏目未填写，请对照原文检查是否遗漏。'
-    :finding.replace(/^[A-Z][A-Z0-9_]+[：:]\s*/u,'')))];
+  return [...new Set(findings.map(finding => {
+    const normalized = /^(.*?)(?:EMPTY_FIELD_NORMALIZED[：:]\s*)(?:\/creature\/([^：:]+)[：:]\s*)?(.+)$/u.exec(finding);
+    if (!normalized) return finding.replace(/^[A-Z][A-Z0-9_]+[：:]\s*/u,'');
+    const [, actor, field, message] = normalized;
+    return field ? `${actor}${emptyFieldLabels[field] ?? field} · 提取结果未填写，请核对原文。` : actor! + message!;
+  }))];
 }
 function connectionOptionsHash(options:BrowserAiProviderOptions):string{
   return hashSource(JSON.stringify({apiKey:options.apiKey,baseUrl:options.baseUrl,providerId:options.providerId,

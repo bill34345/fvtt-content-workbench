@@ -1,4 +1,4 @@
-import { hashSource, type Sha256 } from '@fvtt-json-generator/forge-gateway-protocol';
+import { hashSource, readForgeItemSourceId, readForgeSourceId, type Sha256 } from '@fvtt-json-generator/forge-gateway-protocol';
 import {
   FORGE_INTAKE_REVIEW_BUNDLE_MAX_UTF8_BYTES,
   FORGE_INTAKE_REVIEW_RAW_SOURCE_MAX_UTF8_BYTES,
@@ -21,8 +21,14 @@ const SOURCE_ID_PREFIX = 'forge-source-library:v1:';
 const MAX_LABEL_LENGTH = 500;
 const ISO_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
-const OBJECT_KINDS = ['actor', 'item'] as const;
-const MODES = ['plaintext-actor', 'ai-monster', 'ai-item'] as const;
+const OBJECT_KINDS = ['actor', 'item', 'spell'] as const;
+const DOCUMENT_MODES = ['structured-actor', 'structured-item', 'spell'] as const;
+const INTAKE_MODES = ['plaintext-actor', 'ai-monster', 'ai-item'] as const;
+const MODES = [...INTAKE_MODES, ...DOCUMENT_MODES] as const;
+const KIND_BY_MODE = {
+  'plaintext-actor': 'actor', 'ai-monster': 'actor', 'ai-item': 'item',
+  'structured-actor': 'actor', 'structured-item': 'item', spell: 'spell',
+} as const;
 const STATUSES = ['empty', 'analyzing', 'ready_to_generate', 'generating_and_reviewing', 'ready_for_gm_review', 'reviewed_candidate', 'repairing', 'regenerating', 'accepted', 'needs_review', 'failed', 'rejected', 'committing_and_reading_back'] as const;
 const SECRET_TEXT_PATTERNS = [
   /(?:^|\n)\s*(?:authorization|proxy-authorization|cookie|set-cookie)\s*:/iu,
@@ -34,10 +40,11 @@ export interface ForgeSourceLibrarySourceV1 {
   schema: typeof FORGE_SOURCE_LIBRARY_SOURCE_SCHEMA;
   version: typeof FORGE_SOURCE_LIBRARY_VERSION;
   id: string;
-  objectKind: ForgeIntakeObjectKind;
-  mode: ForgeIntakeMode;
+  objectKind: typeof OBJECT_KINDS[number];
+  mode: typeof MODES[number];
   sourceLabel: string;
   rawSource: string;
+  original?: string;
   rawSourceHash: Sha256;
   createdAt: string;
   updatedAt: string;
@@ -81,6 +88,12 @@ export interface ForgeSourceLibraryStore {
 
 export type ForgeSourceLibraryCommitGuard = () => void;
 
+type LibrarySourceInput = Pick<ForgeSourceLibrarySourceV1, 'objectKind' | 'mode' | 'sourceLabel' | 'rawSource' | 'original'>;
+type SaveSourceInput = LibrarySourceInput & {
+  forbiddenValues?: readonly string[];
+  beforeCommit?: ForgeSourceLibraryCommitGuard;
+};
+
 export class ForgeSourceLibraryConflictError extends Error {
   constructor(message = 'Source library changed in another window; refresh and retry.') {
     super(message);
@@ -114,9 +127,20 @@ export class ManagedForgeSourceLibrary {
     forbiddenValues?: readonly string[];
     beforeCommit?: ForgeSourceLibraryCommitGuard;
   }): Promise<Readonly<ForgeSourceLibraryV1>> {
+    requireEnum(input.mode, INTAKE_MODES, 'mode');
+    return this.saveInput(input);
+  }
+
+  async saveDocument(input: SaveSourceInput & { mode: typeof DOCUMENT_MODES[number] }): Promise<Readonly<ForgeSourceLibraryV1>> {
+    requireEnum(input.mode, DOCUMENT_MODES, 'mode');
+    return this.saveInput(input);
+  }
+
+  private async saveInput(input: SaveSourceInput): Promise<Readonly<ForgeSourceLibraryV1>> {
     const forbiddenValues = input.forbiddenValues ?? [];
     assertConfiguredSecretsAbsent(input.rawSource, forbiddenValues);
     assertConfiguredSecretsAbsent(input.sourceLabel, forbiddenValues);
+    if (input.original !== undefined) assertConfiguredSecretsAbsent(input.original, forbiddenValues);
     return await this.mutate(
       (current, timestamp) => upsertSource(current, input, timestamp).state,
       { forbiddenValues, beforeCommit: input.beforeCommit },
@@ -257,8 +281,13 @@ export function emptyForgeSourceLibrary(): ForgeSourceLibraryV1 {
   };
 }
 
-export function sourceLibraryRecordId(objectKind: ForgeIntakeObjectKind, mode: ForgeIntakeMode, rawSourceHash: Sha256): string {
-  return `${SOURCE_ID_PREFIX}${objectKind}:${mode}:${rawSourceHash}`;
+export function sourceLibraryRecordId(
+  objectKind: ForgeSourceLibrarySourceV1['objectKind'], mode: ForgeSourceLibrarySourceV1['mode'],
+  rawSourceHash: Sha256, original?: string,
+): string {
+  // Two different spell sources can yield identical Markdown, including an empty draft.
+  const identity = original === undefined ? rawSourceHash : hashSource(JSON.stringify([rawSourceHash, original]));
+  return `${SOURCE_ID_PREFIX}${objectKind}:${mode}:${identity}`;
 }
 
 export function searchForgeSourceLibrary(
@@ -272,7 +301,7 @@ export function searchForgeSourceLibrary(
     return { source, reviews };
   }).filter(({ source, reviews }) => {
     if (tokens.length === 0) return true;
-    const haystack = [source.id, source.sourceLabel, source.objectKind, source.mode, source.rawSourceHash, source.rawSource,
+    const haystack = [source.id, source.sourceLabel, source.objectKind, source.mode, source.rawSourceHash, source.rawSource, source.original,
       ...reviews.flatMap((review) => [review.id, review.requestId, review.attemptId, review.status])]
       .join('\n').toLocaleLowerCase('en-US');
     return tokens.every((token) => haystack.includes(token));
@@ -345,7 +374,7 @@ export function mergeForgeSourceLibraries(
   const sources = new Map(current.sources.map((source) => [source.id, thaw(source)]));
   for (const source of incoming.sources) {
     const existing = sources.get(source.id);
-    if (existing && (existing.rawSource !== source.rawSource || existing.rawSourceHash !== source.rawSourceHash
+    if (existing && (existing.rawSource !== source.rawSource || existing.original !== source.original || existing.rawSourceHash !== source.rawSourceHash
       || existing.objectKind !== source.objectKind || existing.mode !== source.mode)) {
       throw new ForgeSourceLibraryConflictError('Source identity conflicts with different source content.');
     }
@@ -376,27 +405,45 @@ export function assertConfiguredSecretsAbsent(content: string, forbiddenValues: 
   }
 }
 
+function readSourceFields(input: Record<string, unknown> | LibrarySourceInput, path: string) {
+  const objectKind = requireEnum(input.objectKind, OBJECT_KINDS, `${path}.objectKind`);
+  const mode = requireEnum(input.mode, MODES, `${path}.mode`);
+  if (objectKind !== KIND_BY_MODE[mode]) throw new TypeError(`${path} object kind does not match mode.`);
+  const original = input.original === undefined ? undefined : requireString(input.original, `${path}.original`, true);
+  if (original !== undefined) {
+    if (mode !== 'spell') throw new TypeError(`${path} only spells may include original text.`);
+    assertUtf8Limit(original, FORGE_INTAKE_REVIEW_RAW_SOURCE_MAX_UTF8_BYTES, `${path}.original`);
+    assertConfiguredSecretsAbsent(original, []);
+  }
+  const rawSource = requireString(input.rawSource, `${path}.rawSource`, original === undefined);
+  assertUtf8Limit(rawSource, FORGE_INTAKE_REVIEW_RAW_SOURCE_MAX_UTF8_BYTES, `${path}.rawSource`);
+  assertConfiguredSecretsAbsent(rawSource, []);
+  if ((mode === 'structured-actor' && readForgeSourceId(rawSource).status !== 'valid')
+    || (mode === 'structured-item' && readForgeItemSourceId(rawSource).status !== 'valid')) {
+    throw new TypeError(`${path} has no valid structured source identity.`);
+  }
+  const rawSourceHash = hashSource(rawSource);
+  const id = sourceLibraryRecordId(objectKind, mode, rawSourceHash, original);
+  return { id, objectKind, mode, sourceLabel: requireLabel(input.sourceLabel), rawSource, rawSourceHash,
+    ...(original !== undefined ? { original } : {}) };
+}
+
 function upsertSource(
   current: ForgeSourceLibraryV1,
-  input: { objectKind: ForgeIntakeObjectKind; mode: ForgeIntakeMode; sourceLabel: string; rawSource: string },
+  input: LibrarySourceInput,
   timestamp: string,
 ): { state: ForgeSourceLibraryV1; source: ForgeSourceLibrarySourceV1 } {
-  const objectKind = requireEnum(input.objectKind, OBJECT_KINDS, 'objectKind');
-  const mode = requireEnum(input.mode, MODES, 'mode');
-  if ((objectKind === 'item') !== (mode === 'ai-item')) throw new TypeError('Source object kind does not match mode.');
-  const rawSource = requireString(input.rawSource, 'rawSource', true);
-  assertUtf8Limit(rawSource, FORGE_INTAKE_REVIEW_RAW_SOURCE_MAX_UTF8_BYTES, 'rawSource');
-  assertConfiguredSecretsAbsent(rawSource, []);
-  const rawSourceHash = hashSource(rawSource);
-  const id = sourceLibraryRecordId(objectKind, mode, rawSourceHash);
-  const label = requireLabel(input.sourceLabel);
+  const fields = readSourceFields(input, 'source');
+  const { id } = fields;
   const existing = current.sources.find((source) => source.id === id);
-  if (existing && existing.rawSource !== rawSource) throw new ForgeSourceLibraryConflictError('Source hash conflicts with different bytes.');
+  if (existing && (existing.rawSource !== fields.rawSource || existing.original !== fields.original)) {
+    throw new ForgeSourceLibraryConflictError('Source hash conflicts with different bytes.');
+  }
   let source: ForgeSourceLibrarySourceV1;
   if (existing) {
     source = {
       ...existing,
-      sourceLabel: label || existing.sourceLabel,
+      sourceLabel: fields.sourceLabel || existing.sourceLabel,
       updatedAt: timestamp,
       revision: incrementSafeInteger(existing.revision, 'Source record revision'),
     };
@@ -405,12 +452,7 @@ function upsertSource(
     source = {
       schema: FORGE_SOURCE_LIBRARY_SOURCE_SCHEMA,
       version: FORGE_SOURCE_LIBRARY_VERSION,
-      id,
-      objectKind,
-      mode,
-      sourceLabel: label,
-      rawSource,
-      rawSourceHash,
+      ...fields,
       createdAt: timestamp,
       updatedAt: timestamp,
       revision: 1,
@@ -429,27 +471,16 @@ function incrementSafeInteger(value: number, label: string): number {
 
 function decodeSource(value: unknown, path: string): ForgeSourceLibrarySourceV1 {
   const record = requireRecord(value, path);
-  exactKeys(record, ['schema', 'version', 'id', 'objectKind', 'mode', 'sourceLabel', 'rawSource', 'rawSourceHash', 'createdAt', 'updatedAt', 'revision'], path);
+  exactKeys(record, ['schema', 'version', 'id', 'objectKind', 'mode', 'sourceLabel', 'rawSource', 'rawSourceHash',
+    'createdAt', 'updatedAt', 'revision', ...(Object.hasOwn(record, 'original') ? ['original'] : [])], path);
   if (record.schema !== FORGE_SOURCE_LIBRARY_SOURCE_SCHEMA || record.version !== FORGE_SOURCE_LIBRARY_VERSION) throw new TypeError(`${path} has an unsupported source schema.`);
-  const objectKind = requireEnum(record.objectKind, OBJECT_KINDS, `${path}.objectKind`);
-  const mode = requireEnum(record.mode, MODES, `${path}.mode`);
-  if ((objectKind === 'item') !== (mode === 'ai-item')) throw new TypeError(`${path} object kind does not match mode.`);
-  const rawSource = requireString(record.rawSource, `${path}.rawSource`, true);
-  assertUtf8Limit(rawSource, FORGE_INTAKE_REVIEW_RAW_SOURCE_MAX_UTF8_BYTES, `${path}.rawSource`);
-  assertConfiguredSecretsAbsent(rawSource, []);
-  const rawSourceHash = requireSha256(record.rawSourceHash, `${path}.rawSourceHash`);
-  if (hashSource(rawSource) !== rawSourceHash) throw new TypeError(`${path} raw source hash does not match.`);
-  const id = requireString(record.id, `${path}.id`, true);
-  if (id !== sourceLibraryRecordId(objectKind, mode, rawSourceHash)) throw new TypeError(`${path} source ID does not match its identity.`);
+  const fields = readSourceFields(record, path);
+  if (fields.rawSourceHash !== record.rawSourceHash) throw new TypeError(`${path} raw source hash does not match.`);
+  if (fields.id !== record.id) throw new TypeError(`${path} source ID does not match its identity.`);
   return {
     schema: FORGE_SOURCE_LIBRARY_SOURCE_SCHEMA,
     version: FORGE_SOURCE_LIBRARY_VERSION,
-    id,
-    objectKind,
-    mode,
-    sourceLabel: requireLabel(record.sourceLabel),
-    rawSource,
-    rawSourceHash,
+    ...fields,
     createdAt: requireIso(record.createdAt, `${path}.createdAt`),
     updatedAt: requireIso(record.updatedAt, `${path}.updatedAt`),
     revision: requirePositiveInteger(record.revision, `${path}.revision`),

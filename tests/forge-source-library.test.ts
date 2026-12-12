@@ -34,6 +34,65 @@ const TIMES = [
 ];
 
 describe('Forge managed source library core', () => {
+  test('keeps structured document revisions and spell originals beside existing Intake sources', async () => {
+    const store = new MemoryForgeSourceLibraryStore();
+    const library = manager(store);
+    const actor = {
+      objectKind: 'actor', mode: 'structured-actor', sourceLabel: 'Sentinel',
+      rawSource: '---\nforge-source-id: actor:v1:123e4567-e89b-42d3-a456-426614174000\n---\nAC 15',
+    } as const;
+    const item = {
+      objectKind: 'item', mode: 'structured-item', sourceLabel: 'Sentinel',
+      rawSource: actor.rawSource.replace('actor:v1', 'item:v1'),
+    } as const;
+    await library.saveSource({ ...actor, mode: 'ai-monster' });
+    await library.saveDocument(actor);
+    await library.saveDocument({ ...actor, rawSource: actor.rawSource.replace('15', '17') });
+    await library.saveDocument(item);
+    const spell = {
+      objectKind: 'spell', mode: 'spell', sourceLabel: 'Spark',
+      rawSource: '---\nkind: spell\nidentifier: spark\n---\nSpark', original: '火花术原文',
+    } as const;
+    await library.saveDocument(spell);
+    await library.saveDocument({ ...spell, sourceLabel: 'Renamed' });
+    await library.saveDocument({ ...spell, original: '另一版原文' });
+    await library.saveDocument({ ...spell, rawSource: '' });
+    const state = await manager(store).load();
+    expect(state.sources).toHaveLength(7);
+    expect(searchForgeSourceLibrary(state, 'structured-actor')).toHaveLength(2);
+    expect(searchForgeSourceLibrary(state, '火花术原文')).toHaveLength(2);
+    const renamed = searchForgeSourceLibrary(state, 'Renamed')[0]!.source;
+    expect(renamed).toMatchObject({ original: spell.original, rawSource: spell.rawSource, revision: 2 });
+    expect(renamed.id).toBe(sourceLibraryRecordId('spell', 'spell', hashSource(spell.rawSource), spell.original));
+    const portable = serializeForgeSourceLibrarySource(renamed);
+    expect(decodeForgeSourceLibraryPortableText(portable).sources).toEqual([renamed]);
+    const destination = manager(new MemoryForgeSourceLibraryStore());
+    const imported = await destination.importText(serializeForgeSourceLibrary(state));
+    expect(imported.sources).toEqual(state.sources);
+    expect((await destination.deleteSource(renamed.id)).sources).toHaveLength(6);
+    expect((await destination.importText(portable)).sources).toEqual(state.sources);
+  });
+
+  test('checks document mode, identity, and original spell text at save and import', async () => {
+    const library = manager(new MemoryForgeSourceLibraryStore());
+    const spell = { objectKind: 'spell', mode: 'spell', sourceLabel: 'Spark', rawSource: '', original: 'Plain text' } as const;
+    await expect(library.saveDocument({ ...spell, objectKind: 'item' })).rejects.toThrow(/mode/u);
+    await expect(library.saveDocument({ ...spell, mode: 'structured-item' })).rejects.toThrow();
+    await expect(library.saveDocument({ ...spell, original: '' })).rejects.toThrow();
+    await expect(library.saveDocument({ ...spell, objectKind: 'actor', mode: 'structured-actor', rawSource: 'No id', original: undefined })).rejects.toThrow(/identity/u);
+    await expect(library.saveDocument({ ...spell, original: 'Authorization: Bearer api-secret' })).rejects.toThrow(/safety scan/u);
+    await expect(library.saveDocument({ ...spell, forbiddenValues: ['Plain text'] })).rejects.toThrow(/configured secret/u);
+    await expect(library.saveDocument({ ...spell, beforeCommit: () => { throw Error('GM required'); } })).rejects.toThrow(/GM required/u);
+    expect((await library.load()).sources).toHaveLength(0);
+    const saved = await library.saveDocument(spell);
+    const portable = serializeForgeSourceLibrarySource(saved.sources[0]!);
+    await expect(library.importText(portable.replace('Plain text', 'New text'))).rejects.toThrow(/identity/u);
+    await expect(library.importText(portable.replace('Plain text', 'Bearer api-secret'))).rejects.toThrow(/safety scan/u);
+    const forged = { ...sourceFixture('Actor'), original: 'Not a spell' };
+    expect(() => decodeForgeSourceLibraryText(JSON.stringify({ ...emptyForgeSourceLibrary(), sources: [forged] }))).toThrow();
+    expect(await library.load()).toEqual(saved);
+  });
+
   test('persists, searches, opens, exports, and removes one source across manager sessions', async () => {
     const store = new MemoryForgeSourceLibraryStore();
     const first = manager(store);

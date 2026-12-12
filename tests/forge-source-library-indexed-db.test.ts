@@ -1,12 +1,40 @@
 import { describe, expect, test } from 'bun:test';
 import {
   ForgeSourceLibraryConflictError,
+  ManagedForgeSourceLibrary,
   emptyForgeSourceLibrary,
   type ForgeSourceLibraryV1,
 } from '@fvtt-json-generator/forge-browser-runtime/source-library';
 import { IndexedDbForgeSourceLibraryStore } from '@fvtt-json-generator/forge-browser-runtime/source-library-indexed-db';
 
 describe('Forge IndexedDB source library adapter', () => {
+  test('reopens a spell draft and its edited source only in the originating world and GM scope', async () => {
+    const factory = new FakeIndexedDbFactory();
+    const open = (scopeId: string) => new ManagedForgeSourceLibrary(
+      new IndexedDbForgeSourceLibraryStore(scopeId, factory as unknown as IDBFactory, undefined),
+    );
+    const writer = open('world:gm');
+    const original = { objectKind: 'spell', mode: 'spell', sourceLabel: 'Spark', rawSource: '', original: 'One spark' } as const;
+    await writer.saveDocument(original);
+    await writer.saveDocument({ ...original, rawSource: '---\nkind: spell\nidentifier: spark\n---\nA spark' });
+    writer.close();
+    const reader = open('world:gm');
+    const otherGm = open('world:other');
+    const otherWorld = open('other:gm');
+    try {
+      const { sources } = await reader.load();
+      expect(sources).toHaveLength(2);
+      expect(sources.find(entry => !entry.rawSource)).toMatchObject(original);
+      expect(sources.find(entry => entry.rawSource)).toMatchObject({ original: original.original });
+      expect((await otherGm.load()).sources).toEqual([]);
+      expect((await otherWorld.load()).sources).toEqual([]);
+    } finally {
+      reader.close();
+      otherGm.close();
+      otherWorld.close();
+    }
+  });
+
   test('commits a strict envelope, reloads it, and rejects a stale optimistic revision', async () => {
     const factory = new FakeIndexedDbFactory();
     const store = new IndexedDbForgeSourceLibraryStore('world:user', factory as unknown as IDBFactory, undefined);

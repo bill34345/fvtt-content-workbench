@@ -212,8 +212,8 @@ export function validateP1Ability(ability: P1Ability, path: string, evidence: Ev
       fail('duration', 'Preserve the source duration and whether it requires concentration.');
     }
   }
-  validateTarget(ability.target, text, fail);
   if (ability.kind === 'save') {
+    validateSaveTarget(ability, text, fail);
     if (!ITEM_ROLL_ABILITIES.includes(ability.ability) || !ABILITY_LABELS[ability.ability]?.test(text)
       || !Number.isSafeInteger(ability.dc) || ability.dc <= 0
       || !new RegExp(`(?:\\bDC|豁免难度|豁免難度)\\s*(?:为|為|[:：])?\\s*${ability.dc}\\b`, 'iu').test(text)) {
@@ -232,6 +232,7 @@ export function validateP1Ability(ability: P1Ability, path: string, evidence: Ev
     }
     return;
   }
+  validateTarget(ability.target, text, fail);
   if (ability.activation === 'reaction' && (!ability.trigger?.trim() || !text.includes(ability.trigger.trim().replace(/[*_]/gu, '')))) {
     fail('trigger', 'Preserve the original reaction trigger as a literal source quote.');
   }
@@ -239,6 +240,33 @@ export function validateP1Ability(ability: P1Ability, path: string, evidence: Ev
   if (area && (!['radius', 'sphere'].includes(area.type) || area.units !== 'ft' || !distanceIsCited(text, area.size)
     || !/\b(?:radius|emanation|aura|sphere)\b|光环|光環|球体|球體|半径|半徑/iu.test(text))) {
     fail('target/template', 'An area needs the explicit template size and kind stated by the source.');
+  }
+}
+
+function validateSaveTarget(
+  { target, range }: Extract<ItemIntakeAbility, { kind: 'save' }>,
+  text: string, fail: (path: string, message: string) => void,
+) {
+  // A point's casting distance cannot stand in for the template's radius.
+  const areas = [...text.matchAll(/(?:半[径徑](?:为|為)?\s*)?(\d+)\s*(?:英?尺|[- ](?:foot|feet|ft)\b)(?:[- ]radius)?\s*(?:的)?\s*(球形|球[体體]|球状|球狀|光[环環]|弥漫|瀰漫|sphere\b|emanation\b|aura\b)/giu)];
+  const area = target && 'template' in target ? target.template : undefined;
+  if (!area) {
+    if (areas.length) fail('target/template', '豁免引文包含范围，请保留球形或光环的模板及尺寸。');
+    if (target?.count === '') fail('target', '范围豁免缺少模板。单个目标请注明数量 1。');
+    else validateTarget(target, text, fail);
+    return;
+  }
+  const point = /(?:选择|選擇|指定)\s*(\d+)\s*(?:英?尺)内(?:的)?一(?:个)?点|\bpoint (?:you can see )?within (\d+)\s*(?:feet|ft)\b/iu.exec(text);
+  if (point && (range?.units !== 'ft' || range.value !== Number(point[1] ?? point[2]))) {
+    fail('range', '请填入可选中心点的最远距离，不要填写范围半径。');
+  }
+  const sizes = new Set(areas.map(match => (/^(?:球|sphere)/iu.test(match[2]!) ? 'sphere' : 'radius') + ':' + match[1]));
+  if (!target || target.count !== '' || target.type !== 'creature' || !/\bcreatures?\b|生物/iu.test(text)
+    || (target.special !== undefined && !text.includes(target.special))
+    || area.units !== 'ft' || !Number.isSafeInteger(area.size) || area.size <= 0
+    || /直[径徑]\s*(?:为|為)?\s*\d+\s*(?:英?尺)|\bdiameter\b/iu.test(text)
+    || sizes.size !== 1 || !sizes.has(area.type + ':' + area.size)) {
+    fail('target/template', '请核对豁免范围的形状、半径和受影响的生物。射程与模板半径需分别填写。');
   }
 }
 

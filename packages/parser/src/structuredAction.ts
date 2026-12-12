@@ -108,6 +108,8 @@ export class StructuredActionParser {
       ...(record.candidateCounters?{candidateCounters:structuredClone(record.candidateCounters) as StructuredActionData['candidateCounters']}:{}),
       name: literalName?String(name):this.extractName(String(name)),
       ...(record.literalMechanics === true ? { literalMechanics: true as const } : {}),
+      ...(record.literalMechanics === true && record.descriptionOnly === true && effectiveType === 'utility'
+        ? { descriptionOnly: true as const } : {}),
       ...(executionMode === 'gm-manual'||executionMode==='native-with-gm' ? { executionMode } : {}),
       ...(executionMode==='native-with-gm'?{nativeRuleText:String(record.nativeRuleText),manualRemainder:String(record.manualRemainder)}:{}),
       ...(record.spellUseRecords!==undefined?{spellUseRecords:structuredClone(record.spellUseRecords) as StructuredActionData['spellUseRecords']}:{}),

@@ -1,0 +1,161 @@
+<section class="fvtt-json-forge-form forge-gear" data-forge-pane="gear" aria-label="魔法物品编辑器" hidden>
+  <div class="forge-gear-columns" data-gear-item-editor>
+    <section class="forge-gear-editor" aria-label="编辑物品">
+      <div data-gear-target-panel hidden>
+        <h2>选择原物品</h2>
+        <div class="forge-gear-drop" data-gear-drop>
+          <i class="fas fa-hand-sparkles" aria-hidden="true"></i>
+          <strong>从世界物品目录拖到这里</strong>
+          <p class="forge-gear-hint">也可以在下方选择。角色背包和合集原件不会被修改。</p>
+          <div class="forge-gear-actions">
+            <select aria-label="世界物品" data-gear-target></select>
+            <button type="button" data-gear-load>载入</button>
+            <button type="button" data-gear-refresh title="刷新物品清单" aria-label="刷新物品清单"><i class="fas fa-rotate" aria-hidden="true"></i></button>
+          </div>
+        </div>
+        <div class="forge-gear-current" data-gear-current hidden>
+          <strong data-gear-name></strong>
+          <button type="button" data-gear-reload>重新读取原卡</button>
+        </div>
+      </div>
+      <div data-gear-editable>
+        <details data-gear-basics class="forge-gear-entry" open>
+          <summary>物品资料</summary>
+          <div class="forge-gear-fields">
+            <label class="forge-gear-wide">物品名称<input data-basic="name" required maxlength="180" placeholder="中文名称 English Name"></label>
+            <label>物品类型<select data-basic="subtype">
+              <option value="wondrous">奇物</option><option value="ring">戒指</option><option value="wand">魔杖</option>
+              <option value="rod">权杖</option><option value="clothing">服装</option><option value="trinket">饰品</option>
+            </select></label>
+            <label>稀有度<select data-basic="rarity">
+              <option value="common">普通</option><option value="uncommon">非普通</option><option value="rare">珍稀</option>
+              <option value="veryRare">极珍稀</option><option value="legendary">传说</option><option value="artifact">神器</option>
+            </select></label>
+            <label>重量（磅）<input data-basic="weight" type="number" min="0" step="any" required></label>
+            <label>价格（金币）<input data-basic="price" type="number" min="0" step="any" required></label>
+            <label class="forge-gear-check"><input data-basic="attunement" type="checkbox">需同调</label>
+            <label class="forge-gear-wide">物品说明<textarea data-basic="description" rows="3" placeholder="说明由谁持有、如何使用，以及需要 GM 处理的规则。"></textarea></label>
+          </div>
+        </details>
+        <details class="forge-gear-entry" data-gear-pool-panel>
+          <summary>共用充能 <span class="forge-gear-hint" data-gear-pool-summary></span></summary>
+          <label class="forge-gear-check"><input type="checkbox" data-gear-pool-enable><span data-gear-pool-label>设置物品充能</span></label>
+          <div class="forge-gear-fields" data-gear-pool hidden>
+            <label>上限<input type="number" min="1" step="1" required data-pool="max"></label>
+            <label>恢复时点<select data-pool="period">
+              <option value="">不自动恢复</option><option value="dawn">黎明</option><option value="dusk">黄昏</option>
+              <option value="day">每日</option><option value="sr">短休</option><option value="lr">长休</option>
+            </select></label>
+            <label class="forge-gear-wide" data-gear-formula>恢复量<input data-pool="formula" placeholder="留空恢复全部，或填写 1d6+1"></label>
+          </div>
+          <p class="forge-gear-hint" data-gear-pool-help></p>
+        </details>
+        <div class="forge-gear-tools">
+          <details data-gear-tool="ai">
+            <summary>AI 添加能力</summary>
+            <label>单条能力原文<textarea data-gear-rule rows="4" placeholder="如：使用一个魔法动作消耗 1 发充能……"></textarea></label>
+            <p class="forge-gear-hint">只发送这段原文。整理后加入草稿，施法或召唤的来源由你选择。调用可能产生费用。</p>
+            <div class="forge-gear-actions">
+              <button type="button" data-gear-connection>AI 连接设置</button>
+              <button type="button" data-gear-ai>整理并加入草稿</button>
+            </div>
+          </details>
+          <details data-gear-tool="library">
+            <summary>能力模板 · 世界能力库</summary>
+            <div class="forge-gear-actions">
+              <input type="search" data-gear-template-search aria-label="搜索能力" placeholder="搜索物品或生物能力">
+              <select data-gear-template-filter aria-label="按分类筛选"></select>
+              <button type="button" data-gear-refresh-library title="重新读取当前世界的能力库" aria-label="刷新能力库"><i class="fas fa-rotate" aria-hidden="true"></i></button>
+            </div>
+            <div class="forge-gear-actions">
+              <select data-gear-template aria-label="选择能力模板"></select>
+              <button type="button" data-gear-insert>加入草稿</button>
+            </div>
+            <p class="forge-gear-hint forge-localized-prose" data-gear-template-info aria-live="polite"></p>
+            <div class="forge-gear-actions">
+              <button type="button" data-gear-edit-template>编辑模板</button>
+              <button type="button" data-gear-copy-template>另存模板</button>
+              <button type="button" data-gear-remove-template>删除模板</button>
+            </div>
+            <button type="button" data-gear-migrate hidden>导入此浏览器的旧模板</button>
+            <p data-gear-library-status class="forge-gear-hint" role="status"></p>
+            <p data-gear-library-error class="forge-gear-error" role="alert" hidden></p>
+            <details class="forge-gear-advanced">
+              <summary>把能力保存到世界</summary>
+              <div class="forge-gear-fields">
+                <label class="forge-gear-wide">保存内容<select data-gear-template-source></select></label>
+                <label>模板名称<input data-gear-template-name maxlength="80" placeholder="例如 震雷"></label>
+                <label>分类（选填）<input data-gear-template-category maxlength="40" placeholder="例如 范围伤害"></label>
+              </div>
+              <p class="forge-gear-hint">存入当前世界的「Forge 能力库」合集，其他有权限的 GM 可复用。保留关联效果和充能建议，不保存整张物品卡或已用次数。</p>
+              <button type="button" data-gear-store>保存到能力库</button>
+            </details>
+          </details>
+          <details data-gear-tool="copy">
+            <summary>从其他物品复制</summary>
+            <label>来源物品<select data-gear-copy-item></select></label>
+            <div class="forge-gear-actions">
+              <select data-gear-copy-entry aria-label="来源能力或效果"></select>
+              <button type="button" data-gear-insert-copy>复制到草稿</button>
+            </div>
+          </details>
+        </div>
+        <div data-gear-form></div>
+        <label class="forge-gear-check" data-gear-copy-option hidden><input type="checkbox" data-gear-as-copy>另存为新物品，原卡保持不变</label>
+        <label data-gear-copy-label hidden>副本名称<input type="text" data-gear-copy-name required maxlength="180"></label>
+      </div>
+    </section>
+    <section class="forge-gear-review" aria-label="物品变更预览" tabindex="0">
+      <div class="forge-gear-review-header"><h2 data-gear-heading>预览</h2><span data-gear-state></span></div>
+      <div data-gear-result></div>
+      <div data-gear-before></div>
+      <details data-gear-history class="forge-gear-entry" hidden>
+        <summary>本次工作台的修改记录</summary>
+        <div data-gear-receipts></div>
+      </details>
+    </section>
+  </div>
+  <section data-gear-template-editor hidden class="forge-gear-columns" aria-label="编辑世界能力模板">
+    <section class="forge-gear-editor">
+      <h2 data-gear-edit-title>编辑模板</h2>
+      <div class="forge-gear-fields">
+        <label>模板名称<input data-gear-edit-name maxlength="80" required></label>
+        <label>分类（选填）<input data-gear-edit-category maxlength="40"></label>
+      </div>
+      <p class="forge-gear-hint">单独编辑模板，物品草稿会保留。保存后仅影响今后从库里加入的能力。</p>
+      <div data-gear-edit-form></div>
+    </section>
+    <section class="forge-gear-review">
+      <h2>共用充能建议</h2>
+      <label class="forge-gear-check"><input type="checkbox" data-gear-edit-enable>为没有充能池的物品提供建议</label>
+      <div class="forge-gear-fields" data-gear-edit-pool hidden>
+        <label>上限<input type="number" required min="1" step="1" data-gear-edit-max></label>
+        <label>恢复时点<select data-gear-edit-period></select></label>
+        <label class="forge-gear-wide" data-gear-edit-recovery>恢复量<input data-gear-edit-formula placeholder="留空恢复全部，或填写 1d6+1"></label>
+      </div>
+      <p class="forge-gear-hint">加入已有物品时，优先保留原卡的共用池。单条能力的消耗和独立次数请在左栏编辑。</p>
+      <h3>将保存在当前世界</h3>
+      <p data-gear-edit-summary></p>
+      <p class="forge-gear-hint">不支持保存链接到外部法术或生物的模板。不会修改已制作的卡片。</p>
+    </section>
+  </section>
+  <footer class="forge-action-bar forge-document-actions">
+    <div class="forge-action-bar-row" data-gear-template-actions hidden>
+      <button type="button" data-gear-template-cancel>返回物品草稿</button>
+      <button type="button" data-gear-template-save>保存模板</button>
+    </div>
+    <div class="forge-action-bar-row" data-gear-item-actions>
+      <div class="forge-action-bar-start">
+        <button type="button" data-gear-clear>清空草稿</button>
+        <button type="button" data-gear-stop hidden>停止整理</button>
+        <button type="button" data-gear-open hidden>打开物品卡</button>
+      </div>
+      <div class="forge-action-bar-end">
+        <button type="button" data-gear-preview>检查并预览</button>
+        <button type="button" data-gear-commit disabled>创建物品</button>
+      </div>
+    </div>
+    <p class="forge-card-status" data-gear-status role="status" aria-live="polite"></p>
+    <p class="forge-card-status forge-error" data-gear-error role="alert" hidden></p>
+  </footer>
+</section>

@@ -24,9 +24,9 @@ import type {
 
 export const ITEM_INTAKE_PROMPT_VERSIONS = {
   discover: 'item-intake-discover-v3',
-  extract: 'item-intake-extract-v14',
+  extract: 'item-intake-extract-v15',
   review: 'item-intake-review-v5',
-  repair: 'item-intake-repair-v13',
+  repair: 'item-intake-repair-v14',
 } as const;
 
 type ItemIntakeStage = keyof typeof ITEM_INTAKE_PROMPT_VERSIONS;
@@ -74,6 +74,9 @@ const ITEM_DAMAGE = { type: 'array', items: closedItemObject({
 const ITEM_TARGET = {
   type: { type: 'string', enum: ['creature', 'self'] }, count: ITEM_INTEGER, special: nullableItemField(ITEM_STRING),
 };
+const ITEM_AREA = nullableItemField(closedItemObject({
+  type: { type: 'string', enum: ['radius', 'sphere'] }, size: ITEM_INTEGER, units: { type: 'string', enum: ['ft'] },
+}));
 const ITEM_RANGE = nullableItemField(closedItemObject({ value: ITEM_INTEGER, units: { type: 'string', enum: ['ft', 'self'] } }));
 const ITEM_DURATION = nullableItemField(closedItemObject({
   value: ITEM_INTEGER, units: { type: 'string', enum: ['round', 'minute', 'hour'] }, concentration: { type: 'boolean' },
@@ -272,14 +275,14 @@ const ITEM_IR_SCHEMA = {
                 ...ITEM_ACTIVITY_NAME, activation: ITEM_ACTIVATION, ability: ITEM_ROLL_ABILITY, dc: ITEM_INTEGER,
                 outcome: { type: 'string', enum: ['none', 'half', 'full'] }, consumption: ITEM_INTEGER,
                 scaleMax: nullableItemField(ITEM_INTEGER), damage: ITEM_DAMAGE,
-                range: ITEM_RANGE, target: nullableItemField(closedItemObject(ITEM_TARGET)), duration: ITEM_DURATION,
+                range: ITEM_RANGE, target: nullableItemField(closedItemObject({
+                  ...ITEM_TARGET, count: { anyOf: [ITEM_INTEGER, { type: 'string', enum: [''] }] }, template: ITEM_AREA,
+                })), duration: ITEM_DURATION,
               }),
               itemAbilitySchema('utility', {
                 ...ITEM_ACTIVITY_NAME, activation: ITEM_ACTIVATION, consumption: ITEM_INTEGER,
                 trigger: nullableItemField(ITEM_STRING), range: ITEM_RANGE, duration: ITEM_DURATION,
-                target: nullableItemField(closedItemObject({ ...ITEM_TARGET, template: nullableItemField(closedItemObject({
-                  type: { type: 'string', enum: ['radius', 'sphere'] }, size: ITEM_INTEGER, units: { type: 'string', enum: ['ft'] },
-                })) })),
+                target: nullableItemField(closedItemObject({ ...ITEM_TARGET, template: ITEM_AREA })),
               }),
             ],
           },
@@ -454,7 +457,7 @@ For rare light/medium/heavy armor requiring attunement with one damage resistanc
 heal is a one-bottle potion use: name, englishName, activation (action or bonus), formula (exact basic dice or fixed amount), target (self or creature), range (feet for creature, null for self), consumption 1. If the same use can heal the drinker or be administered to one nearby creature, use target "creature" and the exact stated range, and quote both options. This mechanically represents one selected recipient, self included. One consumed bottle is the native potion lifecycle. Do not put the per-bottle limit into shared item uses, and do not equate item quantity with uses. Keep the facts about drinking and administration as source text.
 attack uses name, englishName, activation, attackType (mwak, rwak, msak, rsak), ability, toHit, exact range text, target, damage. If source requests the wielder’s Strength and proficiency, use ability "str" and toHit:null. A source-stated fixed total uses toHit and ability:null. Do not invent fixed to-hit from a character calculation. If a shield bash is one swing of the Attack action, use action and quote that clause. Write a known source ability modifier in a damage formula as @mod; keep the ability used by the roll explicit. Attack never applies push or size-dependent prone automatically.
 save uses name, englishName, activation, ability, dc, outcome (none, half, full save damage), consumption, scaleMax, damage, range, target, duration. utility uses name, englishName, activation, consumption, trigger, range, duration, target. Positive consumption needs its own cited Item uses; when the source explicitly says a feature cannot be used until next dawn, use consumption 1 and puts max 1 with dawn recoverAll on the item if there is no other pool. Encode native duration, concentration and originating area only if explicit. Preserve exact trigger as trigger (null without source trigger). Preserve forced movement, exclusion, prevention and other unsupported riders verbatim and as distinct nonblocking GM notes if the basic roll/activation can still run correctly. Never create an unconditional effect for such a rider.
-For attack and save, damage is an array of {formula,type,scaling}; scaling is null unless damage grows explicitly per extra charge (then {mode:"whole" or "half",number:<dice per added charge>}). Range is {value,units:"ft" or "self"} or null, except attack range is original text. Duration is {value,units:"round" or "minute" or "hour",concentration} or null. Target is {type:"creature" or "self",count,special} or null. Utility target additionally has template:null or {type:"radius" or "sphere",size,units:"ft"} when specifically stated. Use null for absent special wording. Set scaleMax only for explicit charge scaling with a supported total cap.
+For attack and save, damage is an array of {formula,type,scaling}; scaling is null unless damage grows explicitly per extra charge (then {mode:"whole" or "half",number:<dice per added charge>}). Range is {value,units:"ft" or "self"} or null, except attack range is original text. Duration is {value,units:"round" or "minute" or "hour",concentration} or null. Target is {type:"creature" or "self",count,special} or null. Save and utility targets additionally have template:null or {type:"radius" or "sphere",size,units:"ft"} when specifically stated. For a Save affecting all creatures in an explicit Sphere or Emanation, set target.type="creature", count="" and quote the shape and size. Use sphere for a Sphere and radius for an Emanation or aura. Keep point distance in range and the area radius in template.size. Never infer an area from range alone. For a single target use count:1 and template:null. Use null for absent special wording. Set scaleMax only for explicit charge scaling with a supported total cap.
 Required mechanical claim paths use stable ability ids, not array indexes: /item/name, /item/type, /item/uses/max when present, and /item/abilities/<ability.id> for every ability. Quotes should cover each mechanic's complete rule and its source conditions.`;
 const CHARGED_SPELL_CONTRACT = `Before drafting item.abilities, inventory every spell the item explicitly lets its wearer cast across all named sections, inline lists, bullet lists and spell-cost tables. Emit one kind:"spell" ability with a distinct ID and its exact consumption for each granted casting option. A charge pool alone models none of its casts. Read parenthesized costs, the charge-cost column and explicit shared prices; never use one spell's cost or the recovery amount for another spell. For each ability, give an exact spell-and-cost quote, plus a separate exact quote for any shared casting rule that governs it. If request.chargedSpellOptions is present, it lists source-located name/cost pairs that must each be represented, or have a blocking uncertainty if unresolved. Scan the source for other grants too. Keep any corruption, side effect or special wearer requirement in separate notes; those rules do not turn supported casts into prose-only entries. Learning a cantrip, spell examples, and spells used by somebody else are not Item casts.`;
 const ITEM_SPELL_CATALOG_CONTRACT = `For a matching request.spellCatalog entry, use its exact identifier, name and activation. If the source changes the casting time for this spell, cite that clause and use activationOverride:true. Otherwise use activationOverride:null, not false, and inherit the base level by setting level:null unless the source explicitly states a casting level. The program derives a charged upcast cap from the verified base level and the quoted row. A valid older spell is still valid. verifiedDamageVariant is a fixed damage type already checked and bound by Forge, including a dedicated copy when needed. Keep its Cast with the exact quoted price and do not report that matching variant unresolved. Report only an unverified variant with its own spell path and exact source row. Every complete spell row still needs its Cast.`;

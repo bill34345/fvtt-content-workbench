@@ -114,6 +114,8 @@
                     {{#if quote}}<details><summary>看原文片段</summary><blockquote>{{quote}}</blockquote></details>{{/if}}
                     <p>{{next}}</p>
                   </aside>{{/each}}
+                  {{#if warnings}}<aside class="forge-review-attention" role="note">{{#each warnings}}<p>{{this}}</p>{{/each}}</aside>{{/if}}
+                  {{#if configuration}}<section class="forge-review-config"><strong>活动配置</strong>{{#each configuration}}<p>{{this}}</p>{{/each}}</section>{{/if}}
                   {{#if description}}<p class="forge-localized-prose">{{description}}</p>{{/if}}
                 </details>
               {{/each}}

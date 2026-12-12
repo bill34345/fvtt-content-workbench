@@ -3,9 +3,10 @@ import { nativeProjectionForGame } from './nativeProjection';
 import { renderForgeItemPreview } from './itemPreview';
 import { ItemIconEditor } from './itemIcon';
 import { describeForgeWorldFolder } from './worldFolder';
+import { checkDuplicate } from './duplicateReview';
 import { renderItemStagePicker, selectedItemStage } from './itemStagePicker';
 import { isForgeRuntimeTargetSupported } from './mirror-core-compatibility';
-import { createForgePaneBase, type ForgePaneBinding, type ForgePaneState } from './workspacePane';
+import { confirmDiscardDraft, createForgePaneBase, type ForgePaneBinding, type ForgePaneState } from './workspacePane';
 import {
   BROWSER_MAX_CONCURRENT_ACTOR_JOBS,
   buildForgeItemRequest,
@@ -83,6 +84,8 @@ export function createForgeItemApplicationClass(environment: ForgeItemApplicatio
     private controller?: AbortController;
     private generationRevision = 0;
     private creating = false;
+    private savingSource = false;
+    private standardDirty = false;
     private readingFile = false;
     private statusMessage = '';
     private errorMessage = '';
@@ -101,7 +104,58 @@ export function createForgeItemApplicationClass(environment: ForgeItemApplicatio
     async _prepareContext() { return {}; }
 
     workspaceState(): ForgePaneState {
-      return { stage: this.created ? 'created' : this.response ? 'review' : 'input', locked: this.creating };
+      return { stage: this.created ? 'created' : this.response ? 'review' : 'input', locked: this.creating || this.savingSource };
+    }
+
+    hasStandardDraft(): boolean {
+      const root = this.element as HTMLElement | undefined;
+      return Boolean(root && (inputValue(root, 'source').trim() || inputValue(root, 'displayName').trim()));
+    }
+
+    hasUnsavedStandard(): boolean { return this.standardDirty; }
+
+    loadStandardSource(source: string, name: string, _blueprint = false, edited = false): boolean {
+      const root = this.element as HTMLElement | undefined;
+      const input = root?.querySelector<HTMLTextAreaElement>('[name="source"]');
+      if (!root || !input || this.workspaceState().locked) return false;
+      assertGm(environment.game);
+      assertExactRuntime(environment.game);
+      this.invalidateWorkspaceCandidate();
+      this.standardDirty = edited;
+      this.sourceFileName = '';
+      input.value = source;
+      const displayName = root.querySelector<HTMLInputElement>('[name="displayName"]');
+      if (displayName) displayName.value = name;
+      closeDocumentSourceEditor(root);
+      this.statusMessage = edited ? '已载入编辑副本，请核对后预览或保存。' : '已从资料库载入，请重新预览。';
+      this.renderResult(root);
+      return true;
+    }
+
+    private async saveStandardSource(root: HTMLElement): Promise<void> {
+      const save = environment.pane?.saveStandardSource;
+      const input = root.querySelector<HTMLTextAreaElement>('[name="source"]');
+      if (!save || !input?.value.trim() || this.workspaceState().locked || this.controller
+        || this.readingFile || !environment.pane?.active()) return;
+      try {
+        assertGm(environment.game);
+        assertExactRuntime(environment.game);
+        const revision = this.generationRevision;
+        const snapshot = readSnapshot(root);
+        const request = this.prepareRequest(snapshot);
+        input.value = request.source.content;
+        this.savingSource = true;
+        this.renderResult(root);
+        const name = snapshot.displayName || /^(?:名称:|#+)\s*([^\r\n]+)/mu.exec(snapshot.source)?.[1] || '未命名物品';
+        await save(request.source.content, name);
+        if (this.generationRevision === revision) this.standardDirty = false;
+        this.notify('info', '物品资料已保存到资料库。');
+      } catch (error) {
+        this.notify('error', itemMessageOf(error));
+      } finally {
+        this.savingSource = false;
+        this.renderResult((this.element as HTMLElement | undefined) ?? root);
+      }
     }
 
     invalidateWorkspaceCandidate(): boolean {
@@ -124,6 +178,7 @@ export function createForgeItemApplicationClass(environment: ForgeItemApplicatio
       if (!root) return;
       const invalidatePreview = () => {
         if (this.creating) return;
+        this.standardDirty = this.hasStandardDraft();
         this.itemIcon.reset();
         this.generationRevision += 1;
         this.controller?.abort();
@@ -149,8 +204,13 @@ export function createForgeItemApplicationClass(environment: ForgeItemApplicatio
       this.registerPageGuard();
       this.bind(root, '[data-action="generate"]', () => void this.generate(root));
       this.bind(root, '[data-action="cancel"]', () => this.cancel());
-      this.bind(root, '[data-action="clear"]', () => this.clear(root));
+      this.bind(root, '[data-action="clear"]', async () => {
+        const revision = this.generationRevision;
+        if (this.standardDirty && !await confirmDiscardDraft(foundryGlobal, '标准物品资料', '清空', message => this.notify('error', message))) return;
+        if (revision === this.generationRevision && !this.workspaceState().locked) this.clear(root);
+      });
       this.bind(root, '[data-action="create"]', () => void this.create());
+      this.bind(root, '[data-action="save-standard"]', () => void this.saveStandardSource(root));
       this.bind(root, '[data-action="open-created"]', () => void this.openCreated());
       this.renderResult(root);
     }
@@ -171,6 +231,10 @@ export function createForgeItemApplicationClass(environment: ForgeItemApplicatio
       if (this.creating) return;
       const file = input.files?.[0];
       if (!file) return;
+      input.value = '';
+      const before = this.generationRevision;
+      if (this.standardDirty && !await confirmDiscardDraft(foundryGlobal, '标准物品资料', '载入文件', message => this.notify('error', message))) return;
+      if (before !== this.generationRevision || this.workspaceState().locked) return;
       this.lastPreview = '';
       this.itemIcon.reset();
       this.generationRevision += 1;
@@ -197,7 +261,8 @@ export function createForgeItemApplicationClass(environment: ForgeItemApplicatio
         if (source) source.value = sourceText;
         closeDocumentSourceEditor(root);
         this.sourceFileName = file.name;
-        if (displayName && !displayName.value.trim()) displayName.value = sourceFileBaseName(file.name, '未命名物品');
+        if (displayName && (!displayName.value.trim() || this.standardDirty)) displayName.value = sourceFileBaseName(file.name, '未命名物品');
+        this.standardDirty = false;
         this.errorMessage = '';
         this.statusMessage = `已读取 ${file.name || '来源文件'}，请检查内容后生成预览。`;
       } catch (error) {
@@ -243,14 +308,7 @@ export function createForgeItemApplicationClass(environment: ForgeItemApplicatio
       this.controller = controller;
       try {
         this.renderResult(root);
-        const request = buildForgeItemRequest({
-          content: snapshot.source,
-          displayName: snapshot.displayName || 'Forge Item',
-          requestId: randomRequestId(),
-          fvttVersion: environment.game.version,
-          systemVersion: environment.game.system.version,
-          stageIndex: snapshot.stageIndex,
-        });
+        const request = this.prepareRequest(snapshot);
         const finalSnapshot = { ...snapshot, source: request.source.content };
         const sourceInput = root.querySelector('[name="source"]') as HTMLTextAreaElement | null;
         if (sourceInput && sourceInput.value !== finalSnapshot.source) sourceInput.value = finalSnapshot.source;
@@ -277,6 +335,17 @@ export function createForgeItemApplicationClass(environment: ForgeItemApplicatio
       }
     }
 
+    private prepareRequest(snapshot: ItemPreviewSnapshot): ForgeItemRequest {
+      return buildForgeItemRequest({
+        content: snapshot.source,
+        displayName: snapshot.displayName || 'Forge Item',
+        requestId: randomRequestId(),
+        fvttVersion: environment.game.version,
+        systemVersion: environment.game.system.version,
+        stageIndex: snapshot.stageIndex,
+      });
+    }
+
     private cancel(): void {
       if (this.creating) return;
       this.controller?.abort();
@@ -290,6 +359,7 @@ export function createForgeItemApplicationClass(environment: ForgeItemApplicatio
 
     private clear(root: HTMLElement): void {
       if (this.creating) return;
+      this.standardDirty = false;
       this.lastPreview = '';
       this.sourceFileName = '';
       this.cancel();
@@ -324,13 +394,15 @@ export function createForgeItemApplicationClass(environment: ForgeItemApplicatio
       try {
         assertGm(environment.game);
         assertExactRuntime(environment.game);
+        const icon = root.querySelector('[data-item-icon]') ? this.itemIcon.selection : undefined;
+        if (!await checkDuplicate(environment.game, foundryGlobal, { kind: 'item', response: this.response, iconPath: icon?.path })) return;
         if (!sameSnapshot(this.previewSnapshot, readSnapshot(root)) || !isItemApplyable(this.response)) {
           throw new Error('资料有改动。请重新预览物品。');
         }
         const result: ForgeItemCreateResult = await this.services.createAcceptedForgeItem({
           game: environment.game,
           response: this.response,
-          ...((root.querySelector('[data-item-icon]')) ? { icon: this.itemIcon.selection, foundry: environment.foundry ?? (globalThis as any).foundry } : {}),
+          ...(icon ? { icon, foundry: foundryGlobal } : {}),
         });
         this.created = result;
         this.errorMessage = '';
@@ -409,6 +481,11 @@ export function createForgeItemApplicationClass(environment: ForgeItemApplicatio
       if (cancel) cancel.hidden = cancel.disabled = this.creating || !this.controller;
       const clear = root.querySelector<HTMLButtonElement>('[data-action="clear"]');
       if (clear) clear.hidden = !source?.value.trim() || this.creating;
+      const save = root.querySelector<HTMLButtonElement>('[data-action="save-standard"]');
+      if (save) {
+        save.hidden = !environment.pane?.saveStandardSource;
+        save.disabled = this.workspaceState().locked || this.readingFile || Boolean(this.controller) || !source?.value.trim();
+      }
       if (source) source.disabled = this.creating || this.readingFile;
       if (displayName) displayName.disabled = this.creating;
       if (mode) mode.disabled = this.creating;

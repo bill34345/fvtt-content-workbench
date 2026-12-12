@@ -27,6 +27,11 @@ export type SpellActivity =
   | { type: 'heal'; healing: SpellRoll & { type: typeof SPELL_HEALING_TYPES[number] } }
   | { type: 'utility' };
 
+export type SpellFollowup = SpellActivity & {
+  name: string;
+  activation?: ParsedSpell['activation'];
+};
+
 export interface ParsedSpell {
   name: string;
   identifier: string;
@@ -46,6 +51,7 @@ export interface ParsedSpell {
     template?: { type: typeof SPELL_AREAS[number]; size: number; width?: number; height?: number };
   };
   activity: SpellActivity;
+  followups?: SpellFollowup[];
   description: string;
   gm?: string;
 }
