@@ -5,7 +5,7 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { FORGE_PDF_ENGINE_VERSION } from '@fvtt-json-generator/forge-browser-runtime/pdf-types';
 
 export const MODULE_ID = 'fvtt-json-forge' as const;
-export const MODULE_VERSION = '0.6.0' as const;
+export const MODULE_VERSION = '0.7.0' as const;
 export const RELEASE_TAG = `${MODULE_ID}-v${MODULE_VERSION}` as const;
 export const REPOSITORY_URL = 'https://github.com/bill34345/fvtt-content-workbench' as const;
 export const MANIFEST_URL = `https://raw.githubusercontent.com/bill34345/fvtt-content-workbench/master/foundry-modules/${MODULE_ID}/src/module.json` as const;

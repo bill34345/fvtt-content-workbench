@@ -1,6 +1,6 @@
 # FVTT JSON Forge 中文使用说明（Core 14／dnd5e 6）
 
-Foundry Setup 安装的是[公开发行版 `0.6.0`](https://github.com/bill34345/fvtt-content-workbench/releases/tag/fvtt-json-forge-v0.6.0)。本文也介绍该标签之后的主干开发功能。主干源码仍沿用 `0.6.0` 版本号，试用这些功能需从主干源码[构建本地 ZIP](#维护者构建)。
+Foundry Setup 安装的是[公开发行版 `0.7.0`](https://github.com/bill34345/fvtt-content-workbench/releases/tag/fvtt-json-forge-v0.7.0)。本版新增魔法物品工作台、世界能力库和生物能力复用。旧浏览器模板可由 GM 主动导入当前世界。
 
 新生成直接输出 Core 14.370／dnd5e 6.0.6 原生 Actor／Item，无需先连接 Foundry。Forge 允许 Core 14.368 起的 14.x 与 dnd5e 6.0.6 起的 6.x；GM、来源、绑定和实际 API 检查仍适用。旧 5.3.3 生物包可以查看、下载；有来源时可重新生成用于 6.x，没有来源则保持只读。检查或配套规则问题不丢弃已有 Actor。[兼容范围与复查方式](../../docs/acceptance/2026-11-13-native-dnd5e6.md)
 
@@ -385,7 +385,7 @@ PDF单次换行不再使明确的普通／首次豁免失败条件丢失；句�
 
 ### Foundry Setup 安装
 
-Foundry Setup 使用 [GitHub 已发布的 Forge `0.6.0` ZIP](https://github.com/bill34345/fvtt-content-workbench/releases/tag/fvtt-json-forge-v0.6.0)。试用标签之后的主干开发功能，请按[维护者构建](#维护者构建)从主干源码打包，再按下文的 [ZIP 手工安装](#zip-手工安装)步骤安装本地 ZIP。
+Foundry Setup 使用 [GitHub 已发布的 Forge `0.7.0` ZIP](https://github.com/bill34345/fvtt-content-workbench/releases/tag/fvtt-json-forge-v0.7.0)。试用标签之后的主干开发功能，请按[维护者构建](#维护者构建)从主干源码打包，再按下文的 [ZIP 手工安装](#zip-手工安装)步骤安装本地 ZIP。
 
 在 Foundry 的 Setup 页面打开 **Add-on Modules → Install Module**，把下面的 manifest URL 粘贴到 **Manifest URL**：
 
@@ -397,7 +397,7 @@ https://raw.githubusercontent.com/bill34345/fvtt-content-workbench/master/foundr
 
 ### ZIP 手工安装
 
-可从 [Forge `0.6.0` Release](https://github.com/bill34345/fvtt-content-workbench/releases/tag/fvtt-json-forge-v0.6.0) 下载历史 ZIP 和 `SHA256SUMS.txt`，也可使用本地构建的 `foundry-modules/fvtt-json-forge/dist/release/fvtt-json-forge-0.6.0.zip` 与同目录的校验文件。先核对所选 ZIP 的 SHA-256，再停止 Foundry 并解压为：
+可从 [Forge `0.7.0` Release](https://github.com/bill34345/fvtt-content-workbench/releases/tag/fvtt-json-forge-v0.7.0) 下载 ZIP 和 `SHA256SUMS.txt`，也可使用本地构建的 `foundry-modules/fvtt-json-forge/dist/release/fvtt-json-forge-0.7.0.zip` 与同目录的校验文件。先核对所选 ZIP 的 SHA-256，再停止 Foundry 并解压为：
 
 ```text
 <Foundry Data>/Data/modules/fvtt-json-forge/module.json
@@ -647,7 +647,7 @@ bun run verify-release:fvtt-json-forge
 
 发行输出位于 `foundry-modules/fvtt-json-forge/dist/release/`：
 
-- `fvtt-json-forge-0.6.0.zip`
+- `fvtt-json-forge-0.7.0.zip`
 - `fvtt-json-forge-module.json`
 - `SHA256SUMS.txt`
 

@@ -5,14 +5,14 @@
     "note": "核对 Web Item 作业沿用现有入口和锁定生成目标，新增物品类型随共享 Item workflow。"
   },
   "markdown-convert": {
-    "fingerprint": "92ef9763681f789fb6fc3933a7a76d4b96fee679824266bde1e85f820eb0d473",
+    "fingerprint": "97a751948b5ef8ec4873b40d683a6cf7eaabdfe3ebc8b1ffba37772ba1b15f3a",
     "reviewedOn": "2026-12-12",
-    "note": "核对范围豁免的明确自身起点和模板尺寸分开生成，保留单体、未声明起点及其他活动的原逻辑。"
+    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
   },
   "monster-intake": {
-    "fingerprint": "b9fa67e4cf3721fbcecf1bd0f0e3e3da828b74f2e691a07274007d81370acdf0",
+    "fingerprint": "da61cb0a60ac6224278a3388e35f966b8a456ea673b5ca6f136f23ba4284cb97",
     "reviewedOn": "2026-12-12",
-    "note": "对照生物提取与本批同包改动。物品的充能、范围豁免、专用提示词调整不用于生物，生物输入与产物交付边界不变。"
+    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
   },
   "item-intake": {
     "fingerprint": "d67898c837a7a178d8f2d021919d7430bc792197915c20e81604910b1852ca53",
@@ -30,44 +30,44 @@
     "note": "已对照文档规则：仅报告/元数据显示改变且原MD、顺序、候选及下游行为有未变证据时缩小验收；正文或消费变化/证据不足仍核完整来源链。"
   },
   "vault-sync": {
-    "fingerprint": "3a798cfbadf09090f7b0cd892446bbe824be18443363d395a5628e4f9be0884c",
-    "reviewedOn": "2026-12-11",
-    "note": "根 README 只把旧模组矩阵链接改为归档说明。资料库同步的输入识别、覆盖限制和产物说明仍适用。"
+    "fingerprint": "08d66a176fe05266af3a3021ff89a821a2d57652fc6582f4927a9bb46cfd4648",
+    "reviewedOn": "2026-12-12",
+    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
   },
   "goddessfantasy-crawl": {
-    "fingerprint": "126852943489807a720a5e4ed541e8eb72b8b2a85732a9f962024c6f787992eb",
-    "reviewedOn": "2026-12-11",
-    "note": "根 README 只调整已归档的模组证据链接。论坛记录采集和转纯文本的命令及结果仍适用。"
+    "fingerprint": "530ed672a369c95031e3a373e257ec0bb658026dd314239183b001b1f10d2af7",
+    "reviewedOn": "2026-12-12",
+    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
   },
   "artwork-icons": {
-    "fingerprint": "a7b3f180eb4d2d870b9b02b6e04636a029b79e1a98f7b4cba6d4611664aed74e",
-    "reviewedOn": "2026-12-11",
-    "note": "核对根 README 的归档说明，图标生成、人工复核命令和安全模式限制仍适用。"
+    "fingerprint": "4374984972e4721df37fa0d7ee8120ac35f4479a46ecada7793fa91290a4077b",
+    "reviewedOn": "2026-12-12",
+    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
   },
   "legacy-text": {
-    "fingerprint": "4e0d2819f6872296e4ec1fbd0049d9373668dab547779f17f715a72522c904d3",
-    "reviewedOn": "2026-12-11",
-    "note": "核对根 README 的归档说明。纯文本及物品导入的入口、命令和兼容边界仍适用。"
+    "fingerprint": "b23a8ac86fdb2ea7f2e660df4c6f398a364555963d999423fdef6b5a97f48612",
+    "reviewedOn": "2026-12-12",
+    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
   },
   "json-translation": {
-    "fingerprint": "589394b4546446173596c31dd0caa6b6c3acf5e196e8b48e5901d958d4ad9d82",
-    "reviewedOn": "2026-12-11",
-    "note": "核对根 README 的归档说明。JSON 定向翻译入口和人工核对要求仍适用。"
+    "fingerprint": "f96038cdbb90e44d6c7129eaceafd046f60ae82ec2e44dd708753a51d30d3a94",
+    "reviewedOn": "2026-12-12",
+    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
   },
   "verification-development": {
-    "fingerprint": "0e7b421a5436d09721ce996fa4c92c95f008a15f68077415f945996c946a1ca5",
+    "fingerprint": "0eb66315542617e1bf36e59287ed03f687d8ed5153c68bc51bafe8a5caf12ab0",
     "reviewedOn": "2026-12-12",
-    "note": "核对新增生物能力库与范围的五文件测试入口，覆盖模板编辑、跨类型映射、NPC 只读提取与原生起点字段。"
+    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
   },
   "human-encounter-intake": {
-    "fingerprint": "9176170ce572759bbf4d89176393258358afc872519d755c8d98b6ab65faa408",
+    "fingerprint": "ee0aadd047167482a22c27b78d8304764cc99d67e7d6717042a82f8db87caaf5",
     "reviewedOn": "2026-12-12",
-    "note": "核对蓝图和范围豁免扩展。改动未新增生物与召唤物的输入、配套控制或导入步骤，原文与实际活动仍需分别核对。"
+    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
   },
   "version-selection": {
-    "fingerprint": "6d94874c4b77f9ecfbfefc969f58bcb2718e2e07cf32f20fbea24e5b08d4b1c5",
-    "reviewedOn": "2026-12-11",
-    "note": "对照公开矩阵核对 v12、v13、v14 投影、效果模式及历史运行证据的版本边界。"
+    "fingerprint": "54c572afe6d96d4db09174de44a32fb623bc33017c38b0f8b4c01c13c5514884",
+    "reviewedOn": "2026-12-12",
+    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
   },
   "legacy-next-test-inputs": {
     "fingerprint": "54aca62909ef1499fc9e496c57857e6c9880dea944e07e087b40122f414bb1af",
@@ -85,9 +85,9 @@
     "note": "核对八条保留的补丁命令。已迁出的补丁细节走维护仓说明，历史实测结果保留在公开评审。"
   },
   "fvtt-blood-hunter-2024": {
-    "fingerprint": "768960592472ffcd967c96e33378c4e12d6bdd34f7e73a30bf9ae0d85afbd497",
-    "reviewedOn": "2026-12-11",
-    "note": "根 README 的变化限于旧模组矩阵归档标注。血猎手包的说明、代表用例和版本边界仍适用。"
+    "fingerprint": "a8ce2c463446f61a246e3bba2c8dd758ca9d8f85ad1c0cf9da5b31d769e9dc08",
+    "reviewedOn": "2026-12-12",
+    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
   },
   "fvtt-homebrew-species": {
     "fingerprint": "a796387f5a97ae1f97ff6c2acacef66693cd67c5119e9ce057efab12c45ac702",
@@ -100,9 +100,9 @@
     "note": "对照伤势所有权与 6.1.1 验收，核对 TAH 层数、效果读回和样本范围。三篇仍可在仓库阅读的历史调研退出离线嵌入。"
   },
   "fvtt-json-forge": {
-    "fingerprint": "725eb5fccf74a6f9cc2477e355b92ea65b93d0c5c5bfa1e365d6ad4f50bc794b",
+    "fingerprint": "8ebc27103d2dad552baf8296633df620a2fee3a3b533bd9833ce0cfebad5cecd",
     "reviewedOn": "2026-12-12",
-    "note": "核对生物手工蓝图的世界能力库、单项与整组保存、世界 NPC 提取、范围与起点、跨物品双向复用限制和重新预览要求。"
+    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
   },
   "monster-spell-resolver": {
     "fingerprint": "6c391c4244597e8731bc656ac2003e0da78553c3cb16126b6dfeac1f37333787",

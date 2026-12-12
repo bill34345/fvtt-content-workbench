@@ -2,10 +2,10 @@
   "id": "fvtt-json-forge",
   "title": "FVTT JSON Forge",
   "description": "Unified GM creature blueprint, source and AI workbench with readable previews, reviewed Actor/Item creation and explicit encounter startup.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "url": "https://github.com/bill34345/fvtt-content-workbench/tree/master/foundry-modules/fvtt-json-forge",
   "manifest": "https://raw.githubusercontent.com/bill34345/fvtt-content-workbench/master/foundry-modules/fvtt-json-forge/src/module.json",
-  "download": "https://github.com/bill34345/fvtt-content-workbench/releases/download/fvtt-json-forge-v0.6.0/fvtt-json-forge-0.6.0.zip",
+  "download": "https://github.com/bill34345/fvtt-content-workbench/releases/download/fvtt-json-forge-v0.7.0/fvtt-json-forge-0.7.0.zip",
   "compatibility": {
     "minimum": "14.368",
     "verified": "14.370",

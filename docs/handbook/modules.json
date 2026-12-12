@@ -127,7 +127,7 @@
     "summary": "在 Foundry 中生成生物、物品和法术，手工制作魔法物品，或给已有物品添加能力。",
     "when": "需要从规则原文制作卡片、手工配置魔法物品，或在已有物品上核对修改时使用。",
     "requires": [
-      "Forge0.6.0默认直接生成Core14.370／dnd5e6.0.6原生数据，离线workflow与CLI/Web同源；可选nativeProjection只做接收规范化与读回。Core14／dnd5e6在已有下限后开放后续运行版本，旧代表接受保留原环境。",
+      "Forge0.7.0默认直接生成Core14.370／dnd5e6.0.6原生数据，离线workflow与CLI/Web同源；可选nativeProjection只做接收规范化与读回。Core14／dnd5e6在已有下限后开放后续运行版本，旧代表接受保留原环境。",
       "创建前绑定实际Core／系统、GM和来源／产物身份。新默认生成目标、真实接收环境与已验范围分别核对。",
       "GM",
       "规范来源、原始文本或手工填写的生物蓝图；蓝图/标准资料无需AI",
@@ -138,7 +138,7 @@
     "steps": [
       {
         "title": "在 Foundry Setup 安装 Forge",
-        "text": "在 Add-on Modules → Install Module 粘贴 Manifest URL，安装后在目标世界启用 FVTT JSON Forge。Foundry 内容工作台的公开安装入口下载已发布的 0.6.0 ZIP。试用发布标签之后的主干功能需要从源码构建本地 ZIP。",
+        "text": "在 Add-on Modules → Install Module 粘贴 Manifest URL，安装后在目标世界启用 FVTT JSON Forge。Foundry 内容工作台的公开安装入口下载已发布的 0.7.0 ZIP。0.7.0 包含生物和物品共用的世界能力库。",
         "command": "https://raw.githubusercontent.com/bill34345/fvtt-content-workbench/master/foundry-modules/fvtt-json-forge/src/module.json"
       },
       {

@@ -104,7 +104,7 @@
     },
     "foundry-modules/fvtt-json-forge": {
       "name": "@fvtt-json-generator/fvtt-json-forge",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "dependencies": {
         "@fvtt-json-generator/assets-icons": "workspace:*",
         "@fvtt-json-generator/contracts": "workspace:*",
