@@ -5,24 +5,24 @@
     "note": "核对 Web Item 作业沿用现有入口和锁定生成目标，新增物品类型随共享 Item workflow。"
   },
   "markdown-convert": {
-    "fingerprint": "97a751948b5ef8ec4873b40d683a6cf7eaabdfe3ebc8b1ffba37772ba1b15f3a",
-    "reviewedOn": "2026-12-12",
-    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
+    "fingerprint": "f288c2b703c65b93b7ff2cd98c5db6095da325220a4b1061d5450bccd47ee1c9",
+    "reviewedOn": "2026-12-20",
+    "note": "已对照主活动充能与后续豁免的消耗核对，转换入口和旧格式保持不变。"
   },
   "monster-intake": {
-    "fingerprint": "da61cb0a60ac6224278a3388e35f966b8a456ea673b5ca6f136f23ba4284cb97",
-    "reviewedOn": "2026-12-12",
-    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
+    "fingerprint": "b3a5f4eb0d558b7707840f577c43911a5b282afcad42a8b5e8d36d4012053a5c",
+    "reviewedOn": "2026-12-19",
+    "note": "已对照实现与 30001 实机结果：v14 生物生成移除无效 skills.value、补全 identifier 与固定 AC 公式（可叠加掩护/临时加值）、恢复攻击目标数量与反应触发条件、纯被动特质不再生成空 utility 按钮、清理重复 chatFlavor 与通用 GM 模板提示、预览区展示能力自动度分类与手动状态说明；入口、版本边界与安全限制不变"
   },
   "item-intake": {
-    "fingerprint": "d67898c837a7a178d8f2d021919d7430bc792197915c20e81604910b1852ca53",
-    "reviewedOn": "2026-12-12",
-    "note": "核对物品提取与证据验证，更新共用充能的完整或部分恢复、单体及范围豁免、选点距离、模板形状、半径与受影响生物的检查。"
+    "fingerprint": "c7f15b12d9245cb81adbb45a630aecf53c811a9ee1559e16ca6fc6cba45cfa47",
+    "reviewedOn": "2026-12-19",
+    "note": "仅因共享 generation/workflows/intake-ai/assets-icons 包触发 watch，已核对独立物品、种族、资料库同步与翻译入口及限制均未变化"
   },
   "species-intake": {
-    "fingerprint": "a86788f3d4ff8d13715f5f5d9bd280d0b17b54470e5c9ec5be881b0c29086537",
-    "reviewedOn": "2026-12-12",
-    "note": "核对种族入口及共享包。充能恢复和范围校验改动限定在物品提取、证据和渲染，种族来源、审查记录与累计构建不变。"
+    "fingerprint": "337d65225952131df312aa335bd3a0739d25828f027f295a9347a3b09c52a8f5",
+    "reviewedOn": "2026-12-19",
+    "note": "仅因共享 generation/workflows/intake-ai/assets-icons 包触发 watch，已核对独立物品、种族、资料库同步与翻译入口及限制均未变化"
   },
   "document-extraction": {
     "fingerprint": "1fadc1f19a0a8346a15306bb247d90ae4b2bbaf709177747d8aded524ec25bcc",
@@ -30,9 +30,9 @@
     "note": "已对照文档规则：仅报告/元数据显示改变且原MD、顺序、候选及下游行为有未变证据时缩小验收；正文或消费变化/证据不足仍核完整来源链。"
   },
   "vault-sync": {
-    "fingerprint": "08d66a176fe05266af3a3021ff89a821a2d57652fc6582f4927a9bb46cfd4648",
-    "reviewedOn": "2026-12-12",
-    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
+    "fingerprint": "32cf96d31aab89b80d43c7735d04bcbef8b226f023e0ea0eb0d38791ca515661",
+    "reviewedOn": "2026-12-19",
+    "note": "仅因共享 generation/workflows/intake-ai/assets-icons 包触发 watch，已核对独立物品、种族、资料库同步与翻译入口及限制均未变化"
   },
   "goddessfantasy-crawl": {
     "fingerprint": "530ed672a369c95031e3a373e257ec0bb658026dd314239183b001b1f10d2af7",
@@ -40,9 +40,9 @@
     "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
   },
   "artwork-icons": {
-    "fingerprint": "4374984972e4721df37fa0d7ee8120ac35f4479a46ecada7793fa91290a4077b",
-    "reviewedOn": "2026-12-12",
-    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
+    "fingerprint": "4ec888e52197c6e4833fb8bedef4e552bb7d94775319c7e77742442cb6433b8d",
+    "reviewedOn": "2026-12-19",
+    "note": "已核对语义选图更新：近战徒手/武器攻击不再误选远程箭矢图标，防护/格挡类反应优先匹配盾牌图标；icon-mode 开关与审阅入口不变"
   },
   "legacy-text": {
     "fingerprint": "b23a8ac86fdb2ea7f2e660df4c6f398a364555963d999423fdef6b5a97f48612",
@@ -50,19 +50,19 @@
     "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
   },
   "json-translation": {
-    "fingerprint": "f96038cdbb90e44d6c7129eaceafd046f60ae82ec2e44dd708753a51d30d3a94",
-    "reviewedOn": "2026-12-12",
-    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
+    "fingerprint": "0c9523250d418ffcf1cc1c7afa768fdf3b0e95670ef22749958c95a0f2f1d099",
+    "reviewedOn": "2026-12-19",
+    "note": "仅因共享 generation/workflows/intake-ai/assets-icons 包触发 watch，已核对独立物品、种族、资料库同步与翻译入口及限制均未变化"
   },
   "verification-development": {
-    "fingerprint": "0eb66315542617e1bf36e59287ed03f687d8ed5153c68bc51bafe8a5caf12ab0",
-    "reviewedOn": "2026-12-12",
-    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
+    "fingerprint": "1bd30bbf576ee302cca4b28bc846487ea93331b4f0b86ab67f29fd4e524a6248",
+    "reviewedOn": "2026-12-19",
+    "note": "已核对验证器更新：新增生物投影静态/语义核对与双语显示名检查；CLI 验收命令与门禁边界不变"
   },
   "human-encounter-intake": {
-    "fingerprint": "ee0aadd047167482a22c27b78d8304764cc99d67e7d6717042a82f8db87caaf5",
-    "reviewedOn": "2026-12-12",
-    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
+    "fingerprint": "f6e5e3a5a26c6ca04543384d62ac8573090c78ac6ad25f213122ef30b2cc504a",
+    "reviewedOn": "2026-12-19",
+    "note": "已对照实现与 30001 实机结果：v14 生物生成移除无效 skills.value、补全 identifier 与固定 AC 公式（可叠加掩护/临时加值）、恢复攻击目标数量与反应触发条件、纯被动特质不再生成空 utility 按钮、清理重复 chatFlavor 与通用 GM 模板提示、预览区展示能力自动度分类与手动状态说明；入口、版本边界与安全限制不变"
   },
   "version-selection": {
     "fingerprint": "54c572afe6d96d4db09174de44a32fb623bc33017c38b0f8b4c01c13c5514884",
@@ -100,9 +100,9 @@
     "note": "对照伤势所有权与 6.1.1 验收，核对 TAH 层数、效果读回和样本范围。三篇仍可在仓库阅读的历史调研退出离线嵌入。"
   },
   "fvtt-json-forge": {
-    "fingerprint": "8ebc27103d2dad552baf8296633df620a2fee3a3b533bd9833ce0cfebad5cecd",
-    "reviewedOn": "2026-12-12",
-    "note": "核对 Forge 0.7.0 安装清单、下载地址及兼容矩阵。共享 README 与版本说明仅调整 Forge 发布信息，其他工具的命令、输入输出及限制未变。"
+    "fingerprint": "7d2e35ba27d553b660dc68c43bab5c330c4c06048dcdac55c32ae7fde33923bc",
+    "reviewedOn": "2026-12-20",
+    "note": "已对照聊天卡、官方效应和战斗处理入口，核对目标切换、单次施加/解除、伤害独立以及浴血附效的归属。"
   },
   "monster-spell-resolver": {
     "fingerprint": "6c391c4244597e8731bc656ac2003e0da78553c3cb16126b6dfeac1f37333787",

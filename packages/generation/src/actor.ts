@@ -1,5 +1,5 @@
 import { displayName } from '@fvtt-json-generator/models/display-name';
-import {hasSourceCandidateFindings,sourceOperationTargetType,sourceOperationTargetCount,sourceOperationSelfTarget,sourceOperationSelfArea,isNeutralSourceAttack,sourceActorNameMatches,sourceAttackDamageModes} from '@fvtt-json-generator/models/source-operations';
+import {hasSourceCandidateFindings,sourceOperationTargetType,sourceOperationTargetCount,sourceOperationTrigger,sourceOperationSelfTarget,sourceOperationSelfArea,isNeutralSourceAttack,sourceActorNameMatches,sourceAttackDamageModes} from '@fvtt-json-generator/models/source-operations';
 import {generateGmAttackActivities,sourceAttackActivityRange} from './gm-attack-activities';
 import {applySourceAttackDamageModes} from './source-attack-modes';
 import { ActionParser } from '@fvtt-json-generator/parser/action';
@@ -15,6 +15,7 @@ import { composeSourceTextPresentation, decodeSourceTextPresentation } from '@fv
 import {SOURCE_NATIVE_FAILURE_LABELS} from '@fvtt-json-generator/models/source-rule-facts';
 import { spellsMapper } from './spellsMapper';
 import { i18n } from '@fvtt-json-generator/parser/i18n';
+import { finishCreatureCard, formatCreatureRule } from './creature-rule-display';
 import { EffectProfileApplier, type EffectProfile } from './effectProfileApplier';
 import {
   ActorSpellManifestError,
@@ -129,6 +130,7 @@ import {
   type GenerationResources,
 } from './resources';
 import { createStableDocumentId } from './stableId';
+import { assignNpcIdentifiers } from './actor-identifiers';
 import {nativeAreaShape} from '@fvtt-json-generator/models/source-operations';
 import { applyActorResourceSemantics } from './actor-resource-semantics';
 import { applyActorBehaviorSemantics } from './actor-behavior-semantics';
@@ -235,6 +237,7 @@ export class ActorGenerator {
   private rulePresentationSource?: string;
   private rulePresentationActorNormalizer?: (actor: any) => any;
   private consumedRuleActions: ConsumedRuleAction[] = [];
+  private readonly passiveTraits = new WeakSet<object>();
   private biographyRuleFacts: SourceRuleFact[] = [];
   private deferRulePresentation = false;
 
@@ -339,7 +342,12 @@ export class ActorGenerator {
         if (this.isV14()) {
           actor.system.attributes.ac = parsed.attributes.ac.calc === 'natural'
             ? { calcs: ['natural'], flat: parsed.attributes.ac.value, formulas: [], override: null }
-            : { calcs: ['unarmored', 'armored'], formulas: [], override: parsed.attributes.ac.value };
+            // Schema-derived (dnd5e 6 AttributesFields.prepareArmorClass): an override
+            // skips bonuses and cover. Use only the source base, even below 10 + Dex.
+            : {
+                calcs: [], flat: parsed.attributes.ac.value, override: null,
+                formulas: [{ formula: '@attributes.ac.flat', label: 'AC', armored: null, shielded: null }],
+              };
         } else {
           actor.system.attributes.ac.flat = parsed.attributes.ac.value;
           actor.system.attributes.ac.calc = parsed.attributes.ac.calc;
@@ -470,6 +478,10 @@ export class ActorGenerator {
     if (parsed.skills) {
       // Map "ste": 1 -> system.skills.ste.value = 1
       for (const [key, val] of Object.entries(parsed.skills)) {
+        if (this.isV14() && (key === 'value' || Object.hasOwn(Object.prototype, key))) {
+          recordProjectionIssue(actor, 'skills.' + key, val, '未识别的技能，未加入角色技能列表。');
+          continue;
+        }
         if (!actor.system.skills[key]) {
           actor.system.skills[key] = {
             value: 0,
@@ -484,7 +496,7 @@ export class ActorGenerator {
 
     if (parsed.skillBonuses) {
       for (const [key, bonus] of Object.entries(parsed.skillBonuses)) {
-        if (actor.system.skills[key]) {
+        if (Object.hasOwn(actor.system.skills, key) && actor.system.skills[key]) {
           if (this.isV14()) actor.system.skills[key].roll = { bonus: this.formatSignedBonus(bonus) };
           else actor.system.skills[key].bonuses.check = this.formatSignedBonus(bonus);
         }
@@ -511,7 +523,7 @@ export class ActorGenerator {
 
     if (parsed.skillPassives) {
       for (const [key, targetPassive] of Object.entries(parsed.skillPassives)) {
-        if (!actor.system.skills[key] || !Number.isFinite(targetPassive)) {
+        if (!Object.hasOwn(actor.system.skills, key) || !actor.system.skills[key] || !Number.isFinite(targetPassive)) {
           continue;
         }
 
@@ -622,8 +634,12 @@ export class ActorGenerator {
     if (this.isV14() && this.effectProfile === 'core') enforceCoreConditionLifecycles(actor, new Map(this.consumedRuleActions.map(entry => [entry.itemIndex, entry.sourceStructured?.describe ?? entry.action.desc ?? ''])));
     this.effectProfileApplier.apply(actor, this.effectProfile);
 
+    if (this.isV14()) {
+      for (const item of actor.items) finishCreatureCard(item, this.passiveTraits.has(item));
+    }
     this.applyTokenSize(actor);
     applyActorTargetMetadata(actor, this.fvttVersion);
+    if (this.isV14()) assignNpcIdentifiers(actor);
     try{this.iconResolver?.resolveActor(actor);}catch(error){recordProjectionIssue(actor,'icons',null,error);}
     try{assertPortableActorHasNoTargetWorldIdentifiers(actor);}catch(error){recordProjectionIssue(actor,'spellManifest',parsed.spellManifest,error);}
 
@@ -866,6 +882,9 @@ export class ActorGenerator {
 
     const skills = actor.system?.skills;
     if (skills && typeof skills === 'object') {
+      // Schema-derived: the legacy template's skills.value is collection
+      // metadata, not a skill. dnd5e 6 would turn it into an extra skill.
+      if (this.isV14()) delete skills.value;
       for (const skill of Object.values(skills) as any[]) {
         if (skill && typeof skill === 'object') {
           skill.value = 0;
@@ -941,6 +960,7 @@ export class ActorGenerator {
       const activities = this.activityGenerator.generate(actionData, activityContext);
       
       const item = this.createItemFromAction(actionData, activities, isPassive ? '' : activationType);
+      if (isPassive) this.passiveTraits.add(item);
       this.consumedRuleActions.push({
         logicalPath: 'legacy/' + activationType + '/' + items.length,
         itemIndex: items.length, action: actionData,
@@ -983,6 +1003,11 @@ export class ActorGenerator {
           `structuredActions/${key}/${index}/${action.name}`,
           sectionOverride,
         );
+        if (activationType === 'passive' && !action.activation?.explicit && !action.spellcastingFeatureKey
+          && !action.sourceOperations?.length && !action.actorResource
+          && action.executionMode !== 'native-with-gm') {
+          for (const item of items.slice(itemStart)) this.passiveTraits.add(item);
+        }
         if(this.isV14()&&action.actorResource==='legres')for(const item of items.slice(itemStart))this.bindLegendaryResistanceResource(item);
         if(hasSourceCandidateFindings(action.candidateReview)&&this.reviewDelivery==='document'){
           for(const item of items.slice(itemStart)){
@@ -1054,10 +1079,10 @@ export class ActorGenerator {
       this.appendSingleStructuredAction(items, safe, activationType, activityContext, logicalPath, sectionOverride);
       const item = items.at(-1)!;
       item.name = displayName(action.name, action.englishName);
-      item.system.description = { value: formatLiteralHtml(action.describe ?? ''), chat: '' };
+      item.system.description = { value: this.isV14() ? formatCreatureRule(action.describe ?? '') : formatLiteralHtml(action.describe ?? ''), chat: '' };
       for (const activity of Object.values(item.system.activities ?? {}) as any[]) {
         if (!activity.name) activity.name = item.name;
-        activity.description = { chatFlavor: formatLiteralHtml(action.describe ?? '') };
+        activity.description = { chatFlavor: this.isV14() ? '' : formatLiteralHtml(action.describe ?? '') };
       }
       if(embedded.length)attachEmbeddedEffectsExt(item,templates);
       else if (!action.descriptionOnly) this.attachConditionTemplates(item,inferredAppliedConditions(action.describe??''),action.describe??'',logicalPath+'/literal-conditions');
@@ -1074,7 +1099,7 @@ export class ActorGenerator {
         helper.effects = [];
         if (base?.range) helper.range = structuredClone(base.range);
         if (base?.target) helper.target = structuredClone(base.target);
-        helper.description = { chatFlavor: formatLiteralHtml([part.condition, action.describe].filter(Boolean).join('\n\n')) };
+        helper.description = { chatFlavor: formatLiteralHtml(this.isV14() ? part.condition : [part.condition, action.describe].filter(Boolean).join('\n\n')) };
         helper.flags = { fvttJsonGenerator: { literalDamage: { version: 1, partIndex: index, part: structuredClone(part) } } };
         item.system.activities[helper._id] = helper;
       }
@@ -1091,8 +1116,10 @@ export class ActorGenerator {
             ...(effect.escapeDc !== undefined ? { escapeDc: effect.escapeDc } : {}),
             ...(effect.duration !== undefined ? { duration: effect.duration } : {}),
             ...(effect.staged !== undefined ? { staged: effect.staged } : {}) }))) };
-        item.system.description.value += note;
-        for (const activity of Object.values(item.system.activities ?? {}) as any[]) activity.description.chatFlavor += note;
+        if (!this.isV14()) {
+          item.system.description.value += note;
+          for (const activity of Object.values(item.system.activities ?? {}) as any[]) activity.description.chatFlavor += note;
+        }
       }
       // Retain the sanitized consumed record: later lifecycle and presentation
       // passes must not turn the restored display prose back into mechanics.
@@ -1109,7 +1136,9 @@ export class ActorGenerator {
         const ordinary=parts.filter(part=>!deferred.some(entry=>entry.part===part));
         return[{...op,damage:ordinary.length?ordinary:undefined},...deferred.map(({part,index})=>({
           id:uniqueOperationId(op.id+'-damage-'+(index+1)),name:op.name+'（GM'+(part.relationship==='replacement'?'替代':'条件')+'伤害 '+(index+1)+'）',
-          type:'damage' as const,relationship:part.relationship==='replacement'?'alternative' as const:'follow-up' as const,
+          // Source-derived: a replacement damage part is rolled after the
+          // attack/save, never a second independent use of its parent.
+          type:'damage' as const,relationship:'follow-up' as const,
           condition:part.condition??op.condition??'GM依完整原文选择此伤害',sourceText:op.sourceText,damage:[part],
           proof:{damage:typeof op.proof.damage?.[index]==='string'?[op.proof.damage[index]!]:[]},
           ...(op.range!==undefined?{range:op.range}:op.attack?.range!==undefined?{range:op.attack.range}:op.attack?.reach!==undefined?{range:op.attack.reach}:{}),
@@ -1119,7 +1148,7 @@ export class ActorGenerator {
       const source=action.describe??'';
       const extra=(type:'attack'|'save'|'damage'|'heal',fields:Record<string,unknown>)=>operations.push({id:uniqueOperationId('flat-'+type),name:action.name,type,relationship:operations.length?'follow-up':'primary',sourceText:source,proof:{},...fields} as typeof operations[number]);
       if(action.attackType&&action.toHit!==undefined&&!operations.some(op=>op.attack&&op.attack.type===action.attackType&&op.attack.toHit===action.toHit))extra('attack',{attack:{type:action.attackType,toHit:action.toHit},damage:action.damage??[]});
-      if(action.DC!==undefined&&action.ability&&!operations.some(op=>op.save&&op.save.dc===action.DC&&op.save.abilities.some(ability=>ability===action.ability)))extra('save',{save:{dc:action.DC,abilities:[action.ability],choice:'single',outcome:action.saveOutcome??'none'}});
+      if(action.DC!==undefined&&action.ability&&!operations.some(op=>op.save&&op.save.dc===action.DC&&op.save.abilities.some(ability=>ability===action.ability)))extra('save',{...(action.saveCondition?{condition:action.saveCondition}:{}),save:{dc:action.DC,abilities:[action.ability],choice:'single',outcome:action.saveOutcome??'none'}});
       if(action.healing&&!operations.some(op=>JSON.stringify(op.healing)===JSON.stringify(action.healing)))extra('heal',{healing:{...action.healing,target:action.healing.target??{type:'any',special:'GM：治疗目标未提供，请按完整原文确认对象、数量与范围。'}}});
       const additional=(action.damage??[]).filter(part=>!operations.some(op=>op.damage?.some(existing=>existing.formula.replace(/\s+/gu,'').toLowerCase()===part.formula.replace(/\s+/gu,'').toLowerCase()&&(mapDamageType(existing.type)||existing.type)===(mapDamageType(part.type)||part.type))));
       if(additional.length)extra('damage',{damage:additional.map(part=>({...part,relationship:'additional'}))});
@@ -1156,7 +1185,7 @@ export class ActorGenerator {
           const followUp=op.relationship==='follow-up'||role==='damage';
           const modeLabel=attackMode==='melee'?'近战':attackMode==='ranged'?`远程 ${op.attack!.range}${op.attack!.longRange!==undefined?'/'+op.attack!.longRange:''} 尺`:'';
           activity.name=op.name+(gmAttack?(role==='damage'?'（命中后伤害）':`（${modeLabel?modeLabel+' · ':''}GM攻击检定）`):'');
-          const condition=[contextText,op.condition,sourceText].filter(Boolean).join('\n');
+          const condition = sourceOperationTrigger(sourceText, op, action.sourceContext ?? [], action.activation?.condition);
           activity.activation=followUp?{type:'special',value:null,override:true,condition}:{...base.activation,condition};
           activity.consumption=followUp?{targets:[],spellSlot:false,scaling:{allowed:false,max:''}}:structuredClone(base.consumption??{targets:[],spellSlot:false,scaling:{allowed:false,max:''}});
           if((action.uses||action.recharge)&&!followUp)activity.consumption={targets:[{type:'itemUses',target:'',value:'1',scaling:{mode:'',formula:''}}],spellSlot:false,scaling:{allowed:false,max:''}};
@@ -1190,13 +1219,23 @@ export class ActorGenerator {
           if(neutral)activity.target={override:true,prompt:true,template:{type:'',units:'ft'},affects:{count:'',type:recipientType,choice:false,special:op.targetSpecial??''}};
           if(op.targetSpecial){activity.target??={override:true,prompt:true,template:{type:'',units:'ft'},affects:{count:'',type:recipientType,choice:false,special:''}};activity.target.affects.type=recipientType;activity.target.affects.special=op.targetSpecial;activity.target.override=true;}
           if(!op.healing&&!op.proof.upgrade&&activity.target?.affects)activity.target.affects.count=sourceOperationTargetCount(sourceText,op)??'';
+          // Source-derived: a structured primary attack may be lowered to a
+          // source operation when the weapon/spell class was left open. The
+          // typed recipient stays on the attack, not on a subsequent save.
+          if (op.relationship === 'primary' && op.attack && !op.aoe && !op.proof.upgrade && !op.targetSpecial) {
+            if (action.target && base.target?.affects) activity.target.affects = structuredClone(base.target.affects);
+            if (action.targetSpecial && !activity.target.affects.special) activity.target.affects.special = action.targetSpecial;
+          }
           if(op.attack){
             if(!gmAttack)activity.attack.type.value=op.attack.type.startsWith('r')?'ranged':'melee';
             activity.range=sourceAttackActivityRange(op.attack,attackMode);
           }
           const boundary=gmAttack?'GM辅助攻击：分类未注明；通用检定不使用武器/法术攻击钩子。优势、劣势、命中与暴击由GM按原文处理。':'';
           const adjustment=op.damageAdjustment?'来源角色处于Bloodied时，本次造成的伤害减半。只掷骰一次，由GM结算；不自动改变生命值。':'';
-          activity.description={chatFlavor:formatMixedRuleHtml([boundary,adjustment,contextText,sourceText].filter(Boolean).join('\n\n'),false,operationKinds)};
+          const step = followUp && operations.length > 1 ? operationConditionSource(sourceText, op, operations).trim() : '';
+          activity.description = { chatFlavor: this.isV14()
+            ? formatLiteralHtml([boundary, adjustment, step !== sourceText.trim() ? step : ''].filter(Boolean).join('\n\n'))
+            : formatMixedRuleHtml([boundary, adjustment, contextText, sourceText].filter(Boolean).join('\n\n'), false, operationKinds) };
           activity.flags={fvttJsonGenerator:{sourceLogicalPath:logicalPath+'/source-operation/'+op.id,sourceOperation:{id:op.id,relationship:followUp?'follow-up':op.relationship,sourceText:op.sourceText,
             ...(neutral?{attackClassification:'unspecified',attackKind:op.attack!.type}:{}),...(gmAttack?{role,...(attackMode?{attackMode}:{})}:{}),...(op.damageAdjustment?{damageAdjustment:structuredClone(op.damageAdjustment)}:{})}}};
           item.system.activities[activity._id]=activity;
@@ -1218,7 +1257,8 @@ export class ActorGenerator {
       applySourceAttackDamageModes(item,operations,damageModes,logicalPath,part=>this.activityGenerator.formatDamage(part));
       if(action.embeddedEffects?.length)attachEmbeddedEffectsExt(item,action.embeddedEffects);
       this.attachSubActivities(item,action.subActions);
-      item.system.description={value:formatMixedRuleHtml([contextText,sourceText].filter(Boolean).join('\n\n'),true,operationKinds),chat:''};
+      const fullRule = [contextText, sourceText].filter(Boolean).join('\n\n');
+      item.system.description = { value: this.isV14() ? formatCreatureRule(fullRule) : formatMixedRuleHtml(fullRule, true, operationKinds), chat: '' };
       item.flags.fvttJsonGenerator.manualRule={version:1,mode:'native-with-gm',sourceText,nativeRuleText:action.nativeRuleText,manualRemainder:action.manualRemainder,operations:operationKinds,sourceOperations:operations,sourceContext:action.sourceContext??[],logicalPath};
       const consumed=this.consumedRuleActions.at(-1);if(consumed)consumed.sourceStructured=action;
       return;
@@ -1271,8 +1311,16 @@ export class ActorGenerator {
       }
       this.attachConditionTemplates(item,conditions.filter(condition=>condition.sourceStage||!condition.statuses.every(status=>item.effects.some((effect:any)=>effect.statuses?.includes(status)))),sourceText,logicalPath+'/native-conditions');
       const operations=[action.type==='attack'?'attack':'',action.DC!==undefined||action.gmTriggeredSave?'save':'',action.damage?.length?'damage':'',action.uses||action.recharge||action.spellUseRecords?'resource':'',action.aoe?'area':''].filter(Boolean);
-      item.system.description={value:formatMixedRuleHtml(sourceText,true,operations),chat:''};
-      for(const activity of Object.values(item.system.activities) as any[])activity.description={chatFlavor:formatMixedRuleHtml(sourceText,false,operations)};
+      item.system.description={value:this.isV14() ? formatCreatureRule(sourceText) : formatMixedRuleHtml(sourceText,true,operations),chat:''};
+      for (const activity of Object.values<any>(item.system.activities)) {
+        const trigger = action.gmTriggeredSave?.trigger;
+        const index = trigger && activity.type === 'save' && activity.activation?.condition === trigger
+          ? sourceText.indexOf(trigger) : -1;
+        // Source-derived: a follow-up save retains its own consequence, not the parent attack.
+        const reminder = index > 0 ? sourceText.slice(index) : '';
+        activity.description = { chatFlavor: this.isV14()
+          ? formatLiteralHtml(reminder) : formatMixedRuleHtml(sourceText, false, operations) };
+      }
       this.attachSubActivities(item,action.subActions);
       item.flags.fvttJsonGenerator.manualRule={version:1,mode:'native-with-gm',sourceText,nativeRuleText:action.nativeRuleText,manualRemainder:action.manualRemainder,operations,logicalPath};
       const consumed=this.consumedRuleActions.at(-1);if(consumed)consumed.sourceStructured={...safe,literalMechanics:undefined};
@@ -1285,12 +1333,12 @@ export class ActorGenerator {
       const activities = this.activityGenerator.generate({name:action.name,type:'utility',desc:'',logicalPath}, {});
       for (const activity of Object.values(activities) as any[]) {
         activity.activation = {type:activation,value:cost,override:false,condition:action.activation?.condition ?? ''};
-        activity.description = {chatFlavor:formatManualRuleHtml(action.describe??'', false)};
+        activity.description = {chatFlavor:this.isV14() ? '' : formatManualRuleHtml(action.describe??'', false)};
       }
       const item:any = {
         name:displayName(action.name, action.englishName),
         type:'feat',img:'icons/svg/mystery-man.svg',
-        system:{description:{value:formatManualRuleHtml(action.describe??'', true),chat:''},
+        system:{description:{value:this.isV14() ? formatCreatureRule(action.describe ?? '') : formatManualRuleHtml(action.describe??'', true),chat:''},
           source:{custom:'Imported'},type:{value:'monster',subtype:activation==='legendary'?'legendary':''},
           activation:{type:activation,cost,condition:action.activation?.condition ?? ''},activities},
         effects:[],flags:this.buildItemSectionFlags(activation,activation==='',sectionOverride),
@@ -1354,7 +1402,7 @@ export class ActorGenerator {
 
     if(action.type==='attack'&&action.DC!==undefined&&action.ability){
       const saves=this.activityGenerator.generate({name:action.name+'（GM豁免）',type:'save',desc:'',logicalPath:logicalPath+'/explicit-save',save:{dc:action.DC,ability:action.ability,dcSourceKind:'literal',outcome:'none'}},{});
-      for(const activity of Object.values(saves) as any[]){activity.name=action.name+'（GM豁免）';activity.activation={type:'special',value:null,override:true,condition:action.saveCondition??action.describe??''};activity.consumption={targets:[],spellSlot:false,scaling:{allowed:false,max:''}};activity.description={chatFlavor:formatLiteralHtml(action.describe??'')};if(action.sourceFeatureId){activity.flags??={};activity.flags.fvttJsonGenerator??={};activity.flags.fvttJsonGenerator.sourceResourceRole='follow-up';}item.system.activities[activity._id]=activity;}
+      for(const activity of Object.values(saves) as any[]){activity.name=action.name+'（GM豁免）';activity.activation={type:'special',value:null,override:true,condition:action.saveCondition??conditionalAttackSaveTrigger(action)??''};activity.consumption={targets:[],spellSlot:false,scaling:{allowed:false,max:''}};activity.description={chatFlavor:formatLiteralHtml(action.describe??'')};if(action.sourceFeatureId){activity.flags??={};activity.flags.fvttJsonGenerator??={};activity.flags.fvttJsonGenerator.sourceResourceRole='follow-up';}item.system.activities[activity._id]=activity;}
     }
 
     if (action.embeddedEffects && action.embeddedEffects.length > 0) {
@@ -1669,15 +1717,13 @@ export class ActorGenerator {
 
   private appendGmLongRangeNote(item:any):void{
     if(item.type!=='feat')return;
-    const notes=new Set<string>();
     for(const activity of Object.values(item.system.activities??{}) as any[]){
       if(activity.type!=='attack'||!activity.range?.special?.startsWith('远射程 '))continue;
       const note=formatLiteralHtml(`GM射程：正常 ${activity.range.value} 尺，${activity.range.special}。远射程由GM按原文判断。`);
-      notes.add(note);
+      // Keep long-range context on the affected roll only.
       activity.description??={chatFlavor:''};
       activity.description.chatFlavor+=note;
     }
-    item.system.description.value+=[...notes].join('');
   }
 
   private resolveItemActivationCost(

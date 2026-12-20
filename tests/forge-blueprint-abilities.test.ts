@@ -45,8 +45,8 @@ test.each(['14.370', '14.371'])('authored mixed abilities produce independent re
   const activity = (name: string) => Object.values(card(name).system.activities)[0] as any;
   expect(result.items).toHaveLength(4);
   expect(card('水生 Aquatic').system.description.value).toContain('不会因潜水而窒息');
-  expect(activity('水生 Aquatic').activation.type).toBe('');
-  expect(activity('水生 Aquatic').consumption?.targets ?? []).toHaveLength(0);
+  expect(card('水生 Aquatic').system.activities).toEqual({});
+  expect(card('水生 Aquatic').system.uses?.max).toBeUndefined();
   expect(activity('Spear').activation.type).toBe('bonus');
   expect(activity('Spear').type).toBe('attack');
   expect(activity(save.name)).toMatchObject({ type: 'save', activation: { type: 'reaction', condition: '当附近生物命中它时' },
@@ -118,6 +118,11 @@ test('trait and utility prose never applies the condition mentioned in a trigger
   for (const item of manual) {
     expect(item.effects).toEqual([]);
     const activities = Object.values(item.system.activities) as any[];
+    if (item.name === '敛踪 Veil') {
+      expect(activities).toHaveLength(0);
+      expect(item.system.description.value).toContain('当一个目标陷入倒地状态时，你获得优势。');
+      continue;
+    }
     expect(activities).toHaveLength(1);
     expect(activities[0].type).toBe('utility');
     expect(activities[0].effects ?? []).toEqual([]);

@@ -1720,7 +1720,8 @@ describe('AI monster intake orchestrator', () => {
     expect(manifest.spellcastingGroups[0].spellRefs).toHaveLength(6);
     const spellFeature = actor.items.find((item: { name: string }) => item.name.includes('天生施法'));
     expect(spellFeature.system.description.value).toContain('2条射线');
-    expect(spellFeature.system.description.value).toContain('GM');
+    expect(spellFeature.system.description.value).toContain('仅自身');
+    expect(spellFeature.flags.fvttJsonGenerator.manualRule.mode).toBe('native-with-gm');
   });
 
   test.each([{ claimPaths: [] }, { claimPaths: ['/creature/not-present'] }])('retains coverage bookkeeping issues and still delivers every action (%j)', async ({ claimPaths }) => {

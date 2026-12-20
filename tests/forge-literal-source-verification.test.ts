@@ -34,6 +34,9 @@ describe('literal branches retain complete explicit GM activities',()=>{
     expect(carriers).toHaveLength(1);expect(carriers[0]).toMatchObject({type:'utility',activation:{type:caseId==='charon'?'legendary':'bonus'}});
     expect(carriers[0].damage).toBeUndefined();
     expect(findings(data)).toEqual([]);
+    const noEcho=structuredClone(data);
+    helper(item(noEcho,name)).description.chatFlavor='';
+    expect(findings(noEcho)).toEqual([]);
     const withoutText=structuredClone(data),omitted=item(withoutText,name);omitted.system.description.value='';
     for(const activity of Object.values<any>(omitted.system.activities))activity.description={chatFlavor:''};
     expect(findings(withoutText)).toContainEqual(expect.objectContaining({code:'ACTOR_DESCRIPTION_LOSS'}));
@@ -54,7 +57,11 @@ describe('literal branches retain complete explicit GM activities',()=>{
     const touch=item(data,touchName),activities=Object.values<any>(touch.system.activities),attack=activities.find(activity=>activity.type==='attack'),save=activities.find(activity=>activity.type==='save');
     expect(attack).toMatchObject({attack:{bonus:'12',flat:true},damage:{parts:[{number:8,denomination:6,bonus:'6',types:['psychic']}]}});
     expect(save).toMatchObject({save:{ability:['cha'],dc:{formula:'20'}},activation:{type:'special'},consumption:{targets:[],spellSlot:false}});
-    expect(attack.save).toBeUndefined();expect(save.description.chatFlavor).toContain('reduced to 0 Hit Points');
+    expect(attack.save).toBeUndefined();
+    expect(touch.system.description.value).toContain('reduced to 0 Hit Points');
+    const noEcho=structuredClone(data);
+    Object.values<any>(item(noEcho,touchName).system.activities).find(activity=>activity.type==='save').description.chatFlavor='';
+    expect(findings(noEcho)).toEqual([]);
     expect(findings(data)).toEqual([]);
     const wrong=structuredClone(data);Object.values<any>(item(wrong,touchName).system.activities).find(activity=>activity.type==='save').save.dc.formula='21';
     expect(findings(wrong)).toContainEqual(expect.objectContaining({code:'ACTOR_SAVE_DC_DRIFT'}));

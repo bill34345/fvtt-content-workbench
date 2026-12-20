@@ -46,7 +46,7 @@ describe('source-bound failed-save forced movement', () => {
     const actor:any=result.prepared!.actors[0]!.artifact,item=actor.items.find((item:any)=>item.name==='Force Ray');
     const native=Object.values<any>(item.system.activities).filter(activity=>activity.type==='save');
     expect(native).toHaveLength(1);expect(native[0].save).toEqual({ability:['str'],dc:{calculation:'',formula:'12'}});
-    expect(item.system.description.value.replace(/\s+/gu,' ')).toContain(original.creature.actions[4]!.description.replace(/\s+/gu,' '));
+    expect(item.system.description.value.replace(/<[^>]*>/gu,'').replace(/\s+/gu,' ').trim()).toContain(original.creature.actions[4]!.description.replace(/\s+/gu,' '));
     expect(result.prepared!.macros).toEqual([]);expect(result.report.actors[0]!.generation!.candidateAvailable).toBe(true);
     const request={source:captured.source,actors:[{key:'actor-1',source:captured.source,ir:structuredClone(original),artifact:actor}]};
     const compiled=compileEncounterSelection(selection(captured.source,original),request);
@@ -75,7 +75,8 @@ describe('source-bound failed-save forced movement', () => {
     const native = Object.values(item.system.activities).filter((activity: any) => activity.type === 'save') as any[];
     expect(native).toHaveLength(1);
     expect(native[0].save).toEqual({ability:[ability],dc:{calculation:'',formula:String(dc)}});
-    expect(native[0].description.chatFlavor.replace(/<[^>]*>/gu,' ').replace(/\s+/gu, ' ').trim()).toBe(String(description).replace(/\s+/gu, ' '));
+    expect(item.system.description.value.replace(/<br\s*\/?>/giu,' ').replace(/<[^>]*>/gu,'').replace(/\s+/gu, ' ').trim()).toBe(String(description).replace(/\s+/gu, ' '));
+    expect(native[0].description.chatFlavor).toBe('');
     expect(item.effects).toEqual([]);
   });
 

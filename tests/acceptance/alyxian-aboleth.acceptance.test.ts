@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PlainTextActorWorkflow } from '../../src/core/workflow/plainTextActor';
@@ -7,11 +7,7 @@ import { projectedConditionStatusId } from '@fvtt-json-generator/contracts/condi
 
 setDefaultTimeout(30000);
 
-const FIXTURE_DIR = resolve(process.cwd(), 'tests/fixtures/plaintext');
-const SOURCE_PATH = join(
-  FIXTURE_DIR,
-  readdirSync(FIXTURE_DIR).find((entry) => entry.endsWith('.md')) ?? 'missing-fixture.md',
-);
+const SOURCE_PATH = resolve(process.cwd(), 'tests/fixtures/plaintext/月蚀矿腐化生物数据.md');
 
 type GeneratedActor = {
   type: string;

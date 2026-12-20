@@ -42,7 +42,8 @@ for(const [qualifier,statuses]of [
   expect(opActivity(item,'pulse').effects).toEqual([]);expect(item.effects).toHaveLength(1);
   expect(opActivity(item,'pulse').damage.parts).toMatchObject([{number:2,denomination:6,types:['acid']}]);
   expect(opActivity(item,'pulse').consumption.targets).toEqual([]);
-  expect(item.system.description.value).toContain(feature.description);
+  expect(item.system.description.value.replace(/<\/?(?:p|strong)>/gu,'')).toBe(feature.description);
+  expect(item.flags.fvttJsonGenerator.manualRule.sourceText).toBe(feature.description);
   expect(item.effects[0].flags.fvttJsonGenerator.conditionLifecycle.mode).toBe('gm');
   expect(item.effects[0].flags.fvttJsonGenerator.sourceOperationId).toBe('entry');
 });
@@ -56,7 +57,11 @@ test('operation effects: a pulse can still explicitly apply the same status',asy
 test('operation effects: a later genuine new state on ongoing damage is retained',async()=>{
   const feature=persistentFeature('While enclosed',['Blinded'],' After taking this damage, the target becomes Blinded for 1 minute.');
   const item=(await generate([feature])).items[0];expect(linkedStatuses(item,'entry')).toEqual(['blinded']);expect(linkedStatuses(item,'pulse')).toEqual(['blinded']);
-  expect(opActivity(item,'pulse').description.chatFlavor).toContain('After taking this damage, the target becomes Blinded for 1 minute.');
+  const pulse=opActivity(item,'pulse');
+  expect(pulse.description.chatFlavor).toContain('After taking this damage, the target becomes Blinded for 1 minute.');
+  expect(pulse.description.chatFlavor).not.toContain('Dexterity Saving Throw: DC 14.');
+  expect(item.effects.find((effect:any)=>effect._id===pulse.effects[0]._id).description)
+    .toContain('After taking this damage, the target becomes Blinded for 1 minute.');
 });
 
 test('operation effects: a different newly applied status shares the pulse without inheriting the entry status',async()=>{

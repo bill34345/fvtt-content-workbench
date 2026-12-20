@@ -185,7 +185,10 @@ export async function convertMarkdownContentToJson(
   try {
     actorVerification = buildActorVerificationSummaryFromValues({ source: options.content, actor,
       sourcePath: sourcePath ?? '<uploaded-markdown>', actorPath: requestedOutputPath ?? '<generated-preview>' });
-    diagnostics.push(...actorVerification.sourceIntegrityErrors.map((message): GenerationDiagnostic => ({
+    // The standalone report also checks projection fields. Keep a formal
+    // diagnostic only once, preserving its original code and source path.
+    const reported = new Set(diagnostics.map(({code,path,message}) => `${code} [${path}] ${message}`));
+    diagnostics.push(...actorVerification.sourceIntegrityErrors.filter(message => !reported.has(message)).map((message): GenerationDiagnostic => ({
       code: 'GEN_SOURCE_INTEGRITY_MISMATCH', severity: 'error', stage: 'semantic', path: 'source', message,
     })));
   } catch (error) { diagnostics.push(reportFailure('GEN_ACTOR_SUMMARY_INCOMPLETE', error)); }

@@ -56,14 +56,16 @@ describe('source-complete GM adjudication',()=>{
       expect(saves).toHaveLength(1);
       expect(saves[0].save).toEqual({ability:['wis'],dc:{calculation:'',formula:'13'}});
       expect(saves[0].effects??[]).toEqual([]);
-      expect(saves[0].description.chatFlavor).toBe(`<p>${description}</p>`);
+      expect(item.system.description.value.replace(/<[^>]*>/gu,'').trim()).toBe(description);
+      expect(saves[0].description.chatFlavor).toBe('');
       const report=verifyMonsterIntake(data.source,data.ir,data.finalSource,data.prepared.actors[0]!.artifact);
       const expectedDiagnostics = name === 'Margin Charm'
         ? [{code:'INVALID_STRUCTURE',path:'/creature/actions/2/appliedConditions/1/statuses/0'}]
         : ['Alias Slow Pulse','Bilingual Weak Pulse'].includes(name)
           ? [{code:'INVALID_STRUCTURE',path:'/creature/actions/2/appliedConditions/0/statuses/0'}]
           : [...(name === 'Sleep Pulse' ? [{code:'ACTOR_CONDITION_DRIFT',path:'/creature/actions/2/appliedConditions/0'}] : []),
-            {code:'MARKDOWN_IR_PROJECTION_DRIFT',path:'/markdown/动作/2/内嵌效果'}];
+            {code:'MARKDOWN_IR_PROJECTION_DRIFT',path:'/markdown/动作/2/内嵌效果'},
+            {code:'BILINGUAL_DISPLAY_NAME_MISSING',path:'/actor/items/5/name'}];
       expect(report.status).toBe('needs_review');
       expect(report.findings.filter(finding=>finding.blocking).map(({code,path})=>({code,path}))).toEqual(expectedDiagnostics);
       const ordinary=(data.prepared.actors[0]!.artifact.items as any[]).find(item=>item.name.includes('爪击'));
@@ -90,7 +92,7 @@ describe('source-complete GM adjudication',()=>{
     expect(result.report.actors[0]?.generation?.formalStatus).toBe('needs_review');
     expect(result.report.actors[0]?.generation?.findings).toContainEqual(expect.objectContaining({code:'INVALID_STRUCTURE',path:'/creature/actions/2/appliedConditions/1/statuses/0'}));
     const item=(result.prepared!.actors[0]!.artifact.items as any[]).find(item=>item.name==='Margin Charm');
-    expect(item.system.description.value).toContain(data.ir.creature.actions.at(-1)!.description);
+    expect(item.system.description.value.replace(/<[^>]*>/gu,'').trim()).toContain(data.ir.creature.actions.at(-1)!.description);
     expect(Object.values(item.system.activities)).toContainEqual(expect.objectContaining({type:'save',save:{ability:['wis'],dc:{calculation:'',formula:'13'}}}));
     expect(reviewCalls).toBe(0);expect(automationCalls).toBe(0);
   });
@@ -110,7 +112,8 @@ describe('source-complete GM adjudication',()=>{
     expect(result.report.actors[0]?.analysis.ir?.creature.actions.at(-1)?.appliedConditions?.[0]?.statuses).toEqual(['cursed']);
     const item=(result.prepared!.actors[0]!.artifact.items as any[]).find(item=>item.name==='Curse Tide');
     expect(item.effects).toEqual([]);
-    expect(Object.values(item.system.activities)).toContainEqual(expect.objectContaining({type:'save',save:{ability:['wis'],dc:{calculation:'',formula:'13'}},description:expect.objectContaining({chatFlavor:`<p>${data.ir.creature.actions.at(-1)!.description}</p>`})}));
+    expect(item.system.description.value.replace(/<[^>]*>/gu,'').trim()).toContain(data.ir.creature.actions.at(-1)!.description);
+    expect(Object.values(item.system.activities)).toContainEqual(expect.objectContaining({type:'save',save:{ability:['wis'],dc:{calculation:'',formula:'13'}},description:expect.objectContaining({chatFlavor:''})}));
     expect(result.prepared!.macros).toEqual([]);
     expect(result.prepared!.requirements).toContainEqual(expect.objectContaining({name:'Curse Tide',mode:'gm-assisted',gmSteps:expect.arrayContaining([data.ir.creature.actions.at(-1)!.description])}));
     const findings=result.prepared!.reviewFindings;

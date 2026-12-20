@@ -8,7 +8,7 @@ test('explicit natural AC kind survives formal rendering when a separate note wa
   expect(markdown).toContain('天生护甲');
   const response=await convertFinalActorSource(buildForgeActorRequest({content:markdown,displayName:ir.creature.identity.name,requestId:'natural-ac-note-fixture',fvttVersion:'14.370',systemVersion:'6.0.6'}));
   if(!('result' in response)||!('artifact' in response.result))throw new Error('Expected formal Actor artifact');
-  expect((response.result.artifact!.system as any).attributes.ac).toMatchObject({override:ir.creature.attributes.ac,calcs:['unarmored','armored'],formulas:[]});
+  expect((response.result.artifact!.system as any).attributes.ac).toMatchObject({ flat: ir.creature.attributes.ac, override: null, calcs: [], formulas: [{ formula: '@attributes.ac.flat', label: 'AC', armored: null, shielded: null }] });
   expect((response.result.artifact!.system as any).details.biography.value).toContain('天生护甲');
 });
 test('flat AC does not invent an armor note and an explicit source note is preserved exactly',async()=>{

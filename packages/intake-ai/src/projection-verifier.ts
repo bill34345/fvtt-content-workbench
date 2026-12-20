@@ -153,8 +153,8 @@ function verifyLiteralDamageHelpers(feature: CanonicalFeature, found: Record<str
     }
     if (helper!.type !== 'damage' || helper!.name !== `${part.relationship === 'replacement' ? 'GM替代伤害' : 'GM条件伤害'} ${index + 1}`
       || helper!.activation !== 'special' || helper!.activationValue !== null || helper!.activationOverride !== true || helper!.condition !== (part.condition?.trim() ?? '')
-      || !visible(String(helper!.description ?? '')).includes(visible(feature.description))) {
-      add('ACTOR_DAMAGE_HELPER_BOUNDARY_DRIFT', at, 'The helper must remain a separately triggered GM roll with the complete AI condition and description.');
+      || !visible(String(found.description ?? '')).includes(visible(feature.description))) {
+      add('ACTOR_DAMAGE_HELPER_BOUNDARY_DRIFT', at, 'A separate GM damage roll must retain the exact trigger, with the complete rule on its parent Item.');
     }
     if (!equal(actualParts(helper!.effectiveDamageParts), [damageView(part)]) || helper!.includeBase !== undefined
       || Object.keys(record(helper!.attackData)).length || Object.keys(record(helper!.saveData)).length || Object.keys(record(helper!.rollData)).length || Number(helper!.effectLinks) !== 0) {

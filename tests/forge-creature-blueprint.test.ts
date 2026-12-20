@@ -124,7 +124,8 @@ describe('Forge creature blueprint model', () => {
     const artifact = response.result.artifact as Record<string, any>;
     for (const item of artifact.items) {
       const activity = Object.values(item.system.activities)[0] as any;
-      expect(activity.description.chatFlavor).toContain('0（1d4-5）');
+      expect(item.system.description.value).toContain('0（1d4-5）');
+      expect(activity.description.chatFlavor ?? '').not.toContain('0（1d4-5）');
       const damage = activity.damage.parts[0];
       expect(damage.custom?.formula || `${damage.number}d${damage.denomination}${damage.bonus}`).toBe('1d4-5');
     }
@@ -160,7 +161,7 @@ describe('Forge creature blueprint model', () => {
 
     const actor = response.result.artifact as Record<string, any>;
     expect(actor.name).toBe(blueprint.name);
-    expect(actor.system.attributes.ac.override).toBe(blueprint.ac);
+    expect(actor.system.attributes.ac.flat).toBe(blueprint.ac);
     expect(actor.system.attributes.hp.value).toBe(blueprint.hp);
     expect(actor.system.attributes.movement.speeds.walk).toBe(String(blueprint.speed));
     expect(actor.system.details.cr).toBe(blueprint.cr);

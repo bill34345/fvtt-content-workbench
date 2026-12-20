@@ -12,3 +12,10 @@ export const NATIVE_RECEIVER_CAPTURE=JSON.parse(readFileSync(new URL('../fixture
   provenance:{core:string;systemId:'dnd5e';systemVersion:string;productIndexSha256:string};
   cases:NativeReceiverCase[];
 };
+
+/** Real unpersisted Foundry 14.371 / dnd5e 6.1.2 Actor5e constructor capture for the updated V14 Actor output schema. */
+export const NATIVE_RECEIVER_V14_ACTOR_CAPTURE=JSON.parse(readFileSync(new URL('../fixtures/forge-native6-receiver/capture-v14-actor.json',import.meta.url),'utf8')) as {
+  schema:string;
+  provenance:{core:string;systemId:'dnd5e';systemVersion:string};
+  cases:NativeReceiverCase[];
+};

@@ -248,7 +248,7 @@ describe('explicit offline source-bound shared target/range audit',()=>{
     expect(response.result.diagnostics.map(entry=>entry.code)).toEqual(['GEN_MECHANIC_NOT_PROJECTED','GEN_MECHANIC_NOT_PROJECTED','GEN_LITERAL_REVIEW_REQUIRED']);
     const actor:any=response.result.artifact;
     expect(actor.items).toHaveLength(7);
-    expect(actor.items.flatMap((item:any)=>Object.values(item.system.activities??{}))).toHaveLength(7);
+    expect(actor.items.flatMap((item:any)=>Object.values(item.system.activities??{}))).toHaveLength(5);
     for(const item of actor.items.filter((item:any)=>result.ir!.creature.actions.some(f=>item.name.includes(f.name)))){
       const activity:any=Object.values(item.system.activities)[0];
       expect(Number(activity.range.value)).toBe(60);expect(activity.range.units).toBe('ft');
@@ -260,7 +260,7 @@ describe('explicit offline source-bound shared target/range audit',()=>{
     expect(() => assertRulePresentationPlan(plan!, actor, markdown)).not.toThrow();
     for(const feature of result.ir!.creature.actions){
       const item=actor.items.find((item:any)=>item.name.includes(feature.name));
-      expect(item.system.description.value).toContain(feature.description.replaceAll('\n',' '));
+      expect(item.system.description.value.replace(/<br\s*\/?>/giu,' ').replace(/<[^>]*>/gu,'').replace(/\s+/gu,' ').trim()).toContain(feature.description.replaceAll('\n',' '));
     }
     const drift=structuredClone(result.ir!);drift.creature.actions[1]!.range=30;
     expect(auditMonsterIntakeSource(sample('gazer').source,drift).findings.some(f=>f.code==='UNBOUND_FEATURE_TARGET')).toBe(true);

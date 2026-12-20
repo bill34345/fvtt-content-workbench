@@ -14,7 +14,7 @@ describe('Bolbara v14 structured fixture', () => {
       effectProfile: 'core',
     }).generateForRoute(parsed, 'chinese');
 
-    expect(actor.system.attributes.ac.override).toBe(13);
+    expect(actor.system.attributes.ac.flat).toBe(13);
     expect(actor.system.attributes.hp.formula).toBe('9d6 + 9');
     expect(actor.system.attributes.init.roll.bonus).toBe('');
     expect(actor.system.details.type).toMatchObject({ value: 'humanoid', custom: '地精类' });

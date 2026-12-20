@@ -147,7 +147,7 @@ describe('intake Markdown renderer and deterministic verifier', () => {
     const markdown = renderMonsterIntakeMarkdown(ir);
     const generated = await convertMarkdownContentToJson({ content: markdown, fvttVersion: '14', effectProfile: 'core' });
     const actor = generated.rawJson as any;
-    expect(actor.system.attributes.ac.override).toBe(ir.creature.attributes.ac);
+    expect(actor.system.attributes.ac.flat).toBe(ir.creature.attributes.ac);
     expect(actor.system.attributes.movement.speeds.walk).toBe(String(ir.creature.attributes.movement.walk));
     const projection = projectActor(actor);
     expect(projection.ac).toBe(ir.creature.attributes.ac);

@@ -50,8 +50,28 @@ test('legacy resource migration links the declared native counter, ledger and re
   delete unchanged.flags.fvttJsonGenerator.sourceLegendaryLedger.resistanceMax;
   delete unchanged.flags.fvttJsonGenerator.sourceLegendaryLedger.resistanceLairMax;
   const resistance=unchanged.items.find((item:any)=>item.system.identifier==='legendary-resistance');
-  expect(resistance.system.uses).toEqual({spent:0,max:'',recovery:[]});delete resistance.system.identifier;delete resistance.system.uses;
-  for(const activity of Object.values<any>(resistance.system.activities)){expect(activity.consumption.targets).toEqual([{type:'attribute',target:'resources.legres.value',value:'1',scaling:{mode:'',formula:''}}]);delete activity.consumption;}
+  const passive = before.items.find((item: any) => item._id === resistance._id);
+  expect(passive.system.identifier).toBe('legendary-resistance-3-day-or-4-day-in-lair');
+  expect(passive.system.activities).toEqual({});
+  expect(resistance.system.uses).toEqual({ spent: 0, max: '', recovery: [] });
+  const path = passive.flags.fvttJsonGenerator.sourceLogicalPath;
+  expect(path).toContain(passive.name);
+  const [action] = Object.values<any>(resistance.system.activities);
+  expect(resistance.system.activities).toEqual({
+    [action._id]: {
+      _id: expect.stringMatching(/^[a-z0-9]{16}$/), type: 'utility',
+      activation: { type: '', value: null, override: false, condition: '' },
+      description: { chatFlavor: '' }, flags: { fvttJsonGenerator: { sourceLogicalPath: path } },
+      consumption: {
+        targets: [{ type: 'attribute', target: 'resources.legres.value', value: '1', scaling: { mode: '', formula: '' } }],
+        spellSlot: false, scaling: { allowed: false, max: '' },
+      },
+    },
+  });
+  resistance.system.activities = {};
+  resistance.flags.fvttJsonGenerator.sourceLogicalPath = path;
+  resistance.system.identifier = passive.system.identifier;
+  delete resistance.system.uses;
   expect(unchanged).toEqual(before);
   const lost = structuredClone(actor); lost.system.resources.legres.max = 0;
   expect(verifyMonsterIntake(data.saved.source, result, markdown, lost).findings.map(issue => issue.code)).toContain('ACTOR_LEGENDARY_RESISTANCE_DRIFT');

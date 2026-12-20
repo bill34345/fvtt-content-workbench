@@ -97,7 +97,7 @@ test.skipIf(!frozenRoot)('the Berserker failure-evidence excerpt can be replayed
   const answerPath=join(frozenRoot!,'results','berserker','raw-answer.txt'),before=readFileSync(answerPath,'utf8'),source=readFileSync(join(frozenRoot!,'sources-r2','berserker.md'),'utf8');
   const fixture=actorProvider(completed(before)),current={...input,source,sourceName:'Berserker evidence-excerpt synthetic replay'};
   const analysis=await analyzeBrowserActorSourceWithAi(current,fixture.provider),result=await generateBrowserActorIntakeCandidate(current,analysis,offline),actor=(result.candidateResponse as any)?.result?.artifact;
-  expect(result.candidateAvailable).toBe(true);expect(actor.system.attributes.hp.value).toBe(67);expect(actor.system.attributes.ac.override).toBe(13);
+  expect(result.candidateAvailable).toBe(true);expect(actor.system.attributes.hp.value).toBe(67);expect(actor.system.attributes.ac.flat).toBe(13);
   expect(actor.items.some((item:any)=>item.name.includes('Bloodied Fury'))).toBe(true);const attack=actor.items.find((item:any)=>item.name.includes('Greataxe'));
   const activities=Object.values<any>(attack.system.activities);expect(activities.some(activity=>activity.roll?.formula==='1d20+5')).toBe(true);
   expect(activities.some(activity=>activity.damage?.parts?.some((part:any)=>part.number===1&&part.denomination===12&&part.bonus==='3'&&part.types.includes('slashing')))).toBe(true);

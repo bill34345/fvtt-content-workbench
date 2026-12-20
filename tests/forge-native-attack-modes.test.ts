@@ -21,8 +21,12 @@ async function sourceAuditChain(c:any,run:()=>Promise<any>){
 function assertOutput(c:any,result:any){
  requireAccepted(result);
  const e=c.expected,item=result.actor.items.find((i:any)=>featureName(i.name)===featureName(c.features[0].name)),activities=Object.values(item.system.activities) as any[],attacks=activities.filter(a=>a.type==='attack'),saves=activities.filter(a=>a.type==='save');
- expect(item.system.description.value).toContain(c.features[0].text.replaceAll("'",'&#39;'));
- expect(activities.every(a=>a.activation.condition.includes(c.features[0].text))).toBe(true);
+ expect(item.system.description.value.replace(/<\/?(?:p|strong)>/gu,'')).toContain(c.features[0].text.replaceAll("'",'&#39;'));
+ // Retain the complete rule on its owner. Damage-mode qualifications
+ // are not triggers for taking the primary attack action.
+ expect(item.flags.fvttJsonGenerator.manualRule.sourceText).toBe(c.features[0].text);
+ expect(attacks.length).toBeGreaterThan(0);
+ for(const attack of attacks)expect(attack.activation.condition).toBe('');
  expect(result.ir.coverage.map((ref:any)=>ref.quote).join('')).toBe(c.source);
  expect(result.actor.system.attributes.hp.value).toBe(c.creature.attributes.hp.value);
  const common=e.shared?[expectedPart(e.shared[0],e.shared[1])]:[];

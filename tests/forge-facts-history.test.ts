@@ -555,7 +555,7 @@ describe('saved historical facts through the formal offline source chain', () =>
     } else if (entry.label.startsWith('Mezzoloth')) {
       expect(freeSources.some(text => text.includes('or half as much if it is wearing Heavy Armor'))).toBe(true);
     } else {
-      expect(freeSources.some(text => text.includes('Ranged Weapon Attack: +5 to hit, range 150/600 ft.'))).toBe(true);
+      expect(freeSources.some(text => visible(text).includes('Ranged Weapon Attack: +5 to hit, range 150/600 ft.'))).toBe(true);
     }
     if (!plan) throw new Error('Missing verified rule presentation plan');
     const rows = actorLocalizationDisplayRows(originalActor, source, actorDraft.draft, plan);
@@ -572,7 +572,11 @@ describe('saved historical facts through the formal offline source chain', () =>
     }else if(entry.label.startsWith('Gazer')){
       expect(rows.some(row=>row.fullSource.includes('pushed 25 (1d10 x 5) feet'))).toBe(true);
     }else if(entry.label.startsWith('Mezzoloth')){
-      expect(rows.filter(row=>row.fullSource.includes('or half as much if it is wearing Heavy Armor')).length).toBeGreaterThanOrEqual(2);
+      // Former HTML and chat copies represent one rule. Its single rendered
+      // row must retain the complete source and both recorded failure facts.
+      const shredRows = rows.filter(row=>row.fullSource.includes('or half as much if it is wearing Heavy Armor'));
+      expect(shredRows).toHaveLength(1);
+      expect(visible(shredRows[0]!.fullSource)).toBe(visible(mezz.recordedFailure.fields[0]!.source));
       for(const field of mezz.recordedFailure.fields)expect(actorDraft.request.texts.some(text=>visible(text.source)===visible(field.source))).toBe(true);
     }else expect(rows.some(row=>row.assembledZh.includes('1d8 + 3'))).toBe(true);
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createBundledIconResolutionSession } from '@fvtt-json-generator/assets-icons/icon-browser';
 import { iconWorkflowAdapter } from '@fvtt-json-generator/assets-icons/icon-adapter';
 import { readFileSync } from 'node:fs';
-import { NATIVE_RECEIVER_CAPTURE } from './helpers/forge-native-receiver';
+import { NATIVE_RECEIVER_CAPTURE, NATIVE_RECEIVER_V14_ACTOR_CAPTURE } from './helpers/forge-native-receiver';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
@@ -27,6 +27,7 @@ import {
   resolveFoundrySpellUuid,
   resolveLegacySpellUuid,
 } from '@fvtt-json-generator/forge-browser-runtime';
+import { projectNativeDocument } from '@fvtt-json-generator/workflows/native-projection';
 import { LEGACY_BROWSER_SPELLS } from '../packages/forge-browser-runtime/src/browser-legacy-spell-data';
 import { LOCKED_DND5E_V14_SPELLS } from '../packages/forge-browser-runtime/src/browser-v14-spell-data';
 import {
@@ -90,24 +91,38 @@ const ENGLISH_SOURCE = [
 const NIGHTGAUNT_CASTER_SOURCE = NIGHTGAUNT_SOURCE.replace('背景: |-', '施法属性: int\n施法:\n  - "随意: Fireball"\n背景: |-');
 
 describe('browser Forge Actor runtime', () => {
-  test.each(NATIVE_RECEIVER_CAPTURE.cases.filter(entry=>entry.kind==='Actor'))('round-trips the complete captured native receiver Actor $key through the closed response codec',async(captured)=>{
-    expect(String(hashArtifact(captured.input))).toBe(captured.inputHash);expect(String(hashArtifact(captured.output))).toBe(captured.outputHash);
-    const runtime=NATIVE_RECEIVER_CAPTURE.provenance;let observedInputHash:string|undefined;
+  test.each(NATIVE_RECEIVER_V14_ACTOR_CAPTURE.cases)('round-trips the complete captured Foundry 14.371 / dnd5e 6.1.2 native receiver Actor $key through the closed response codec',async(captured)=>{
+    expect(String(hashArtifact(captured.input))).toBe(captured.inputHash);
+    expect(String(hashArtifact(captured.output))).toBe(captured.outputHash);
+    let observedInputHash: string | undefined;
+    const runtime=NATIVE_RECEIVER_V14_ACTOR_CAPTURE.provenance;
     const response=await convertFinalActorSource(buildForgeActorRequest({content:captured.source,displayName:captured.key,requestId:`captured-${captured.key}`,fvttVersion:runtime.core,systemVersion:runtime.systemVersion}),{
       nativeProjection:{target:FORGE_NATIVE_606_TARGET,runtime:{coreVersion:runtime.core,systemId:runtime.systemId,systemVersion:runtime.systemVersion},project(kind,input){
-        expect(kind).toBe('Actor');observedInputHash=hashArtifact(input);return structuredClone(captured.output);
+        expect(kind).toBe('Actor');
+        observedInputHash=String(hashArtifact(input));
+        return structuredClone(captured.output);
       }},
     });
-    expect(observedInputHash).toBe(captured.inputHash);
     expect(decodeForgeActorResponse(response)).toMatchObject({ok:true});
     if(!('result' in response)||!response.result.artifact)throw Error(JSON.stringify(response));
     expect(response.result.status).toBe(captured.key==='sentinel'?'needs_review':'accepted');
     expect(response.result.diagnostics.map(diagnostic=>diagnostic.code)).toEqual(captured.key==='sentinel'?['GEN_V14_SPELLCAST_PENDING']:[]);
     expect(response.result.artifact).toEqual(normalizeForgeActorArtifact(captured.output,'14'));
     expect(response.result.artifactHash).toBe(hashArtifact(response.result.artifact));
-    expect(String(hashArtifact(captured.output))).toBe(captured.outputHash);
+    expect(observedInputHash).toBe(captured.inputHash);
     expect(response.result.actorVerification.actor.ac).toMatchObject((captured.output.system as Record<string,any>).attributes.ac);
     expect(response.result.actorVerification.actor.hp).toMatchObject((captured.output.system as Record<string,any>).attributes.hp);
+  });
+
+  test.each(NATIVE_RECEIVER_CAPTURE.cases.filter(entry=>entry.kind==='Actor'))('preserves historical native receiver projection for Actor $key',async(captured)=>{
+    expect(String(hashArtifact(captured.input))).toBe(captured.inputHash);expect(String(hashArtifact(captured.output))).toBe(captured.outputHash);
+    const runtime=NATIVE_RECEIVER_CAPTURE.provenance;
+    const historicalProjected = await projectNativeDocument(
+      { target: FORGE_NATIVE_606_TARGET, runtime: { coreVersion: runtime.core, systemId: runtime.systemId, systemVersion: runtime.systemVersion }, project(kind) { expect(kind).toBe('Actor'); return structuredClone(captured.output); } },
+      'Actor',
+      structuredClone(captured.input),
+    );
+    expect(String(hashArtifact(historicalProjected))).toBe(captured.outputHash);
   });
 
   test.each([

@@ -39,7 +39,7 @@ describe('CLI v14 safe icon mode', () => {
 
       const actor = JSON.parse(readFileSync(outputPath, 'utf-8')) as {
         _stats?: { coreVersion?: string; systemVersion?: string };
-        items: Array<{ name: string; img: string }>;
+        items: Array<{ name: string; img: string; system: { activities: Record<string, unknown> } }>;
       };
       const report = JSON.parse(readFileSync(reportPath, 'utf-8')) as IconReviewReport;
       const flyby = actor.items.find((item) => item.name.includes('Flyby'));
@@ -49,11 +49,17 @@ describe('CLI v14 safe icon mode', () => {
       expect(actor.items.every((item) =>
         !['icons/svg/mystery-man.svg', 'icons/svg/sword.svg', 'icons/svg/item-bag.svg'].includes(item.img)))
         .toBe(true);
+      // Flyby is a passive trait. Its entry remains, with no redundant Utility image.
+      expect(flyby?.system.activities).toEqual({});
+      expect(actor.items).toHaveLength(6);
+      const activityCount = actor.items.reduce((count, item) => count + Object.keys(item.system.activities).length, 0);
+      expect(activityCount).toBe(5);
+      expect(report.entries).toHaveLength(actor.items.length + activityCount);
       expect(report.summary).toEqual({
-        total: 12,
+        total: 11,
         override: 0,
         existing: 0,
-        exact: 4,
+        exact: 3,
         semantic: 4,
         fallback: 4,
       });

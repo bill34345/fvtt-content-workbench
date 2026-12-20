@@ -1110,6 +1110,61 @@
 .forge-statblock-activity h6 { margin: 0; font-size: .8rem; color: var(--color-text-secondary); }
 .forge-statblock-activity-fields { display: grid; gap: 0.2rem; grid-template-columns: minmax(7rem, 0.3fr) minmax(0, 1fr); margin: 0.35rem 0 0; }
 .forge-statblock-activity-fields dd { margin: 0; overflow-wrap: anywhere; }
+.forge-capability-manifest { margin-top: .75rem; border-top: 1px solid var(--statblock-accent); padding-top: .45rem; font-size: .84rem; }
+.forge-capability-manifest > summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem; cursor: pointer; font-weight: 700; color: var(--color-text-emphatic); }
+.forge-cap-summary-pills { display: inline-flex; flex-wrap: wrap; gap: .25rem; }
+.forge-cap-env { margin: .35rem 0; font-size: .78rem; color: var(--color-text-secondary); }
+.forge-cap-table { width: 100%; border-collapse: collapse; margin-top: .3rem; font-size: .78rem; background: transparent; color: var(--color-text-primary); border: 0; }
+.forge-cap-table thead, .forge-cap-table tbody, .forge-cap-table tr { background: transparent; }
+.forge-cap-table th, .forge-cap-table td { padding: .28rem .35rem; border-bottom: 1px solid var(--statblock-rule); text-align: left; vertical-align: top; color: var(--color-text-primary); background: transparent; }
+.forge-cap-table thead th { color: var(--color-text-secondary); font-weight: 700; white-space: nowrap; background: rgba(120, 95, 65, .08); }
+.forge-cap-table tbody tr:nth-child(even) { background: rgba(120, 95, 65, .04); }
+.forge-cap-op { color: var(--color-text-secondary); font-weight: 400; }
+.forge-cap-badge { display: inline-block; padding: .06rem .38rem; border-radius: 999px; font-size: .72rem; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+.forge-cap-badge--native { background: rgba(34, 139, 87, .14); color: #1b6b43; border-color: rgba(34, 139, 87, .35); }
+.forge-cap-badge--module { background: rgba(37, 99, 235, .14); color: #1d4ed8; border-color: rgba(37, 99, 235, .35); }
+.forge-cap-badge--semi { background: rgba(202, 138, 4, .16); color: #925403; border-color: rgba(202, 138, 4, .4); }
+.forge-cap-badge--reference { background: rgba(100, 116, 139, .14); color: #475569; border-color: rgba(100, 116, 139, .32); }
+.forge-cap-badge--check { background: rgba(220, 38, 38, .14); color: #b91c1c; border-color: rgba(220, 38, 38, .38); }
+.fvtt-json-forge-combat-assist {
+  --forge-brass: 175, 138, 78;
+  margin-top: .45rem;
+  padding: .35rem .45rem;
+  border: 1px solid rgba(var(--forge-brass), .46);
+  border-radius: 6px;
+  background: rgba(var(--forge-brass), .065);
+  font-size: .83rem;
+  line-height: 1.35;
+}
+.fvtt-json-forge-combat-assist :is(.forge-assist-header,.forge-action-row) {
+  display: flex; align-items: center; justify-content: space-between; gap: .35rem;
+}
+.fvtt-json-forge-combat-assist .forge-assist-header strong { white-space: nowrap; font-size: .8rem; }
+.fvtt-json-forge-combat-assist button {
+  flex: 0 1 auto; min-width: 0; width: auto; height: auto; min-height: 1.6rem;
+  padding: .22rem .45rem; font: inherit; line-height: 1.35; white-space: normal; overflow-wrap:anywhere;
+}
+.fvtt-json-forge-combat-assist button.forge-target {
+  display: flex; justify-content: flex-end; gap: .35rem; align-items: center; text-align: right;
+  white-space: normal; overflow-wrap: anywhere; text-transform: none; padding-inline: .1rem;
+  border: 0; background: transparent; color: inherit;
+}
+.fvtt-json-forge-combat-assist button i { flex: none; margin: 0; color: light-dark(#785721, #d1b37d); }
+.fvtt-json-forge-combat-assist button.forge-apply {
+  display: flex; flex: 1; justify-content: center; align-items: center; gap: .45rem; flex-wrap: wrap;
+  min-height: 2rem; border: 1px solid rgba(var(--forge-brass), .72); border-radius: 4px;
+  background: rgba(var(--forge-brass), .22); color: inherit; font-weight: 600;
+}
+.fvtt-json-forge-combat-assist button.forge-apply:enabled:hover { background: rgba(var(--forge-brass), .38); }
+.fvtt-json-forge-combat-assist button:disabled { opacity: .55; }
+.fvtt-json-forge-combat-assist :is(.forge-combat-assist-actions,.forge-adjudication) {
+  display: grid; grid-template-columns: minmax(0,1fr); gap:.25rem; margin-top:.25rem;
+}
+.fvtt-json-forge-combat-assist small { font-size:.76rem; font-weight:400; opacity:.9; }
+.fvtt-json-forge-combat-assist :is(output,span,small) { overflow-wrap:anywhere; }
+.fvtt-json-forge-combat-assist .forge-adjudication small { max-height: 7rem; overflow-y: auto; white-space: pre-line; }
+[data-forge-bloodied-note] { display:block; margin-top:.35rem; }
+.fvtt-json-forge-combat-assist .forge-adjudication { border-block:1px solid rgba(var(--forge-brass),.35); padding:.3rem 0; }
 
 @container forge-workbench (max-width: 72rem) {
   .forge-workbench-grid { grid-template-columns: minmax(12rem, 0.6fr) minmax(24rem, 1.4fr); grid-template-rows: minmax(22rem, 1fr) minmax(17rem, 0.85fr); overflow: auto; }
@@ -1743,9 +1798,6 @@
 }
 .fvtt-json-forge .forge-localized-prose { white-space: pre-wrap; overflow-wrap: anywhere; }
 fvtt-json-forge-condition-application { display: block; }
-.fvtt-json-forge-condition-effects > strong { display: block; margin-top: 0.6rem; }
-.fvtt-json-forge-condition-effects details { margin: 0.3rem 0; }
-.fvtt-json-forge-condition-effects details p { white-space: pre-wrap; }
 
 .forge-encounter-window .forge-pdf-art {
   border-block: 1px solid var(--forge-border);

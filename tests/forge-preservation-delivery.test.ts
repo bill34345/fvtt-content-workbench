@@ -141,7 +141,7 @@ for(const [name,breakArtifact] of [
   expect(context.npcSheets).toHaveLength(2);
   const normal=context.npcSheets.find((actor:any)=>actor.key==='main'),partial=context.npcSheets.find((actor:any)=>actor.key==='summon');
   expect(normal.hp).toBe(response.result.artifact.system.attributes.hp.max);
-  expect(normal.ac).toBe(response.result.artifact.system.attributes.ac.override);
+  expect(normal.ac).toBe(response.result.artifact.system.attributes.ac.flat);
   expect(normal.cr).toBe(response.result.artifact.system.details.cr);
   expect(normal.abilities.map((item:any)=>item.name)).toEqual(response.result.artifact.items.map((item:any)=>item.name));
   expect(normal.previewIssues).toEqual([]);

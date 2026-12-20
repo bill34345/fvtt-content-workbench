@@ -36,7 +36,13 @@ function expectUpgrade(r:any,c:any){
  expect(acts[0].activation.type).toBe('special');expect(acts[0].target.affects.type).toBe('creature');
  expect(acts[0].consumption.targets).toEqual([]);expect(base.effects).toEqual([]);
  for(const text of [c.features[0].text,c.features[1].text])expect(acts[0].activation.condition).toContain(text);
- expect(Object.values<any>(upgrade.system.activities).map(a=>a.type)).toEqual(['utility']);
+ // The upgrade changes the existing damage roll. It has no roll of its own.
+ expect(upgrade.system.activities).toEqual({});
+ expect(upgrade.effects).toEqual([]);
+ const visible = upgrade.system.description.value.replace(/<br>/g, '\n').replace(/<[^>]*>/g, '');
+ expect(visible).toBe(r.ir.creature.traits[1]!.description);
+ expect(visible).toContain('300');
+ expect(visible).toContain('2d8');
  expect(r.ir.creature.traits.map((f:any)=>f.description.startsWith(f.name)?f.description:f.name+'\n'+f.description)).toEqual(c.features.map((f:any)=>f.text));
  expect(base.flags.fvttJsonGenerator.manualRule.sourceOperations[0].proof.upgrade.sourceText.trim()).toBe(c.features[1].text);
  expect(base.system.description.value).toContain('300');

@@ -1,6 +1,13 @@
 import { CREATURE_BLUEPRINT_FAILURE_LABELS } from '@fvtt-json-generator/forge-browser-runtime/creature-blueprint';
 import { AREA_LABELS, COMPONENT_LABELS, DEFENSE_KEYS, DEFENSE_LABELS, type BlueprintDraft } from './creatureBlueprintEditor';
 import { activityCosts, activityWarnings, humanFormula, renderReviewAttention, saveOutcome, templateSummary } from './itemPreview';
+import {
+  CAPABILITY_STATUS_LABELS,
+  inspectActorModuleCompatibility,
+  type ActorCompatibilityReport,
+  type CapabilityStatus,
+  type WorldModuleSnapshot,
+} from './moduleCompatibility';
 
 const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 
@@ -112,12 +119,50 @@ const SECTION_LABELS: Record<StatblockSection, string> = {
   reactions: '反应', legendary: '传奇动作', other: '其他项目',
 };
 
+export interface RenderActorStatblockOptions {
+  modules?: WorldModuleSnapshot;
+}
+
+const STATUS_ORDER: readonly CapabilityStatus[] = ['native', 'module', 'semi', 'reference', 'check'];
+
+function renderCapabilityManifest(report: ActorCompatibilityReport): string {
+  if (!report.entries.length) return '';
+  const summaryPills = STATUS_ORDER
+    .filter(status => report.counts[status] > 0)
+    .map(status => `<span class="forge-cap-badge forge-cap-badge--${status}">${escapeHtml(CAPABILITY_STATUS_LABELS[status])} ${report.counts[status]}</span>`)
+    .join('');
+  const moduleLine = report.environment === 'world'
+    ? (report.activeModules.length
+      ? `当前世界已启用联动模块：${report.activeModules.join('、')}`
+      : '当前世界未启用额外联动模块（按原生兼容模式运行）')
+    : '离线/便携预览（导入世界后自动按已启用模块识别联动）';
+  const rows = report.entries.map(entry => [
+    `<tr data-capability-status="${entry.status}">`,
+    `<td>${escapeHtml(entry.itemName)}<small class="forge-cap-op"> · ${escapeHtml(entry.basicOperation)}</small></td>`,
+    `<td><span class="forge-cap-badge forge-cap-badge--${entry.status}">${escapeHtml(entry.statusLabel)}</span></td>`,
+    `<td>${escapeHtml(entry.automationSummary)}</td>`,
+    `<td>${escapeHtml(entry.gmNotes)}</td>`,
+    '</tr>',
+  ].join('')).join('');
+  const openAttr = report.environment === 'world' || report.warnings.length > 0 ? ' open' : '';
+  return [
+    `<details class="forge-capability-manifest" data-capability-manifest${openAttr}>`,
+    `<summary><span>能力实现与模块联动</span><span class="forge-cap-summary-pills">${summaryPills}</span></summary>`,
+    `<p class="forge-cap-env">${escapeHtml(moduleLine)}</p>`,
+    '<table class="forge-cap-table" aria-label="能力实现清单">',
+    '<thead><tr><th scope="col">能力</th><th scope="col">状态</th><th scope="col">自动化与联动</th><th scope="col">GM 需处理</th></tr></thead>',
+    `<tbody>${rows}</tbody>`,
+    '</table>',
+    '</details>',
+  ].join('\n');
+}
+
 /**
  * Render the generated native Actor artifact as a bounded, readable HTML
  * statblock. This function deliberately accepts the artifact rather than a
  * Foundry document, so it is safe to use while a Forge preview is pending.
  */
-export function renderActorStatblock(artifact: unknown): string {
+export function renderActorStatblock(artifact: unknown, options?: RenderActorStatblockOptions): string {
   const actor = asRecord(artifact);
   const system = asRecord(actor.system);
   const details = asRecord(system.details);
@@ -133,9 +178,13 @@ export function renderActorStatblock(artifact: unknown): string {
   const init = asRecord(attributes.init);
   const initiativeTotal = explicitSignedTotal(init.total) ?? authoredInitiativeTotal(init, system.abilities);
   const initiativeScore = formatScalar(init.score);
+  // V14 stores a zero offset as an empty string, also used when the source
+  // omitted initiative. Label the derived base without claiming an authored total.
+  const baseDex = actor.type === 'npc' && (!init.ability || init.ability === 'dex') && asRecord(init.roll).bonus === ''
+    ? strictAbilityScore(asRecord(asRecord(system.abilities).dex).value) : undefined;
   const initiative = initiativeTotal
     ? `${initiativeTotal}${initiativeScore ? ` (${initiativeScore})` : ''}`
-    : undefined;
+    : baseDex === undefined ? undefined : explicitSignedTotal(Math.floor((baseDex - 10) / 2)) + '（敏捷基础）';
   const summary = [
     `<div class="forge-statblock-highlight-row">${statEntry('护甲等级', formatArmorClass(attributes.ac))}${statEntry('先攻', initiative ?? UNKNOWN)}</div>`,
     statEntry('生命值', formatHitPoints(attributes.hp)),
@@ -145,7 +194,10 @@ export function renderActorStatblock(artifact: unknown): string {
   const actorEffects = effectCount(actor.effects);
   const items = Array.isArray(actor.items) ? actor.items : [];
   const sections = collectSections(items);
-  const warnings = items.flatMap(item => actorActivityWarnings(item));
+  const compatibility = inspectActorModuleCompatibility(artifact, options?.modules);
+  const activityWarnList = items.flatMap(item => actorActivityWarnings(item));
+  const compatOnlyWarnings = compatibility.warnings.filter(warning => !warning.includes('缺少关联的效果模板'));
+  const warnings = [...new Set([...activityWarnList, ...compatOnlyWarnings])];
 
   return [
     `<article class="forge-statblock" aria-label="${escapeHtml(name)}">`,
@@ -167,6 +219,7 @@ export function renderActorStatblock(artifact: unknown): string {
       ? `<section class="forge-statblock-section" data-section="${section}"><h4>${SECTION_LABELS[section]}</h4>${sections[section].join('')}</section>`
       : '').join('') || '<p class="forge-statblock-unknown">尚未添加能力。</p>',
     '</div>',
+    renderCapabilityManifest(compatibility),
     '</article>',
   ].filter(Boolean).join('\n');
 }
@@ -257,17 +310,68 @@ function sectionForActivation(value: unknown): StatblockSection {
   return 'other';
 }
 
+/** Show the handling of the saved candidate without presuming any external automation. */
+export function actorRuleHandling(item: Record<string, unknown>) {
+  const system = asRecord(item.system);
+  const mode = asRecord(asRecord(asRecord(item.flags).fvttJsonGenerator).manualRule).mode;
+  const activities = Object.values(asRecord(system.activities));
+  if (!activities.length && item.type === 'feat' && descriptionText(system.description)
+      && !effectCount(item.effects) && !formatUses(system.uses) && !asRecord(system.activation).type
+      && mode !== 'native-with-gm') return { label: '仅规则说明', manual: false };
+  if (mode === 'gm-manual') return { label: 'GM 裁定', manual: true };
+  if (mode === 'native-with-gm') {
+    const hasRoll = activities.some(value => {
+      const activity = asRecord(value);
+      return activity.type !== 'utility' || asRecord(activity.roll).formula;
+    });
+    return { label: hasRoll ? '附加规则由 GM 裁定' : 'GM 裁定', manual: false };
+  }
+  return { label: '', manual: false };
+}
+
+/** Only v1 GM condition templates linked to this activity have a Forge application control. */
+function reviewEffectLinks(activity: Record<string, unknown>, item: Record<string, unknown>) {
+  const definitions = Array.isArray(item.effects) ? item.effects.map(asRecord) : [];
+  const names: string[] = [];
+  let missing = 0;
+  let other = 0;
+  for (const link of Array.isArray(activity.effects) ? activity.effects : []) {
+    const { _id, uuid } = asRecord(link);
+    const effect = typeof _id === 'string' && _id ? definitions.find(entry => entry._id === _id) : undefined;
+    if (!effect) {
+      if (uuid) other++;
+      else missing++;
+      continue;
+    }
+    const lifecycle = asRecord(asRecord(asRecord(effect.flags).fvttJsonGenerator).conditionLifecycle);
+    if (lifecycle.version !== 1 || lifecycle.mode !== 'gm') { other++; continue; }
+    const dc = scalarText(lifecycle.escapeDc);
+    names.push((scalarText(effect.name) ?? '状态模板') + (dc ? '（逃脱 DC ' + dc + '）' : ''));
+  }
+  const rows = [
+    names.length ? 'GM 可手动应用：' + names.join('、') : '',
+    other ? '已配置 ' + other + ' 项效果。' : '',
+  ].filter(Boolean);
+  return { rows, missing };
+}
+
 function renderItem(value: unknown, activities: unknown[]): string {
   const item = asRecord(value);
   const system = asRecord(item.system);
   const itemName = scalarText(item.name) ?? UNKNOWN;
   const itemDescription = descriptionText(system.description);
-  const effects = effectCount(item.effects);
+  const { label: handling } = actorRuleHandling(item);
+  const linked = new Set(Object.values(asRecord(system.activities)).flatMap(value => {
+    const links = asRecord(value).effects;
+    return Array.isArray(links) ? links.map(link => asRecord(link)._id).filter(Boolean) : [];
+  }));
+  const effects = Array.isArray(item.effects) ? item.effects.filter(effect => !linked.has(asRecord(effect)._id)).length : 0;
   const activityMarkup = activities.map(activity => renderActivity(activity, item, activities.length > 1)).join('');
 
   return [
     `<article class="forge-statblock-entry forge-statblock-item" aria-label="${escapeHtml(itemName)}">`,
     `<h5>${escapeHtml(itemName)}</h5>`,
+    handling ? `<small class="forge-statblock-effects"> · ${escapeHtml(handling)}</small>` : '',
     itemDescription ? `<p class="forge-statblock-description">${escapeHtml(itemDescription)}</p>` : '',
     effects > 0
       ? `<p class="forge-statblock-effects" role="note">已配置 ${escapeHtml(String(effects))} 项效果。</p>`
@@ -281,7 +385,10 @@ export function actorActivityWarnings(value: unknown): string[] {
   const item = asRecord(value);
   return Object.values(asRecord(asRecord(item.system).activities)).flatMap(activity => {
     const label = [...new Set([scalarText(item.name), scalarText(asRecord(activity).name)].filter(Boolean))].join(' · ');
-    return activityWarnings(activity, label || '未命名活动', asRecord(item.system).uses);
+    const warnings = activityWarnings(activity, label || '未命名活动', asRecord(item.system).uses);
+    const { missing } = reviewEffectLinks(asRecord(activity), item);
+    if (missing) warnings.push(`${label || '未命名活动'} · 缺少关联的效果（${missing} 项）`);
+    return warnings;
   });
 }
 
@@ -294,7 +401,11 @@ export function actorActivityRows(value: unknown, item: Record<string, unknown>)
   const activation = Object.keys(activityActivation).length > 0
     ? formatActivation(activityActivation)
     : formatActivation(itemSystem.activation);
-  const range = formatRange(activity.range) ?? formatRange(asRecord(item.system).range) ?? UNKNOWN;
+  const attackType = asRecord(asRecord(activity.attack).type).value;
+  const melee = activityType === 'attack' && (attackType === 'melee' || attackType === 'mwak' || attackType === 'msak');
+  const range = formatRange(activity.range, melee) ?? formatRange(itemSystem.range) ?? UNKNOWN;
+  const targetCount = scalarText(asRecord(asRecord(activity.target).affects).count);
+  const formula = scalarText(asRecord(activity.roll).formula);
   const uses = formatUses(activity.uses);
   const shared = formatUses(itemSystem.uses);
   const damage = formatDamage(activity.damage, itemSystem.damage);
@@ -305,7 +416,10 @@ export function actorActivityRows(value: unknown, item: Record<string, unknown>)
     activityType === 'damage' ? `伤害：${damage}` : '',
     activityType === 'heal' ? `治疗：${formatDamagePart(activity.healing) ?? UNKNOWN}` : '',
     activityType !== 'attack' && activityType !== 'save' && range !== UNKNOWN ? range : '',
+    targetCount ? '目标数量：' + humanFormula(targetCount) : '',
     templateSummary(activity.target),
+    activityType === 'utility' && formula ? '检定：' + humanFormula(formula) : '',
+    ...reviewEffectLinks(activity, item).rows,
     activation !== UNKNOWN ? `激活：${activation}` : '',
     ...activityCosts(activity.consumption),
     uses ? `本活动次数与恢复：${uses}` : '',
@@ -319,16 +433,12 @@ function renderActivity(value: unknown, item: Record<string, unknown>, showName:
   const activityType = scalarText(activity.type);
   const activityLabel = activityType ? (ACTIVITY_LABELS[activityType] ?? activityType) : UNKNOWN;
   const name = scalarText(activity.name);
-  const effects = effectCount(activity.effects);
   const activityFields = actorActivityRows(value, item).map((entry) => `<p>${escapeHtml(entry)}</p>`).join('');
 
   return [
     `<div class="forge-statblock-activity" aria-label="${escapeHtml(`${name ?? activityLabel} 活动`)}">`,
     showName ? `<h6>${escapeHtml(name ?? activityLabel)}</h6>` : '',
     activityFields || `<p class="forge-statblock-unknown">${escapeHtml(UNKNOWN)}：活动没有可读配置。</p>`,
-    effects > 0
-      ? `<p class="forge-statblock-effects" role="note">已配置 ${escapeHtml(String(effects))} 项效果。</p>`
-      : '',
     '</div>',
   ].join('\n');
 }
@@ -472,6 +582,7 @@ function formatArmorClass(value: unknown): string {
     ? ac.formulas.map((entry: unknown) => scalarText(asRecord(entry).formula)).filter(Boolean).join('；') || undefined
     : undefined);
   if (!flat && !formula) return UNKNOWN;
+  if (flat && formula === '@attributes.ac.flat') return flat;
   if (flat && formula) return `${flat}（${humanFormula(formula)}）`;
   return flat ?? (formula ? humanFormula(formula) : UNKNOWN);
 }
@@ -511,7 +622,7 @@ function formatActivation(value: unknown): string {
   return parts.join('；');
 }
 
-function formatRange(value: unknown): string | undefined {
+function formatRange(value: unknown, melee = false): string | undefined {
   const range = asRecord(value);
   const parts: string[] = [];
   const unitKey = scalarText(range.units);
@@ -520,7 +631,7 @@ function formatRange(value: unknown): string | undefined {
   const valueText = formatScalar(range.value);
   const long = formatScalar(range.long);
   if (reach) parts.push(`触及 ${reach}${units ? ` ${units}` : ''}`);
-  if (valueText) parts.push(`射程 ${valueText}${units ? ` ${units}` : ''}`);
+  if (valueText) parts.push(`${melee ? '触及' : '射程'} ${valueText}${units ? ` ${units}` : ''}`);
   if (long) parts.push(`远程 ${long}${units ? ` ${units}` : ''}`);
   const special = plainText(range.special);
   if (special) parts.push(`特殊：${special}`);
@@ -540,8 +651,8 @@ function formatAttackConfig(value: unknown): string {
   const flat = attack.flat;
   const parts = [
     labelType ? (ATTACK_TYPE_LABELS[labelType] ?? '攻击检定') : '攻击检定',
-    `能力：${ability ? (ABILITY_LABELS[ability] ?? ability) : UNKNOWN}`,
   ];
+  if (ability || flat !== true) parts.push(`能力：${ability ? (ABILITY_LABELS[ability] ?? ability) : UNKNOWN}`);
   if (flat === true) {
     parts.push(bonus ? `固定命中加值 ${formatSignedBonus(bonus)}` : `命中加值 ${UNKNOWN}`);
   } else {
@@ -590,7 +701,9 @@ function formatDamage(activityDamageValue: unknown, itemDamageValue: unknown): s
   if (includeBase === true && base) displayed.push(formatDamagePart(base) ?? UNKNOWN);
   displayed.push(...damageParts);
 
-  const rule = includeBase === true && !base
+  // dnd5e Attack defaults includeBase to true. The system only prepends a base
+  // when the owning item offers one, so standalone activity damage is complete.
+  const rule = includeBase === true && !base && !damageParts.length
     ? '基础伤害未提供，请核对原文。'
     : base && includeBase !== true && includeBase !== false
       ? '尚未说明是否合并基础伤害，请核对原文。'

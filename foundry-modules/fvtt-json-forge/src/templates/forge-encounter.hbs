@@ -107,7 +107,7 @@
             <section class="forge-npc-abilities"><h4>{{label}}</h4>
               {{#each abilities}}
                 <details class="forge-npc-ability" id="forge-npc-{{../../key}}-{{target}}">
-                  <summary><strong>{{name}}</strong>{{#if manual}}<span>GM 手动处理</span>{{/if}}{{#each issues}}<span class="forge-npc-review-marker">{{label}}{{#if compact}} · {{compact}}{{/if}}</span>{{/each}}</summary>
+                  <summary><strong>{{name}}</strong>{{#if handling}}<span>{{handling}}</span>{{/if}}{{#each issues}}<span class="forge-npc-review-marker">{{label}}{{#if compact}} · {{compact}}{{/if}}</span>{{/each}}</summary>
                   {{#each issues}}<aside class="forge-npc-issue">
                     <strong><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> {{label}}待核对</strong>
                     <dl><div><dt>原文</dt><dd>{{source}}</dd></div><div><dt>导入后</dt><dd>{{outcome}}</dd></div></dl>
@@ -271,7 +271,7 @@
         <p>{{notes}}</p>
       </details>
     {{/each}}
-    {{#if manualSourceRules}}<h3>完整 GM 手动能力</h3><p>以下能力已完整保留在角色物品和活动说明中。GM 根据中文与原文裁定目标、条件、结果、期限及资源；点击活动不会自动造成伤害、豁免、效果或棋子移动。</p>
+    {{#if manualSourceRules}}<h3>GM 裁定的能力</h3><p>展开查看来源规则。请按能力说明核对目标、触发条件和结果，按需手动应用状态或记录消耗。</p>
       {{#each manualSourceRules}}<details class="forge-encounter-macro"><summary>{{actorName}} · {{name}} · GM 手动</summary><pre>{{sourceText}}</pre></details>{{/each}}
     {{/if}}
     {{#if requirements}}<h3>需要核对的规则</h3>

@@ -65,7 +65,7 @@ describe('AI owns default creature content across program boundaries',()=>{
   expect(analysis.ir?.creature).toEqual(ir.creature);expect(analysis.ir?.uncertainties).toEqual(ir.uncertainties);
   const generated=await generateBrowserActorIntakeCandidate(input,analysis,provider());
   expect(generated.candidateAvailable).toBe(true);
-  expect((generated.actorProjection as any).system.attributes.ac.override).toBe(ir.creature.attributes.ac);
+  expect((generated.actorProjection as any).system.attributes.ac.flat).toBe(ir.creature.attributes.ac);
   expect(generated.findings.filter(finding=>finding.blocking)).toEqual([]);
  });
  test('owner and associated summon use identical extraction, structure and conversion gates',async()=>{

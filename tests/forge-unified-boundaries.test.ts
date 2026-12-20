@@ -57,7 +57,10 @@ test('existing fixed self healing remains Heal, and unknown delayed timing stays
   const delayed=fixture('Traits\nRecovery. Once in its den, it is asleep until it regains any Hit Points, and it regains 1 Hit Point after spending 2 hours there.');
   delayed.rows[0]!.治疗=[{公式:'1',取值依据:null,类型:'治疗',目标:'self',生效条件:'after spending 2 hours there'}];
   const manual=generated(delayed);expect(manual.ir.creature.traits[0]!.executionMode).toBe('gm-manual');
-  expect(activities(manual.actor.items[0]).map(activity=>activity.type)).toEqual(['utility']);expect(manual.actor.items[0].effects).toEqual([]);
+  const trait=manual.actor.items[0];
+  expect(activities(trait)).toEqual([]);expect(trait.effects).toEqual([]);
+  expect(trait.flags.fvttJsonGenerator.manualRule).toMatchObject({mode:'gm-manual',sourceText:manual.ir.creature.traits[0]!.description});
+  expect(trait.system.description.value).toContain('it regains 1 Hit Point after spending 2 hours there.');
 });
 
 test('modern Save preserves one complete eligible recipient and actual-damage recovery is never a Heal',()=>{

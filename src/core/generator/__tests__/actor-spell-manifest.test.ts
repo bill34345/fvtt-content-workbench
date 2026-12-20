@@ -148,7 +148,8 @@ describe('portable Actor spell manifest boundary', () => {
     const actor = new ActorGenerator({ fvttVersion: '14' }).generate(parsed, { route: 'chinese' });
     expect(actor.items[0].flags?.[RESOLVER_MODULE_ID]).toBeUndefined();
     expect(actor.items[0].flags?.fvttJsonGenerator?.spellcastingFeatureKey).toBeUndefined();
-    expect(actor.items[0].system.identifier ?? '').toBe('');
+    expect(actor.items[0].system.identifier).toBe('same-display-name');
+    expect(actor.items[1].system.identifier).toMatch(/^spellcasting-[a-f0-9]{16}$/);
     expect(actor.items[0].system.description.value).toContain('same-shaped non-spell trait');
     expect(actor.items[1].flags[RESOLVER_MODULE_ID]).toEqual({ featureItemKey: 'feature-a', groupId: 'group-a' });
     expect(actor.items[1].flags.fvttJsonGenerator.spellcastingFeatureKey).toBe('feature-a');

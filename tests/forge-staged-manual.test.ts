@@ -94,7 +94,7 @@ describe('complete manual rules reach the formal Actor without native inference'
       expect(item.system.description.value).not.toContain('<b>');
       expect(item.effects).toEqual([]);
       const activity=Object.values(item.system.activities)[0] as any;
-      expect(activity.description.chatFlavor).toContain(encoded);
+      expect(activity.description.chatFlavor).toBe('');
       expect(Object.keys(item.system.activities)).toHaveLength(1);expect(activity.type).toBe(native?'attack':'utility');
       if(native){expect(activity).toMatchObject({type:'attack',attack:{flat:true,bonus:'7',type:{value:'melee',classification:'weapon'}},consumption:{targets:[]}});expect(activity.damage.parts[0]).toMatchObject({number:1,denomination:6,bonus:'5'});}
       else for(const key of ['attack','save','damage'])expect(activity[key]).toBeUndefined();
@@ -186,7 +186,7 @@ describe('complete manual rules reach the formal Actor without native inference'
     const reloaded=await prepareForgeEncounter(serializeForgeEncounterPackage(result.prepared!.bundle));
     expect(reloaded.hash).toBe(result.prepared!.hash);
     const actor=reloaded.actors[0]!.artifact as any,item=actor.items[0];
-    expect(item.system.description.value).toContain(rule);expect(item.system.description.value).toContain('GM');expect(item.effects).toEqual([]);
+    expect(item.system.description.value).toContain(rule);expect(item.flags.fvttJsonGenerator.manualRule.mode).toBe(native?'native-with-gm':'gm-manual');expect(item.effects).toEqual([]);
     expect(Object.values(item.system.activities).map((a:any)=>a.type)).toEqual([native?'save':'utility']);
     if(native)expect((Object.values(item.system.activities)[0] as any).activation).toMatchObject({type:'special',override:true});
     const source=renderMonsterIntakeMarkdown(data.ir);
@@ -265,9 +265,8 @@ describe('complete manual rules reach the formal Actor without native inference'
     const [chinese,english]=item.system.description.value.split('<hr><h3>英文原文</h3>');
     expect(chinese).toContain('静默守护');expect(chinese).not.toContain(rule);
     expect(english).toBe('<p>'+rule+'</p>');expect(item.flags.fvttJsonGenerator.manualRule.sourceText).toBe(rule);
-    expect(chinese!.match(/GM 手动能力：/gu)?.length).toBe(1);
-    const [chatChinese,chatEnglish]=activity.description.chatFlavor.split('<hr><h3>英文原文</h3>');
-    expect(chatChinese.match(/GM 手动能力：/gu)?.length).toBe(1);expect(chatEnglish).toBe(english);
+    expect(chinese).not.toContain('GM 手动能力：');
+    expect(activity.description.chatFlavor).toBe('');
     expect(item.effects).toEqual([]);expect(activity.type).toBe('utility');expect(activity.consumption?.targets??[]).toEqual([]);
     expect(activity.attack).toBeUndefined();expect(activity.save).toBeUndefined();expect(activity.damage).toBeUndefined();
   });

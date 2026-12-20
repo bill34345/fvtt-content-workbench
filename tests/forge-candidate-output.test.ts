@@ -86,7 +86,7 @@ describe('monster output intentionally omits ordinary inventory',()=>{
     const {provider}=fixture(),current={...input,source},analysis=analyzeBrowserActorIntakeDraft(current,ir,provider);
     const result=await generateBrowserActorIntakeCandidate(current,analysis,provider),actor=result.actorProjection as any;
     expect(result.findings.filter(f=>f.code==='SOURCE_PART_NOT_PROJECTED')).toEqual([]);
-    expect(actor.system.attributes.ac).toMatchObject({override:ir.creature.attributes.ac,calcs:['unarmored','armored'],formulas:[]});
+    expect(actor.system.attributes.ac).toMatchObject({ flat: ir.creature.attributes.ac, override: null, calcs: [], formulas: [{ formula: '@attributes.ac.flat', label: 'AC', armored: null, shielded: null }] });
     expect(actor.items.some((item:any)=>['equipment','loot'].includes(item.type))).toBe(false);
     expect(actor.items.some((item:any)=>/^(?:Shield|Spear|Studded Leather Armor)$/u.test(item.name))).toBe(false);
     expect(actor.items.find((item:any)=>item.name.includes(ir.creature.actions[0]!.name))?.type).toBe('feat');

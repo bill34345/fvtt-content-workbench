@@ -1,9 +1,20 @@
+import { refreshCardTargets } from './combatCard';
 import { createForgeConnectionApplicationClass } from './connectionApplication';
 import { createForgeWorkspaceApplicationClass, type ForgeWorkspaceMode } from './workspaceApplication';
 import { createForgeGuideApplicationClass } from './guideApplication';
 import {createEncounterAutomationLifecycle} from './encounterAutomationLifecycle';
 import {installEncounterDamageBridge,installPassiveActivityLockGuard} from './encounterAutomationRuntime';
-import {renderManualConditionEffects} from './manualConditionEffects';
+import {
+  applyForcedMovementAssist,
+  applyGrappleAssist,
+  applyOneShotModifierAssist,
+  applyReactionAcAssist,
+  applyRepeatSaveAssist,
+  installCombatAutomationRuntime,
+  releaseGrapplesBySource,
+  removeReactionAcAssist,
+  renderCombatRuleAssist,
+} from './combatAutomationRuntime';
 import { FORGE_ARCHIVE_SETTINGS } from './worldFolder';
 import {
   assertExactRuntime,
@@ -110,11 +121,19 @@ export function initializeForgeModule(globalEnvironment: any = globalThis): void
   globalEnvironment.Hooks.on?.('canvasReady', () => {
     installPassiveActivityLockGuard(globalEnvironment);
     installEncounterDamageBridge(globalEnvironment);
+    installCombatAutomationRuntime(globalEnvironment);
+    refreshCardTargets(globalEnvironment.document);
     void automation.resume();
   });
   globalEnvironment.Hooks.on?.('renderActorDirectory', (_app: unknown, html: unknown) => mountForgeDirectoryButton('Actor', html, globalEnvironment));
   globalEnvironment.Hooks.on?.('renderItemDirectory', (_app: unknown, html: unknown) => mountForgeDirectoryButton('Item', html, globalEnvironment));
-  globalEnvironment.Hooks.on?.('renderChatMessageHTML', (message: unknown, html: unknown) => renderManualConditionEffects(message, html, globalEnvironment));
+  const onChatMessageRender = (message: any, html: unknown) => {
+    renderCombatRuleAssist(message, html, globalEnvironment);
+  };
+  globalEnvironment.Hooks.on?.('renderChatMessageHTML', onChatMessageRender);
+  // dnd5e 6.x Item/Activity ChatMessageData.getHTML() replaces .message-content AFTER super.renderHTML()
+  // (which fires renderChatMessageHTML), then emits dnd5e.renderChatMessage once the card DOM is final.
+  globalEnvironment.Hooks.on?.('dnd5e.renderChatMessage', onChatMessageRender);
   let registered = false;
   let retries = 0;
   const registerSettings = () => {
@@ -145,13 +164,26 @@ export function initializeForgeModule(globalEnvironment: any = globalThis): void
     const game = globalEnvironment.game;
     installPassiveActivityLockGuard(globalEnvironment);
     installEncounterDamageBridge(globalEnvironment);
+    installCombatAutomationRuntime(globalEnvironment);
+    refreshCardTargets(globalEnvironment.document);
     const module = game?.modules?.get?.(MODULE_ID);
     if (module) module.api = Object.freeze({ openForgeActor, openForgeItem, openForgeIntake,
       openForgeWorkspace: (kind: 'Actor' | 'Item') => openForgeWorkspace(kind, globalEnvironment),
       openForgeConnectionSettings: () => openForgeConnectionSettings(globalEnvironment),
       openForgeGuide: () => openForgeGuide(globalEnvironment),
       startEncounterAutomation: automation.start, stopEncounterAutomation: automation.stop,
-      encounterAutomationRuntimes: automation.runtimes });
+      encounterAutomationRuntimes: automation.runtimes,
+      ...(game?.user?.isGM === true ? {
+        combatAssist: Object.freeze({
+          applyGrappleAssist,
+          releaseGrapplesBySource,
+          applyForcedMovementAssist,
+          applyOneShotModifierAssist,
+          applyReactionAcAssist,
+          applyRepeatSaveAssist,
+          removeReactionAcAssist,
+        }),
+      } : {}) });
     if(globalEnvironment.ui?.actors?.element)mountForgeDirectoryButton('Actor',globalEnvironment.ui.actors.element,globalEnvironment);
     if (game?.user?.isGM !== true) return;
     try {

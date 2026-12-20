@@ -1,3 +1,5 @@
+import { ParserFactory } from '@fvtt-json-generator/parser/router';
+import { inspectActorProjection, summarizedActivation } from '@fvtt-json-generator/generation/validator';
 import {sourceMentionsDisplayName as sourceMentionsItem} from '@fvtt-json-generator/models/display-name';
 import { readFileSync } from 'node:fs';
 import { extractSourceDerivedAcEffect } from '@fvtt-json-generator/generation/ac-effect-extraction';
@@ -90,6 +92,16 @@ export function buildActorVerificationSummaryFromValues(
   const foundryMajor = inferFoundryMajor(actor);
 
   const warnings: string[] = [];
+  const sourceIntegrityErrors = verifySourceIdentityAndRecovery(source, actor);
+  if (foundryMajor === '14') {
+    try {
+      const parsed = new ParserFactory().parse(source);
+      const findings = inspectActorProjection(parsed, actor);
+      for (const {code,path,message} of findings.diagnostics) sourceIntegrityErrors.push(`${code} [${path}] ${message}`);
+    } catch (error) {
+      warnings.push(`无法核对结构化能力与生成结果：${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
   for (const item of items) {
     if (!sourceMentionsItem(source, item.name)) {
       warnings.push(`Item name not found in source markdown: ${item.name}`);
@@ -140,7 +152,7 @@ export function buildActorVerificationSummaryFromValues(
     },
     items,
     warnings,
-    sourceIntegrityErrors: verifySourceIdentityAndRecovery(source, actor),
+    sourceIntegrityErrors,
   };
 }
 
@@ -220,7 +232,7 @@ function summarizeItem(value: unknown): ItemSummary {
   return {
     name: String(item.name ?? ''),
     type: String(item.type ?? ''),
-    activation: String(getRecord(system.activation).type ?? ''),
+    activation: summarizedActivation(system),
     activityTypes: activities.map((activity) => activity.type).filter(Boolean),
     activities,
     effects,

@@ -1079,6 +1079,33 @@ export function sourceOperationSelfArea(source:string,op:SourceOperation,actorNa
   return all.findIndex(clause=>sourceSaveAtoms(clause).length||sourceTargetSaveAtoms(clause).length||sourceAttackBonuses(clause).length||sourceDamageAtoms(clause,source).length)===at;
 }
 
+// Source-derived: section labels can accompany an actual shared prerequisite.
+// Discard only a bare heading, never an unrecognised qualification or a
+// combined heading + rule. The full context stays on its source feature.
+const sectionHeading = /^(?:#{1,6}\s*)?(?:(?:bonus |legendary |mythic |lair )?actions?|reactions?|traits?|(?:附赠|传奇|神话|巢穴)?动作|反应|特性)[:：]?$/iu;
+
+export function sourceOperationTrigger(source: string, op: SourceOperation, contexts: readonly string[], activation?: string): string {
+  const trigger = new Set(contexts.filter(line => !sectionHeading.test(line.trim())));
+  if (op.relationship !== 'follow-up' && activation) trigger.add(activation);
+  if (op.condition) trigger.add(op.condition);
+  if (op.proof.upgrade) trigger.add(source); // Associated upgrade and base rule jointly qualify this roll.
+  else if (op.type === 'damage' && !op.condition && Array.isArray(op.proof.damage)) {
+    const qualified = op.damage?.some(part => part.relationship === 'conditional' || part.relationship === 'replacement');
+    for (const quote of op.proof.damage) {
+      if (typeof quote !== 'string' || !quote.trim()) continue;
+      // A consequence such as “Doing so …” needs its immediate prerequisite,
+      // but other paragraphs about the same ability are not triggers.
+      if (/^(?:(?:in )?doing (?:so|this)\b|(?:if|when) (?:it|they) (?:does|do) so\b|这么做|这样做|如此做)/iu.test(quote.trim())) {
+        const clauses = sourceOperationClauses(source).map(text);
+        const index = clauses.indexOf(text(quote));
+        if (index > 0 && clauses.lastIndexOf(text(quote)) === index) trigger.add(clauses[index - 1]!);
+        trigger.add(quote);
+      } else if (qualified) trigger.add(quote);
+    }
+  }
+  return [...trigger].filter(Boolean).join('\n');
+}
+
 /** Native selector kind from an already source-bound explicit recipient.
  * Inspect its leading noun(s), never object/creature words in a later
  * qualification. Unknown heads keep the caller's existing conservative

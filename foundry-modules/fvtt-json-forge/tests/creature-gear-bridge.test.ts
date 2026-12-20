@@ -78,10 +78,11 @@ test('text-only utility keeps no target in both final artifacts and when reloade
   expect(read.activities[0]).not.toHaveProperty('target');
   expect(compileGearDraft(read, parent).activities[0]).toEqual(saved);
   expect(gearToCreature(read)).toEqual(group);
-  const [{ activity: restored }] = await project(gearToCreature(read));
+  const [{ item: restoredItem, activity: restored }] = await project(gearToCreature(read));
   expect(restored.target?.affects?.type).toBeFalsy();
   expect(restored.target?.affects?.count).toBeFalsy();
-  expect(restored.description.chatFlavor).toContain(utility.description);
+  expect(restoredItem.system.description.value).toContain(utility.description);
+  expect(restored.description.chatFlavor).toBe('');
 });
 
 test('a utility with explicit targeting is never silently treated as a text-only ability', () => {

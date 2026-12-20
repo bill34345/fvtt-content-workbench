@@ -55,8 +55,9 @@ describe('Forge Actor statblock renderer', () => {
     expect(html).toContain('试验兽 (Test Beast)'); // Preserve the authored Actor title.
     expect(html).toContain('中型 · 野兽');
     expect(html).toContain('生命值</dt><dd>22（4d8+4）');
-    expect(html).toContain('护甲等级');
-    expect(html).toContain('先攻</dt><dd>未知（未提供）');
+    expect(html).toContain('护甲等级</dt><dd>14</dd>');
+    // No authored total: display only the explicitly labelled Dex 12 base.
+    expect(html).toContain('先攻</dt><dd>+1（敏捷基础）</dd>');
     expect(html).toContain('挑战等级');
     expect(html).toContain('1（经验值 200；熟练加值 +2）');
     expect(html).toContain('步行 30 尺');
@@ -165,6 +166,10 @@ describe('Forge Actor statblock renderer', () => {
     expect(preview('+8', 9, 3)).toContain('先攻</dt><dd>+3</dd>');
     expect(preview('@prof')).toContain('先攻</dt><dd>未知（未提供）');
     expect(preview('')).toContain('先攻</dt><dd>未知（未提供）');
+    expect(renderActorStatblock({type:'npc',system:{abilities:{dex:{value:10}},attributes:{init:{roll:{bonus:''}}}}}))
+      .toContain('先攻</dt><dd>+0（敏捷基础）</dd>');
+    expect(renderActorStatblock({type:'npc',system:{abilities:{dex:{value:10}},attributes:{init:{roll:{bonus:'@prof'}}}}}))
+      .toContain('先攻</dt><dd>未知（未提供）');
   });
 
   test('keeps hostile draft fields inert and never treats partial initiative as a total', () => {

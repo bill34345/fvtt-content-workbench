@@ -3006,7 +3006,7 @@ describe('other official2024 spellcasting and legendary monsters', () => {
     expect(saved, JSON.stringify(first.notifications)).toBeDefined();
     const originalCalls = { discovers, extracts }; expect(extracts).toBe(1);
     const result = (saved.candidate.candidateResponse as any).result, actor = result.artifact, expected = seed.expected;
-    expect(result.status).toBe('accepted'); expect(actor.system.attributes.ac.override).toBe(expected.ac);
+    expect(result.status).toBe('accepted'); expect(actor.system.attributes.ac.flat).toBe(expected.ac);
     expect(actor.system.attributes.hp.value).toBe(expected.hp); expect(actor.system.details.cr).toBe(expected.cr);
     expect(actor.system.attributes.hp.formula).toBe(seed.ir.creature.attributes.hp.formula);
     expect(actor.system.resources.legact.max).toBe(3); expect(actor.system.resources.legres.max).toBe(3);

@@ -127,7 +127,7 @@ function cardSummary(card: Record<string, any>, kind: Candidate['kind']): string
   if (kind === 'actor') {
     const attrs = system.attributes;
     return [`挑战等级 ${system.details?.cr ?? '—'}`, `生命值 ${attrs?.hp?.max ?? attrs?.hp?.value ?? '—'}`,
-      `护甲等级 ${attrs?.ac?.override ?? attrs?.ac?.value ?? '—'}`, `${card.items?.length ?? 0} 项能力与物品`].join(' · ');
+      `护甲等级 ${attrs?.ac?.override ?? attrs?.ac?.value ?? attrs?.ac?.flat ?? '—'}`, `${card.items?.length ?? 0} 项能力与物品`].join(' · ');
   }
   const details = kind === 'spell' ? [system.identifier, system.level === 0 ? '戏法' : `${system.level ?? '—'} 环`]
     : [system.type?.value || card.type, system.rarity, system.uses?.max ? `上限 ${system.uses.max} 次` : ''];

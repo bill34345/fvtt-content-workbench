@@ -1,5 +1,7 @@
 import type { ParsedNPC } from '@fvtt-json-generator/parser/mapping';
 
+export { inspectActorProjection, summarizedActivation } from './actor-projection-check';
+
 // Actor validation is part of the generation package's public compatibility surface.
 
 export class ActorValidator {

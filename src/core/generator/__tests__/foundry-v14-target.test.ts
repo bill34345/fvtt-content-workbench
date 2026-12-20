@@ -66,7 +66,7 @@ describe('Foundry v14 generator target', () => {
     const actor = new ActorGenerator().generate(parsed, { route: 'english' });
     expect(actor.system.attributes.ac).toMatchObject(calc === 'natural'
       ? { calcs: ['natural'], flat: 17, override: null }
-      : { calcs: ['unarmored', 'armored'], override: 17 });
+      : { flat: 17, override: null, calcs: [], formulas: [{ formula: '@attributes.ac.flat', label: 'AC', armored: null, shielded: null }] });
     expect(new ActorValidator().validate(parsed, actor)).toEqual([]);
     expect(actor.items[0].effects[0].system.changes[0]).toMatchObject({ key: 'system.attributes.ac.value', type: 'add', phase: 'final', value: '9' });
   });
@@ -86,7 +86,7 @@ describe('Foundry v14 generator target', () => {
     const actor = new ActorGenerator({ resources: { goldenMasterPath: null } }).generate(source);
     expect(parseFvttTargetVersion(undefined)).toBe('14');
     expect(actor._stats).toMatchObject(getFoundryTarget('14').stats);
-    expect(actor.system.attributes.ac).toMatchObject({ override: ac, calcs: ['unarmored', 'armored'], formulas: [] });
+    expect(actor.system.attributes.ac).toMatchObject({ flat: ac, override: null, calcs: [], formulas: [{ formula: '@attributes.ac.flat', label: 'AC', armored: null, shielded: null }] });
     expect(actor.system.attributes.ac.calc).toBeUndefined();
     expect(actor.system.attributes.movement).toMatchObject({ speeds: { walk: '30', fly: String(fly) }, hover: true });
     expect(actor.system.attributes.movement.fly).toBeUndefined();

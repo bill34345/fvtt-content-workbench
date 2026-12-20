@@ -61,7 +61,7 @@ for(const reference of ['id','name'] as const)test('legacy whole-form '+referenc
   expect(generation.modelReviewStatus).toBe('not_requested');expect(generation.calls.review).toBe(0);
   expect(auditMonsterIntakeSource(wholeVampireSource.source,ir).blocking).toEqual([]);
   await assertDefaultFullIrReplay(wholeVampireSource.source,ir,{actor,markdown:prepared.bundle.actors[0]!.source,discoveryCalls:1});
-  expect(actor.name).toBe('Vampire');expect(actor.system.attributes.hp.max).toBe(144);expect(actor.system.attributes.ac.override).toBe(16);expect(actor.system.abilities.str.value).toBe(18);
+  expect(actor.name).toBe('Vampire');expect(actor.system.attributes.hp.max).toBe(144);expect(actor.system.attributes.ac.flat).toBe(16);expect(actor.system.abilities.str.value).toBe(18);
   const coverage=plan.features.map(unit=>{
     const candidates=allFeatures(ir).filter(({feature})=>feature.name===unit.name&&feature.description===unit.quote.trim());expect(candidates).toHaveLength(1);
     const {feature,path}=candidates[0]!;expect(feature.evidence).toEqual([{start:unit.start,end:unit.end,quote:unit.quote}]);

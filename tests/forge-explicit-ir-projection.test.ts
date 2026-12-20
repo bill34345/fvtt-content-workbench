@@ -98,7 +98,7 @@ describe('literal flat features retain fields and keep prose out of legacy infer
     expect(all[0].damage.parts).toHaveLength(1); expect(all[0].target.affects).toMatchObject({ count: 2, type: 'creature', special: 'AI指定目标' });
     expect(item.effects.map((effect: any) => effect.statuses)).toEqual([['prone']]); expect(item.effects[0].description).toContain(prose);
     expect(item.flags.fvttJsonGenerator.conditionLifecycle).toBeUndefined();
-    expect(item.system.description.value).toContain('99d6'); expect(all[0].description.chatFlavor).toContain('99d6');
+    expect(item.system.description.value).toContain('99d6'); expect(all[0].description.chatFlavor).toBe('');
     expect(item.flags.fvttJsonGenerator.literalMechanics.description).toBe(prose);
   });
 

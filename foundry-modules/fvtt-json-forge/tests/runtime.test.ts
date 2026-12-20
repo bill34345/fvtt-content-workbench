@@ -252,7 +252,7 @@ describe('native 606 projection contract', () => {
       }
       return input;
     } } });
-    expect(itemUses).toBe(6); expect(activityUses).toBe(6);
+    expect(itemUses).toBe(6); expect(activityUses).toBe(5);
     expect(response.result.diagnostics).toEqual([]);
     expect(response.result.status).toBe('accepted');
     expect(response.result.actorVerification.actor.senses.units).toBe('ft');

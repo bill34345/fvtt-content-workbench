@@ -106,6 +106,7 @@ import { createForgeEncounterApplicationClass } from './encounterApplication';
 import { createAcceptedForgeItem } from './itemRuntime';
 import { renderForgeItemPreview } from './itemPreview';
 import { renderActorStatblock } from './actorStatblock';
+import { readWorldModuleSnapshot, type WorldModuleSnapshot } from './moduleCompatibility';
 import { IntakeReviewReader, readableSourceDocument } from './intakeReviewReader';
 import { ItemIconEditor } from './itemIcon';
 import { readForgeItemPdfInput } from './pdfInput';
@@ -2110,7 +2111,7 @@ export function createForgeIntakeApplicationClass(environment: ForgeIntakeApplic
       text(root, 'preview', responseResult ? JSON.stringify(form.mode === 'ai-item'
         ? { item: responseResult.itemDocument, verification: responseResult.itemVerification }
         : { actor: responseResult.actorVerification?.actor, items: responseResult.actorVerification?.items }, null, 2) : '');
-      const previewMarkup = responseResult ? humanPreview(form, responseResult) : analysisPreview(this.analysis);
+      const previewMarkup = responseResult ? humanPreview(form, responseResult, readWorldModuleSnapshot(environment.game)) : analysisPreview(this.analysis);
       html(root, 'human-preview', previewMarkup);
       const iconPanel = root.querySelector<HTMLElement>('[data-item-icon]');
       if(form.mode === 'ai-item') this.itemIcon.mount(iconPanel, previewResponse as ForgeItemResponse | undefined,
@@ -3152,7 +3153,7 @@ export function createForgeIntakeApplicationClass(environment: ForgeIntakeApplic
       const result = response && 'result' in response ? response.result : undefined;
       const preview = result ? candidate?.mode === 'ai-item' && 'itemDocument' in result
         ? renderForgeItemPreview(result.itemDocument, result.spellVariants)
-        : 'artifact' in result && result.artifact ? renderActorStatblock(result.artifact) : undefined : undefined;
+        : 'artifact' in result && result.artifact ? renderActorStatblock(result.artifact, { modules: readWorldModuleSnapshot(environment.game) }) : undefined : undefined;
       text(root, 'batch-review-title', entry.sourceLabel || '未命名资料');
       text(root, 'batch-review-status', saved && (!preview || candidate?.previewOnly) ? '历史记录' : recordStatusLabel(job.status));
       const findings = saved ? [...saved.deterministicFindings, ...saved.aiReviewFindings, ...(saved.candidateResponse?.diagnostics ?? [])] : [];
@@ -3569,10 +3570,10 @@ function analysisPreview(analysis: IntakeAnalysis | undefined): string {
     ${quote ? `<details class="forge-analysis-excerpt"><summary>查看识别的来源片段</summary><blockquote>${escapeHtml(quote)}</blockquote></details>` : ''}`;
 }
 
-function humanPreview(form: ReturnType<typeof readForm>, responseResult: any): string {
+function humanPreview(form: ReturnType<typeof readForm>, responseResult: any, modules?: WorldModuleSnapshot): string {
   if (!responseResult) return `<p>${form.mode === 'ai-item' ? '输入物品资料后，点击“分析资料”。' : '输入生物资料后，点击“分析资料”。'}</p>`;
   if (form.mode === 'ai-item') return renderForgeItemPreview(responseResult.itemDocument, responseResult.spellVariants);
-  return responseResult.artifact ? renderActorStatblock(responseResult.artifact) : humanActorPreview(responseResult);
+  return responseResult.artifact ? renderActorStatblock(responseResult.artifact, { modules }) : humanActorPreview(responseResult);
 }
 
 function humanActorPreview(result: any): string {

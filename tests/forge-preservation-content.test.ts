@@ -157,7 +157,10 @@ test('preservation content: unrelated non-spell creature and pure manual feature
   const {actor,manifest}=await generate(ir,LURKER_SOURCE);
   expect(manifest).toBeUndefined();expect(actor.system.attributes.hp.value).toBe(65);
   const manual=actor.items.find((item:any)=>item.name.includes('Nightmarish Contortion'));
-  expect(Object.values(manual.system.activities).map((activity:any)=>activity.type)).toEqual(['utility']);
+  expect(manual.system.activities).toEqual({});
+  expect(manual.effects).toEqual([]);
+  expect(manual.system.description.value).toContain(ir.creature.traits[0]!.description);
+  expect(manual.flags.fvttJsonGenerator.manualRule).toMatchObject({mode:'gm-manual',sourceText:ir.creature.traits[0]!.description});
   expect(actor.items.find((item:any)=>item.name.includes('Claw')).system.activities).toBeDefined();
 });
 

@@ -85,7 +85,7 @@ function auditSourceOperationIssues(source:string,operations:unknown){
 test('a separately appearing caster does not give its spells to the item carrier',async()=>{
  const c:any=structuredClone(extraItemCorpus.cases.find(c=>c.id==='r9r-efreeti-bottle'));
  for(const path of ['ordinary','staged']){
-  const r=await chain(c,()=>path==='ordinary'?ordinary(c,raw(c)):staged(c));requireProjectedChain(r);expect(r.ir.creature.spellcasting).toBeUndefined();expect(r.actor.items).toHaveLength(1);expect(Object.values(r.actor.items[0].system.activities).map((a:any)=>a.type)).toEqual(['utility']);expect(normalize(r.actor.items[0].system.description.value)).toContain(normalize(c.features[0].text));
+  const r=await chain(c,()=>path==='ordinary'?ordinary(c,raw(c)):staged(c));requireProjectedChain(r);expect(r.ir.creature.spellcasting).toBeUndefined();expect(r.actor.items).toHaveLength(1);expect(Object.values(r.actor.items[0].system.activities).map((a:any)=>a.type)).toEqual([]);expect(normalize(r.actor.items[0].system.description.value)).toContain(normalize(c.features[0].text));
  }
 });
 for(const [intro,subject]of [['An efreeti appears in an unoccupied space.','The efreeti'],['A fire spirit emerges from the bottle.','The fire spirit'],['Another guardian is summoned beside you.','The guardian']])test('introduced external caster ownership: '+subject,()=>{
@@ -222,7 +222,7 @@ describe('base facts retain their source owner',()=>{
  for(const id of ['roper-independent-appendage-hp','chain-devil-controlled-object-actions'])test(id+' accepts separate object AC but rejects using it as the Actor AC',async()=>{
   const c=get(id);for(const path of ['ordinary','staged']){
    const r=await chain(c,()=>path==='ordinary'?ordinary(c,raw(c)):staged(c));requireProjectedChain(r);
-   expect(r.actor.system.attributes.ac.override).toBe(15);expect(r.actor.system.attributes.hp.value).toBe(30);
+   expect(r.actor.system.attributes.ac.flat).toBe(15);expect(r.actor.system.attributes.hp.value).toBe(30);
   }
   const wrong=raw(c);wrong.creature.attributes.ac=20;
   expect(auditMonsterIntakeSource(c.source,wrong).blocking.some(f=>f.path==='/creature/attributes/ac')).toBe(true);
@@ -335,9 +335,10 @@ test('negative target eligibility does not negate the Attack predicate',async()=
  expect(auditSourceOperationIssues(negative,ops)).toContain('attack/type-or-bonus');
 });
 test('an on-hit grant remains complete GM work instead of immediate damage',async()=>{
+ // Staged extraction reads “As a bonus action”; the ordinary trait fixture omits activationType.
  const c:any=structuredClone(fifthCorpus.cases.find(c=>c.id==='r5-priest-divine-eminence'));
  for(const path of ['ordinary','staged']){
-  const r=await chain(c,()=>path==='ordinary'?ordinary(c,raw(c)):staged(c));requireProjectedChain(r);expect(Object.values(r.actor.items[0].system.activities).map((a:any)=>a.type)).toEqual(['utility']);expect(r.actor.items[0].effects).toEqual([]);expect(r.ir.creature.spellcasting).toBeUndefined();expect(Number(r.actor.items[0].system.uses?.max??0)).toBe(0);
+  const r=await chain(c,()=>path==='ordinary'?ordinary(c,raw(c)):staged(c));requireProjectedChain(r);expect(Object.values(r.actor.items[0].system.activities).map((a:any)=>a.type)).toEqual(path==='staged'?['utility']:[]);expect(r.actor.items[0].effects).toEqual([]);expect(r.ir.creature.spellcasting).toBeUndefined();expect(Number(r.actor.items[0].system.uses?.max??0)).toBe(0);
  }
  const bad=raw(c);Object.assign(bad.creature.traits[0],c.irProbes.find((p:any)=>p.id==='on-hit-grant-not-immediate-damage').assign);
  const result=await chain(c,()=>ordinary(c,bad));expectSourceAuditFinding(result,'SOURCE_OPERATION_FACT_CONFLICT','/creature/traits/0/sourceOperations/0/damage/0/condition');
@@ -387,7 +388,12 @@ describe('named casting declarations versus references',()=>{
   const c=get(id);for(const path of ['ordinary','staged']){
    const r=await chain(c,()=>path==='ordinary'?ordinary(c,raw(c)):staged(c));requireProjectedChain(r);
    expect(normalize(r.actor.items[0].system.description.value)).toContain(normalize(c.features[0].text));
-   expect(Object.values(r.actor.items[0].system.activities).map((a:any)=>a.type)).toEqual(['utility']);
+   const item = r.actor.items[0];
+   if (id === 'stored-spell-replace-original-caster') {
+    expect(item.system.activities).toEqual({});
+    expect(item.flags.fvttJsonGenerator.manualRule.sourceText).toBe(c.features[0].text);
+    expect(item.effects).toEqual([]);
+   } else expect(Object.values(item.system.activities).map((a:any)=>a.type)).toEqual(['utility']);
   }
  });
 });
@@ -602,7 +608,7 @@ for(const path of ['ordinary','staged']){
   for(const roll of acts.slice(1))expect(roll.attack).toMatchObject({flat:true,bonus:'8',type:{value:'melee',classification:'weapon'}});
   expect(acts[2].damage.parts).toEqual([]);
   expect(item.type).not.toBe('weapon');expect(item.effects.map((effect:any)=>effect.statuses)).toEqual([['grappled']]);expect(item.effects[0].flags.fvttJsonGenerator.sourceOperationId).toBe('lever-five-down-extended-claw-grapple');expect(item.effects[0].flags.fvttJsonGenerator.conditionLifecycle.mode).toBe('gm');expect(acts[2].effects).toEqual([{_id:item.effects[0]._id}]);
-  expect(r.actor.system.attributes.ac.override).toBe(c.creature.attributes.ac);expect(r.actor.system.attributes.hp.max).toBe(c.creature.attributes.hp.value);
+  expect(r.actor.system.attributes.ac.flat).toBe(c.creature.attributes.ac);expect(r.actor.system.attributes.hp.max).toBe(c.creature.attributes.hp.value);
   expect(c.source).toBe(frozen.source);expect(c.features[0].text).toBe(frozen.features[0].text);expect(JSON.stringify(frozen)).toBe(before);
  });
 }

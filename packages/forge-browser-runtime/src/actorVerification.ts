@@ -1,3 +1,4 @@
+import { summarizedActivation } from '@fvtt-json-generator/generation/validator';
 import {sourceMentionsDisplayName as sourceMentionsItem} from '@fvtt-json-generator/models/display-name';
 import { extractSourceDerivedAcEffect } from '@fvtt-json-generator/generation/ac-effect-extraction';
 
@@ -100,7 +101,7 @@ function summarizeItem(value: unknown): BrowserActorVerificationSummary['items']
   return {
     name: String(item.name ?? ''),
     type: String(item.type ?? ''),
-    activation: String(getRecord(system.activation).type ?? ''),
+    activation: summarizedActivation(system),
     activityTypes: activities.map((activity) => activity.type).filter(Boolean),
     activities,
     effects,

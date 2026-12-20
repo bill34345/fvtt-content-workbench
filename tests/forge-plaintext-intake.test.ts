@@ -93,7 +93,7 @@ describe('Forge browser-safe plaintext Actor analysis', () => {
     expect(response.result.actorVerification.actor).toMatchObject({
       name: '蛇口蛮蟹 (Scuttling Serpentmaw)',
       hp: { value: 75, max: 75 },
-      ac: { override: 17, calcs: ['unarmored','armored'], formulas: [] },
+      ac: { flat: 17, override: null, calcs: [], formulas: [{ formula: '@attributes.ac.flat', label: 'AC', armored: null, shielded: null }] },
       senses: { ranges: { blindsight: 60 } },
     });
     expect(response.result.actorVerification.items).toEqual(expect.arrayContaining([

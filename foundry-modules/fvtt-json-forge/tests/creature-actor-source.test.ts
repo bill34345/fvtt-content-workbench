@@ -154,7 +154,8 @@ test('plain native features retain a simple description but not script, extra me
 
 test('a native passive and action can be copied after inert system defaults are applied', async () => {
   const actor = await project(group.slice(0, 2));
-  for (const item of actor.items) {
+  expect(actor.items[0].system.activities).toEqual({});
+  for (const item of actor.items.slice(1)) {
     const activity = Object.values<GearRecord>(item.system.activities)[0]!;
     Object.assign(activity, {
       visibility: { level: {}, requireAttunement: false, requireIdentification: false, requireMagic: false },

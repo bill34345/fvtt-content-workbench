@@ -31,7 +31,7 @@ import {headerPresentation} from './header-presentation';
 import {sizeChoiceProgramNote} from './source-size';
 import {legendaryResistanceBinding} from './native-resources';
 import {projectActorLanguages} from '@fvtt-json-generator/generation/actor-languages';
-import {sourceAttackDamageModes,sourceFeatureResources,sourceOperationTargetType,sourceOperationTargetCount,sourceLegendaryLairResistance,sourceOperationSelfTarget,sourceOperationSelfArea,isNeutralSourceAttack} from '@fvtt-json-generator/models/source-operations';
+import {sourceAttackDamageModes,sourceFeatureResources,sourceOperationTargetType,sourceOperationTargetCount,sourceOperationTrigger,sourceLegendaryLairResistance,sourceOperationSelfTarget,sourceOperationSelfArea,isNeutralSourceAttack} from '@fvtt-json-generator/models/source-operations';
 
 export interface IntakeVerificationReport {
   schemaVersion: 1;
@@ -488,22 +488,19 @@ function matchesGeneratedSpellcastingFeature(
   if (group.featureEnglishName && !name.includes(group.featureEnglishName)) return false;
 
   const system = asRecord(item.system);
-  const descriptions = [String(asRecord(system.description).value ?? '')];
-  for (const activity of Object.values(asRecord(system.activities))) {
-    const activityRecord = asRecord(activity);
-    const description = asRecord(activityRecord.description);
-    descriptions.push(String(description.chatFlavor ?? description.value ?? ''));
-  }
+  // An archived candidate may include the Forge preamble. In both versions
+  // require the complete Item rule and the exact native/manual grant split.
+  const visible = compact(stripHtml(String(asRecord(system.description).value ?? '')));
   const expected = compact(group.description);
-  if(group.manualGrants?.length){
-    const manual=asRecord(asRecord(asRecord(item.flags).fvttJsonGenerator).manualRule);
-    const remainder=group.manualGrants.map(ref=>ref.quote).join('\n');
-    const primary=group.usageGroups.flatMap(usage=>usage.evidence.map(ref=>ref.quote)).join('\n');
-    if(manual.mode==='native-with-gm'&&manual.sourceText===group.description&&manual.manualRemainder===remainder&&manual.nativeRuleText===primary){
-      return descriptions.some(description=>compact(stripHtml(description))===compact(stripHtml(formatMixedRuleHtml(group.description,false,Array.isArray(manual.operations)?manual.operations:[]))));
-    }
-  }
-  return Boolean(expected && descriptions.some((description) => compact(stripHtml(description)) === expected));
+  if (!expected) return false;
+  if (!group.manualGrants?.length) return visible === expected;
+  const manual = asRecord(asRecord(asRecord(item.flags).fvttJsonGenerator).manualRule);
+  const remainder = group.manualGrants.map(ref => ref.quote).join('\n');
+  const primary = group.usageGroups.flatMap(usage => usage.evidence.map(ref => ref.quote)).join('\n');
+  if (manual.version !== 1 || manual.mode !== 'native-with-gm' || manual.sourceText !== group.description
+    || manual.manualRemainder !== remainder || manual.nativeRuleText !== primary) return false;
+  return visible === expected || visible === compact(stripHtml(formatMixedRuleHtml(group.description, false,
+    Array.isArray(manual.operations) ? manual.operations : [])));
 }
 
 function isGeneratedSpellcastingSourceFeature(
@@ -769,7 +766,10 @@ function projectItem(value: unknown, abilities: Record<string, number>, prof: nu
     activationValue: activation.value ?? activityActivation.value,
     // The visible Item rule must stand on its own. A preserved Activity chat
     // flavor cannot certify a truncated or replaced Item description.
-    description: stripHtml(String(description.value ?? '')),
+    // Forge wraps sentence labels in adjacent paragraphs while keeping
+    // the author's spacing inside the second paragraph. Preserve actual
+    // line breaks (<br>) and do not invent spaces for those layout tags.
+    description: stripHtml(String(description.value ?? '').replace(/([。！？.!?])<\/p><p>/gu, '$1')),
     attackType: asRecord(attack.type).value==='melee'?(asRecord(attack.type).classification==='spell'?'msak':'mwak')
       :asRecord(attack.type).value==='ranged'?(asRecord(attack.type).classification==='spell'?'rsak':'rwak'):asRecord(attack.type).value,
     toHit,
@@ -795,6 +795,7 @@ function projectItem(value: unknown, abilities: Record<string, number>, prof: nu
     conditionLifecycle:asRecord(itemFlags.fvttJsonGenerator).conditionLifecycle,
     manualExecutable: (Array.isArray(item.effects) && item.effects.some(effect=>!manualTemplateIds.has(String(asRecord(effect)._id))))
       || Object.values(activities).map(asRecord).some(activity=>activity.type!=='utility' || activity.attack || activity.save || activity.damage
+        || activity.healing || Boolean(asRecord(activity.roll).formula)
         || Array.isArray(activity.effects)&&activity.effects.some(link=>!manualTemplateIds.has(String(asRecord(link)._id)))
         || ((targets:unknown)=>Array.isArray(targets)&&targets.length>0)(asRecord(activity.consumption).targets)),
     uses: projectItemUses(asRecord(system.uses)),
@@ -872,6 +873,20 @@ function projectItemUses(value: Record<string, unknown>): { max: number | undefi
   return { max, recovery };
 }
 
+// Preserve literal markup, operators, punctuation and spaces between words.
+function ruleLayout(value: string): string {
+  return value.replace(/\s+/gu, ' ').trim();
+}
+
+function isTextOnlyManualTrait(feature: CanonicalFeature): boolean {
+  return (!feature.activityType || feature.activityType === 'utility')
+    && !feature.activationType && !feature.activationCondition && !feature.uses && !feature.recharge
+    && !feature.attack && !feature.damage?.length && !feature.healing && !feature.save && !feature.aoe
+    && !feature.appliedConditions?.length && !feature.gmTriggeredSave && !feature.spellUseRecords?.length
+    && !feature.sourceOperations?.length && !feature.candidateCounters?.length
+    && !inferredAppliedConditions(feature.description).length;
+}
+
 function compareFeatureSections(
   add: (code: string, path: string, message: string) => void,
   expected: CanonicalFeature[],
@@ -915,7 +930,7 @@ function compareFeatureSections(
     const isSharedCarrier=sharedPool?.members[0]?.featureId===feature.sourceFeatureId;
     const resourceTarget=sharedPool?String(sharedCarrier?.id??''):'';
     const complete=context.isV14&&(!context.auditSource||completeSourceFeatureEvidence(context.source,context.ir,feature,path,context.range));
-    const fullLiteral=Boolean(complete&&sourceRuleText(description).includes(sourceRuleText(feature.description)));
+    const fullLiteral = Boolean(complete && sourceRuleText(description).includes(sourceRuleText(feature.description)));
     if(context.nativeResistance===feature){
       const activity=sourceActivities[0],targets=asRecord(activity?.consumption).targets;
       const costs=Array.isArray(targets)?targets.map(asRecord):[];
@@ -930,13 +945,16 @@ function compareFeatureSections(
       const marker=asRecord(found.manualRule);
       // Literal rules escape source HTML as visible text. Do not strip decoded
       // source tags or Markdown signs: their removal is a real loss of prose.
-      const literalText=(value:string)=>value.replace(/\s+/gu,' ').trim();
-      const manualLiteral=Boolean(complete&&literalText(description).includes(literalText(feature.description)));
+      const manualLiteral = complete && ruleLayout(description).includes(ruleLayout(feature.description));
       if(!manualLiteral || marker.version!==1 || marker.mode!=='gm-manual'
         ||marker.sourceText!==feature.description)
         add('ACTOR_MANUAL_RULE_LOSS',path,'Manual Item must preserve the complete source rule and its source identity.');
-      if(found.manualExecutable || sourceActivities.length!==1)
-        add('ACTOR_MANUAL_RULE_EXECUTION_DRIFT',path,'Manual Item must have one non-executing Utility and zero automatic effects, rolls or resource consumption.');
+      // Old candidates keep a single inert Utility. Only an actual passive
+      // trait may omit it, never an action, resource, or linked template.
+      const textOnly = context.isV14 && section === 'traits' && !found.activation && !sharedPool
+        && !featureEffects.length && !allFeatureActivities.length && isTextOnlyManualTrait(feature);
+      if (found.manualExecutable || (!textOnly && sourceActivities.length !== 1))
+        add('ACTOR_MANUAL_RULE_EXECUTION_DRIFT', path, 'Manual actions and linked rules require one inert Utility. Text-only passives may omit it. Neither may automatically roll, apply effects or consume resources.');
       const uses=asRecord(found.uses);
       if(context.auditSource){
       const declared=sourceFeatureResources(feature.name,feature.description,context.ir.creature.identity.name);
@@ -984,7 +1002,7 @@ function compareFeatureSections(
       for(const op of viewOps){
         const nativeVersatile=modes?.kind==='versatile'&&op.id===modes.attackId;
         const matches=activities.filter(activity=>asRecord(activity.sourceOperation).id===op.id&&asRecord(activity.sourceOperation).damageMode===op.damageMode),activity=matches[0]??{};
-        const condition=[contexts.join('\n'),op.condition,feature.description].filter(Boolean).join('\n');
+        const condition = sourceOperationTrigger(feature.description, op, contexts, feature.activationCondition);
         if(matches.some(entry=>JSON.stringify(asRecord(entry.sourceOperation).damageAdjustment)!==JSON.stringify(op.damageAdjustment)))add('ACTOR_SOURCE_OPERATION_DAMAGE_ADJUSTMENT_DRIFT',path+'/sourceOperations/'+op.id,'The source-bound outgoing damage condition and factor must be retained without an extra roll or automatic effect.');
         if(usesGmAttack(op)){
           const rolls=matches.filter(entry=>asRecord(entry.sourceOperation).role==='attack-roll'),damages=matches.filter(entry=>asRecord(entry.sourceOperation).role==='damage');
@@ -1088,9 +1106,8 @@ function compareFeatureSections(
     }
     if(feature.executionMode==='native-with-gm'){
       const marker=asRecord(found.manualRule);
-      const literal=(value:string)=>value.replace(/\s+/gu,' ').trim();
       const operations=[feature.attack?'attack':'',feature.save||feature.gmTriggeredSave?'save':'',feature.damage?.length?'damage':'',feature.uses||feature.recharge||feature.spellUseRecords?'resource':'',feature.aoe?'area':''].filter(Boolean);
-      if(!complete||!literal(description).includes(literal(feature.description))||marker.mode!=='native-with-gm'||marker.sourceText!==feature.description||marker.nativeRuleText!==feature.nativeRuleText||marker.manualRemainder!==feature.manualRemainder)
+      if(!complete||!ruleLayout(description).includes(ruleLayout(feature.description))||marker.mode!=='native-with-gm'||marker.sourceText!==feature.description||marker.nativeRuleText!==feature.nativeRuleText||marker.manualRemainder!==feature.manualRemainder)
         add('ACTOR_MIXED_RULE_LOSS',path,'Mixed operations must retain the complete rule, primary facts and explicit GM remainder.');
       if(JSON.stringify(arrayValues(marker.operations))!==JSON.stringify(operations))add('ACTOR_MIXED_OPERATION_LABEL_DRIFT',path,'The displayed native-operation boundary must match the source-declared operations.');
       const activities=sourceActivities;
@@ -1246,7 +1263,7 @@ function compareFeatureSections(
         if(JSON.stringify(arrayValues(saveData.ability))!==JSON.stringify([feature.save.ability]))add('ACTOR_SAVE_ABILITY_DRIFT',path+'/save/ability',`${feature.name} lost its independent save ability ${feature.save.ability}.`);
         if(saves.length!==1||helper?.activation!=='special'||helper.activationValue!==null||helper.activationOverride!==true
           ||String(helper.condition??'').trim()!==(feature.save.condition??'').trim()
-          ||!sourceRuleText(String(helper.description??'')).includes(sourceRuleText(feature.description))
+          ||!ruleLayout(description).includes(ruleLayout(feature.description))
           ||!Array.isArray(consumption.targets)||consumption.targets.length!==0||consumption.spellSlot!==false
           ||uses.max!==undefined&&uses.max!==null&&uses.max!==''||uses.spent!==undefined&&uses.spent!==0)
           add('ACTOR_SAVE_HELPER_BOUNDARY_DRIFT',path+'/save','An attack follow-up Save must remain one separately triggered GM roll with its complete source rule and no repeated resource cost.');
@@ -1265,6 +1282,10 @@ function compareFeatureSections(
     if (nativeBranches.length > 1 && nativeBranches.some((applied) => applied.staged) && nativeBranchStatuses.size > 1) {
       add('STAGED_CONDITIONS_SIMULTANEOUS', `/creature/${section}/${index}/appliedConditions`, `${feature.name} projects distinct source stages together as native conditions.`);
     }
+    const manualLifecycle = asRecord(found.conditionLifecycle);
+    const hasManualLifecycle = (status: string) => manualLifecycle.version === 1 && manualLifecycle.mode === 'gm'
+      && arrayValues(manualLifecycle.statuses).includes(status) && manualLifecycle.sourceText === feature.description
+      && fullLiteral;
     for (const [conditionIndex, applied] of (feature.appliedConditions ?? []).entries()) {
       const expectedStatuses = applied.statuses.map(normalizeCondition);
       const conditionPath = `/creature/${section}/${index}/appliedConditions/${conditionIndex}`;
@@ -1283,14 +1304,12 @@ function compareFeatureSections(
         continue;
       }
       if (!context.auditSource) {
-        const manual = asRecord(found.conditionLifecycle);
         const companion = hasConditionCompanionMarker(found, section, index, feature, 'manual')
           || hasConditionCompanionMarker(found, section, index, feature, 'staged');
         const definitions = Array.isArray(found.effectDefinitions) ? found.effectDefinitions.map(asRecord) : [];
         const duration = simpleConditionDuration(applied.duration);
         for (const status of expectedStatuses) {
-          const manualCarrier = manual.version === 1 && manual.mode === 'gm' && arrayValues(manual.statuses).includes(status)
-            && compact(String(manual.sourceText)) === compact(feature.description) && fullLiteral && description.includes('GM');
+          const manualCarrier = hasManualLifecycle(status);
           const requiresManual = (feature.appliedConditions ?? []).some(branch => branch.statuses.map(normalizeCondition).includes(status)
             && (branch.escapeDc !== undefined || branch.staged === true || Boolean(branch.condition?.trim())
               || Boolean(branch.duration?.trim() && !simpleConditionDuration(branch.duration))));
@@ -1299,7 +1318,7 @@ function compareFeatureSections(
               ...(applied.escapeDc !== undefined ? { escapeDc: applied.escapeDc } : {}),
               ...(applied.duration !== undefined ? { duration: applied.duration } : {}),
               ...(applied.staged !== undefined ? { staged: applied.staged } : {}) };
-            const matching = (Array.isArray(manual.conditions) ? manual.conditions.map(asRecord) : []).filter(condition => Object.keys(condition).length === Object.keys(expected).length
+            const matching = (Array.isArray(manualLifecycle.conditions) ? manualLifecycle.conditions.map(asRecord) : []).filter(condition => Object.keys(condition).length === Object.keys(expected).length
               && Object.entries(expected).every(([key, value]) => condition[key] === value));
             if (!manualCarrier || matching.length !== 1) add('ACTOR_CONDITION_GM_METADATA_DRIFT', conditionPath,
               'The GM condition ledger must preserve each explicit status, qualifier, escape DC, stage and duration.');
@@ -1321,16 +1340,13 @@ function compareFeatureSections(
       // Check the complete parent, independently of the generated metadata.
       const conditionSource = completeSourceFeatureEvidence(context.source, context.ir, feature, `/creature/${section}/${index}`)?.quote ?? feature.description;
       const definitions = Array.isArray(found.effectDefinitions) ? found.effectDefinitions.map(asRecord) : [];
-      const manualLifecycle = asRecord(found.conditionLifecycle);
       for (const status of expectedStatuses) {
         const lifecycle = sourceConditionLifecycle(conditionSource, status, applied.duration);
         if (!context.isV14 || isGeneratedConditionId(status)) continue;
         if (lifecycle.mode === 'gm') {
           if (actualStatuses.includes(status)) add('ACTOR_CONDITION_LIFECYCLE_DRIFT', conditionPath, 'This source status requires GM handling of its complete lifecycle and must not be an executable native Effect.');
           else if (!(hasConditionCompanionMarker(found, section, index, feature, 'manual') || hasConditionCompanionMarker(found, section, index, feature, 'staged'))
-            && !(manualLifecycle.version === 1 && manualLifecycle.mode === 'gm' && arrayValues(manualLifecycle.statuses).includes(status)
-              && compact(String(manualLifecycle.sourceText)) === compact(feature.description)
-              && compact(description)?.includes(compact(feature.description) ?? '') && description.includes('GM'))) {
+            && !hasManualLifecycle(status)) {
             add('ACTOR_CONDITION_BOUNDARY_DRIFT', conditionPath, 'A GM-only status must retain its complete source rule and an explicit non-automatic boundary.');
           }
         } else if (lifecycle.duration) {
@@ -1346,8 +1362,7 @@ function compareFeatureSections(
       for (const status of expectedStatuses) if (!actualStatuses.includes(status)) {
         const path = `/creature/${section}/${index}/appliedConditions/${conditionIndex}`;
         if (context.isV14 && sourceConditionLifecycle(conditionSource, status, applied.duration).mode === 'gm'
-          && manualLifecycle.version === 1 && manualLifecycle.mode === 'gm' && arrayValues(manualLifecycle.statuses).includes(status)
-          && compact(String(manualLifecycle.sourceText)) === compact(feature.description) && compact(description)?.includes(compact(feature.description) ?? '') && description.includes('GM')) continue;
+          && hasManualLifecycle(status)) continue;
         if (stagedCompanion) {
           add('ACTOR_STAGED_CONDITION_REQUIRES_COMPANION', path, `${feature.name} retains a source-derived staged branch for the encounter companion; do not apply the missing condition natively.`);
         } else if(manualCompanion){

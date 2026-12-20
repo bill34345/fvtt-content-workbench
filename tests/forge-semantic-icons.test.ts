@@ -58,6 +58,66 @@ describe('Forge content icons through the formal workflow', () => {
     assertResponseTarget(off.result.target, { version: '14.368', system: { id: 'dnd5e', version: '6.0.6' } });
   });
 
+  test('distinguishes melee control, contact and ranged impact in the formal Actor pipeline', async () => {
+    const content = source.split('动作:')[0] + `动作:
+  - 名称: 攥握拳 Clenching Fist
+    类型: attack
+    攻击类型: melee
+    执行模式: native-with-gm
+    命中: 5
+    范围: 触及 10 尺
+    描述: 命中后，若目标为大型或更小的生物，则目标陷入擒抱状态。
+    伤害: [{公式: 1d8+3, 类型: bludgeoning}]
+  - 名称: 冲击拳 Impact Fist
+    类型: attack
+    攻击类型: 近战武器攻击
+    命中: 5
+    范围: 触及 5 尺
+    描述: 命中后可以将其推开 10 尺。
+    伤害: [{公式: 1d8+3, 类型: bludgeoning}]
+  - 名称: 铁拳 Iron Fist
+    类型: attack
+    攻击类型: melee
+    命中: 5
+    范围: 触及 5 尺
+    伤害: [{公式: 1d8+3, 类型: bludgeoning}]
+  - 名称: 直射 Long Shot
+    类型: attack
+    攻击类型: 远程武器攻击
+    命中: 5
+    范围: 射程 60 尺
+    伤害: [{公式: 1d8+3, 类型: piercing}]
+反应:
+  - 名称: 格挡攻击 Block Attack
+    类型: utility
+    激活: reaction
+    执行模式: native-with-gm
+    描述: 当一次攻击命中另一个生物时，它可以使该生物对这次攻击的 AC 获得 +3 加值。
+---
+`;
+    const request = buildForgeActorRequest({ content, displayName: 'Mixed attacks', requestId: 'icons-physical',
+      fvttVersion: '14.371', systemVersion: '6.1.2' });
+    const safe = await convertFinalActorSource(request);
+    const off = await convertFinalActorSource({ ...request, resolvedTarget: { ...request.resolvedTarget, iconMode: 'off' } });
+    if (!('result' in safe) || !('result' in off) || !safe.result.artifact || !off.result.artifact) throw new Error('Expected formal Actor results');
+    expect(safe.result.status).toBe('accepted');
+    expect(withoutVisuals(safe.result.artifact)).toEqual(withoutVisuals(off.result.artifact));
+    const items = safe.result.artifact.items as Array<Record<string, any>>;
+    const paths = items.slice(-5).map(item => item.img);
+    expect(paths).toEqual([
+      'icons/skills/melee/unarmed-punch-fist-yellow-red.webp',
+      'icons/skills/melee/unarmed-punch-fist-blue.webp',
+      'icons/skills/melee/unarmed-punch-fist.webp',
+      'icons/skills/ranged/arrow-barbed-flying-gray.webp',
+      'icons/skills/melee/shield-block-gray-orange.webp',
+    ]);
+    for (const item of items.slice(-5)) {
+      const activities = Object.values(item.system.activities) as Array<Record<string, any>>;
+      expect(activities).toHaveLength(1);
+      expect(activities[0]!.img).toBe(item.img);
+    }
+  });
+
   test('supports safe Item projection while historical off requests remain valid', async () => {
     const content = readFileSync(new URL('../obsidian/dnd数据转fvttjson/input/items/骑士之盾.md', import.meta.url), 'utf8');
     const request = buildForgeItemRequest({ content, displayName: 'Shield', requestId: 'semantic-item',
@@ -126,20 +186,20 @@ describe('Forge fuzzy content icons', () => {
       {name:'Hidden Scent',source:'The creature can determine, by smell, whether creatures are nearby.',path:'icons/magic/perception/eye-ringed-glow-angry-large-teal.webp'},
       {name:'Taloned Paws',source:'Melee Attack Roll: +7. This attack has Disadvantage if it is not Flying.',path:'icons/creatures/claws/claw-curved-jagged-gray.webp'},
       {name:'Poor Flyer',source:'At the end of its turn while Flying it falls Prone.',path:'icons/creatures/abilities/wings-birdlike-blue.webp'},
-      {name:'Unknown Burst',source:'It emits a burst of colored light. It cannot use this ability while flying.',path:'icons/magic/air/air-burst-spiral-teal-green.webp'},
+      {name:'Unknown Burst',source:'It emits a burst of colored light. It cannot use this ability while flying.',path:'icons/magic/symbols/cog-glowing-green.webp'},
       {name:'Unknown Pulse',source:'It emits a burst of colored light. It can’t use this ability while flying.',path:'icons/magic/symbols/cog-glowing-green.webp'},
     ];
-    const items=inputs.map(({name,source})=>({name,type:'feat',img:'icons/magic/fire/projectile-wave-arrow.webp',
+    const items=inputs.map(({name,source})=>({name,type:'feat',img:'icons/svg/mystery-man.svg',
       flags:{fvttJsonGenerator:{manualRule:{mode:'gm-manual',sourceText:source}}},system:{description:{value:'GM不自动移动棋子。'},
-        activities:{one:{type:'utility',img:'icons/magic/fire/projectile-wave-arrow.webp',description:{chatFlavor:'GM不自动移动棋子。'}}}}}));
+        activities:{one:{type:'utility',img:'',description:{chatFlavor:'GM不自动移动棋子。'}}}}}));
     const {actor,report}=resolve(items);
     actor.items.forEach((item,index)=>{expect(item.img).toBe(inputs[index]!.path);expect(item.system.activities.one.img).toBe(item.img);
       if(index>=3){expect(item.img).not.toBe('icons/magic/movement/portal-vortex-orange.webp');expect(item.img).not.toBe('icons/creatures/abilities/wings-birdlike-blue.webp');}});
-    // The passive Burst name now matches a 2024 class entry; the old 2014 Death Burst is retired.
+    // A partial name match stays available for review without displacing the generic passive.
     const burst=report.entries.find(entry=>entry.itemName==='Unknown Burst');
     expect(burst).toMatchObject({source:'semantic',confidence:'fallback'});
-    expect(burst?.reasons).toContain('Nearest catalog name: Misty Visions.');
-    expect(burst?.alternatives).toContainEqual(expect.objectContaining({name:'Misty Visions',source:'dnd5e.classes24',path:inputs[3]!.path}));
+    expect(burst?.reasons[0]).toContain('functional-category: passive');
+    expect(burst?.alternatives).toContainEqual(expect.objectContaining({name:'Misty Visions',source:'dnd5e.classes24',path:'icons/magic/air/air-burst-spiral-teal-green.webp'}));
     expect(actor.items.map(withoutVisuals)).toEqual(items.map(withoutVisuals));
   });
 
@@ -232,6 +292,88 @@ describe('Forge fuzzy content icons', () => {
     expect(actor.items[0]!.system.activities.terror.img).toBe('icons/magic/control/fear-fright-mask-orange.webp');
     expect(actor.items[0]!.system.activities.travel.img).toBe('icons/magic/water/waves-water-blue.webp');
     expect(withoutVisuals(actor.items[0])).toEqual(withoutVisuals(input));
+  });
+
+  test('uses only explicit ranged attack signals and never borrows a sibling’s mode or damage', () => {
+    const physical = { parts: [{ types: ['piercing'] }] };
+    const attack = (mode: string, damage = physical) => ({ type: 'attack', attack: { type: { value: mode } },
+      range: { value: 15, units: 'ft' }, damage });
+    const multi = { name: 'Mixed Forms', type: 'feat', system: { range: { value: 30 }, activities: {
+      close: attack('mwak'), long: attack('rwak', { parts: [{ types: ['cold'] }] }),
+      save: { type: 'save', range: { value: 90 }, damage: physical },
+    } } };
+    const { actor } = resolve([multi, { name: 'Barbs', type: 'feat', system: { activities: { a: attack('melee') } } }]);
+    expect(actor.items[0]!.img).not.toContain('arrow-');
+    expect(actor.items[0]!.system.activities.close.img).not.toContain('arrow-');
+    expect(actor.items[0]!.system.activities.save.img).not.toContain('arrow-');
+    expect(actor.items[0]!.system.activities.long.img).toContain('orb-ice');
+    expect(actor.items[1]!.img).not.toContain('arrow-');
+    expect(withoutVisuals(actor.items[0])).toEqual(withoutVisuals(multi));
+  });
+
+  test('distinguishes offensive and defensive reactions, prone riders, prerequisites and negation', () => {
+    const ability = (name: string, value: string, type: string) => ({ name, type: 'feat', system: {
+      description: { value }, activities: { main: { type, activation: { type: 'reaction' },
+        ...(type === 'attack' ? { attack: { type: { value: 'melee' } } } : {}) } },
+    } });
+    const inputs = [
+      ability('Redirect', 'When hit by an attack, the target gains a +2 bonus to AC against that attack.', 'utility'),
+      ability('Retaliate', 'It attacks the attacker. The target is knocked Prone.', 'attack'),
+      ability('Hook Punch', 'It cannot push the target. If the target is grappled, the attack has advantage.', 'attack'),
+      ability('铁拳', '若目标倒地，则造成额外伤害。', 'attack'),
+      ability('横扫', '命中：若目标为巨型或更小的生物，它陷入倒地状态。', 'attack'),
+    ];
+    const { actor } = resolve(inputs);
+    expect(actor.items.map(item => item.img)).toEqual([
+      'icons/skills/melee/shield-block-gray-orange.webp',
+      'icons/magic/control/silhouette-fall-slip-prone.webp',
+      'icons/skills/melee/unarmed-punch-fist.webp',
+      'icons/skills/melee/unarmed-punch-fist.webp',
+      'icons/magic/control/silhouette-fall-slip-prone.webp',
+    ]);
+    expect(actor.items.map(withoutVisuals)).toEqual(inputs.map(withoutVisuals));
+  });
+
+  test('shares a single exact feature image, preserving explicit catalog images even for manual text', () => {
+    const feature = { name: '抗魔 Magic Resistance', type: 'feat',
+      flags: { fvttJsonGenerator: { manualRule: { mode: 'gm-manual', sourceText: 'Advantage on saves against spells.' } } },
+      system: { activities: { a: { type: 'utility' } } } };
+    const explicit = { ...feature, img: 'icons/svg/aura.svg',
+      system: { activities: { a: { type: 'utility', img: 'icons/svg/shield.svg' } } } };
+    const { actor, report } = resolve([feature, explicit]);
+    expect(actor.items[0]!.img).toBe('icons/magic/light/orbs-hand-gray.webp');
+    expect(actor.items[0]!.system.activities.a.img).toBe(actor.items[0]!.img);
+    expect(actor.items[1]).toEqual(explicit);
+    expect(report.entries.filter(entry => entry.source === 'existing')).toHaveLength(2);
+  });
+
+  test('a stronger sole activity sets the shared icon, and empty descriptions do not mask chat content', () => {
+    const attack = { name: '裂爪 Raking Claw', type: 'attack', attack: { type: { value: 'melee' } } };
+    const feature = { name: 'Uncharted Move', type: 'feat', system: { activities: { attack } } };
+    const extra = { type: 'utility', description: { value: '', chatFlavor: 'It can swim underwater.' } };
+    const { actor, report } = resolve([feature, { ...feature, name: 'Multiple', system: { activities: { attack, extra } } }]);
+    const claw = 'icons/creatures/claws/claw-curved-jagged-gray.webp';
+    expect(actor.items[0]!.img).toBe(claw);
+    expect(actor.items[0]!.system.activities.attack.img).toBe(claw);
+    expect(report.entries.filter(entry => entry.itemName.startsWith('Uncharted Move')).map(entry => entry.selectedPath)).toEqual([claw, claw]);
+    expect(actor.items[1]!.system.activities.attack.img).toBe(claw);
+    expect(actor.items[1]!.system.activities.extra.img).toContain('waves-water');
+  });
+
+  test('uses camouflage for indistinguishable appearances and keeps official equipment art ahead of generic arrows', () => {
+    const passive = (value: string) => ({ name: 'Quiet Shape', type: 'feat', system: { description: { value } } });
+    const { actor } = resolve([
+      passive('While motionless, it is indistinguishable from a mound of rocks.'),
+      passive('当它紧贴树干时，外观与树皮无法区分。'),
+      passive('It cannot be seen while moving.'),
+      { name: '短弓 Shortbow', type: 'weapon', system: { activities: { shot: { type: 'attack',
+        attack: { type: { value: 'ranged' } }, damage: { parts: [{ types: ['piercing'] }] } } } } },
+    ]);
+    expect(actor.items[0]!.img).toContain('/mask-');
+    expect(actor.items[1]!.img).toContain('/mask-');
+    expect(actor.items[2]!.img).not.toContain('/mask-');
+    expect(actor.items[3]!.img).toContain('/bows/');
+    expect(actor.items[3]!.system.activities.shot.img).toBe(actor.items[3]!.img);
   });
 
   test('inherits parent content image and preserves explicit overrides', () => {

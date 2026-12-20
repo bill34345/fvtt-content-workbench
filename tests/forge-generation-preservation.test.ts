@@ -51,7 +51,7 @@ test('new projection findings remain outside the Actor and do not cause a second
   const current={...input,renderMarkdown:(ir:any)=>{renders++;return renderMonsterIntakeMarkdown(ir).replace(/护甲等级: \d+/u,'护甲等级: 99');}};
   const analysis=analyze(current),before=structuredClone(analysis.ir);
   const result=await generateBrowserActorIntakeCandidate(current,analysis,provider);
-  expect(result.candidateAvailable).toBe(true);expect((result.actorProjection as any).system.attributes.ac.override).toBe(99);
+  expect(result.candidateAvailable).toBe(true);expect((result.actorProjection as any).system.attributes.ac.flat).toBe(99);
   expect(result.findings.some(f=>f.code==='ACTOR_AC_DRIFT')).toBe(true);expect(result.intakeVerificationStatus).toBe('needs_review');
   expect(renders).toBe(1);expect(result.finalSource).not.toContain('ACTOR_AC_DRIFT');expect(result.analysis.ir).toEqual(before);
   expect(approveBrowserActorIntakeCandidateForGm(current,result,'gm').candidateResponse).toEqual(result.candidateResponse);

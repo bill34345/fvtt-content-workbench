@@ -42,7 +42,7 @@ function readComponent(actor: GearRecord, item: GearRecord): GearRecord {
   requireRule(item.type === 'feat' || (item.type === 'weapon' && system?.type?.value === 'natural'), '只支持特性和天生攻击。');
   requireRule(!system.requirements && !system.properties?.length && !system.attunement && !system.magicalBonus
     && !system.prerequisites?.items?.length && !system.description?.chat, '含有额外要求、属性或聊天说明。');
-  checkFlags(item.flags, ['literalMechanics', 'manualRule', 'effectHints', 'rules']);
+  checkFlags(item.flags, ['literalMechanics', 'manualRule', 'effectHints', 'rules', 'sourceLogicalPath']);
   requireRule(!Object.keys(item.flags?.fvttJsonGenerator?.effectHints ?? {}).length, '包含额外效果提示。');
   const activities = Object.entries<GearRecord>(system.activities ?? {});
   const rules = item.flags?.fvttJsonGenerator?.rules;

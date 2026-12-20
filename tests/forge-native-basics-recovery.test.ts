@@ -143,12 +143,12 @@ describe('saved Cloaker basic actions survive complete GM rules',()=>{
     const {ir,result,actor}=await formal(input);expect(result.prepared,JSON.stringify(result.report.findings)).toBeDefined();
     expect(actor.flags['fvtt-json-generator-spell-resolver'].spellManifest.spellcastingGroups[0].spellRefs.map((r:any)=>r.originalName)).toEqual(['Alarm']);
     expect((ir.creature.spellcasting![0] as any).manualGrants.map((r:any)=>r.quote).join('\n')).toContain(grant);
-    expect(actor.items[0].system.description.value).toContain(grant);expect(actor.items[0].system.description.value).toContain('GM');
+    expect(actor.items[0].system.description.value).toContain(grant);expect(actor.items[0].flags.fvttJsonGenerator.manualRule.sourceText).toContain(grant);
   });
   test('a wholly complex spell feature still generates its complete explicit GM item without fake casts',async()=>{
     const input=single('**Innate Magic.** The creature casts the following spells; its spellcasting ability is Wisdom.\n1/Day: Blur, Fly');
     const {result,actor}=await formal(input);expect(result.prepared,JSON.stringify(result.report.findings)).toBeDefined();
-    expect(actor.flags?.['fvtt-json-generator-spell-resolver']?.spellManifest).toBeUndefined();expect(actor.items[0].system.description.value).toContain('1/Day: Blur, Fly');expect(actor.items[0].system.description.value).toContain('GM');
+    expect(actor.flags?.['fvtt-json-generator-spell-resolver']?.spellManifest).toBeUndefined();expect(actor.items[0].system.description.value).toContain('1/Day: Blur, Fly');expect(actor.items[0].flags.fvttJsonGenerator.manualRule.mode).toBe('gm-manual');
     expect((Object.values(actor.items[0].system.activities) as any[]).map(a=>a.type)).toEqual(['utility']);
   });
   test('an unproven required casting ability blocks rather than reviving fake spell-use counters',async()=>{
@@ -351,7 +351,7 @@ describe('saved Cloaker basic actions survive complete GM rules',()=>{
     const reread=await prepareForgeEncounter(serializeForgeEncounterPackage(approved.bundle));
     const item=(reread.actors[0]!.artifact as any).items[0];
     const [chinese,english]=item.system.description.value.split('<hr><h3>英文原文</h3>');
-    expect(chinese).toContain('该生物无法说话。');expect(chinese).toContain('次数消耗与恢复');
+    expect(chinese).toContain('该生物无法说话。');expect(chinese).not.toContain('本项已配置');expect(item.flags.fvttJsonGenerator.manualRule.operations).toContain('resource');
     expect(english).toContain('The creature cannot speak.');expect(english).not.toContain('本项已配置');
     expect((Object.values(item.system.activities)[0] as any).consumption.targets[0].type).toBe('itemUses');expect(item.effects).toEqual([]);
   });
@@ -366,7 +366,7 @@ describe('saved Cloaker basic actions survive complete GM rules',()=>{
       for(const effect of item.effects){expect(effect.flags.fvttJsonGenerator.conditionLifecycle.mode).toBe('gm');expect(effect.flags.fvttJsonGenerator.conditionLifecycle.sourceText).toContain(name==='Phantasms'?'Phantasms':name);}
     }
     const item=actor.items.find((x:any)=>x.name.startsWith('Phantasms'));
-    expect(item.system.description.value).toContain('本项已配置：次数消耗与恢复');
+    expect(item.system.description.value).not.toContain('本项已配置');expect(item.flags.fvttJsonGenerator.manualRule.operations).toContain('resource');
     expect(item.system.uses).toEqual({spent:0,max:'1',recovery:[{period:'sr',type:'recoverAll'}]});
     expect((Object.values(item.system.activities)[0] as any).consumption.targets).toEqual([{type:'itemUses',target:'',value:'1',scaling:{mode:'',formula:''}}]);
     for(const mutate of [

@@ -51,7 +51,8 @@ for(const row of cases)test(row.id+' retains typed conditions through the formal
     const ledger=item.flags.fvttJsonGenerator.conditionLifecycle;
     expect(ledger).toMatchObject({version:1,mode:'gm',sourceText:ir.creature.actions[0]!.description});
     expect(ledger.conditions).toEqual(row.conditions.flatMap(({statuses,...metadata})=>statuses.map(status=>({status,...metadata}))));
-    expect(item.system.description.value).toContain('GM');
+    expect(item.system.description.value.replace(/<[^>]*>/gu,'').trim()).toBe(ir.creature.actions[0]!.description);
+    expect(activity.description.chatFlavor).toBe('');
   }else{
     expect(item.flags.fvttJsonGenerator.conditionLifecycle).toBeUndefined();
     expect(item.effects).toHaveLength(1);
@@ -126,7 +127,10 @@ for(const nativeFirst of [false,true])test('mixed GM and native states retain na
   expect(activity.effects).toEqual(item.effects.map((effect:any)=>({_id:effect._id})));
   expect(item.flags.fvttJsonGenerator.conditionLifecycle.statuses).toEqual(['grappled','restrained']);
   expect(item.flags.fvttJsonGenerator.conditionLifecycle.conditions).toHaveLength(2);
-  const note=item.system.description.value.slice(item.system.description.value.lastIndexOf('<p>'));
-  expect(note).toContain('受擒 grappled');expect(note).toContain('束缚 restrained');expect(note).not.toContain('poisoned');
+  // The manual-only list lives on the ledger. The visible rule retains both
+  // the manually applied statuses and the time-limited native one exactly once.
+  expect(item.flags.fvttJsonGenerator.conditionLifecycle.conditions.map((condition:any)=>condition.status)).toEqual(['grappled','restrained']);
+  expect(item.system.description.value.replace(/<[^>]*>/gu,'').trim()).toBe(ir.creature.actions[0]!.description);
+  expect(activity.description.chatFlavor).toBe('');
   expect(verifyMonsterIntake(data.source,ir,markdown,actor).findings).toEqual([]);
 });

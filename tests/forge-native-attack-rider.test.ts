@@ -65,6 +65,10 @@ describe('replacement attack modes retain conditional damage riders',()=>{
     expect(attacks).toHaveLength(1);expect(attacks.every(activity=>fireParts(activity).length===0)).toBe(true);
     expect(damage).toHaveLength(2);
     expect(damage.flatMap(activity=>fireParts(activity))).toHaveLength(1);
-    expect(rolls.every(activity=>activity.activation.condition.includes('if the target is prone'))).toBe(true);
+    expect(attacks[0].activation.condition).toBe('');
+    const rider=damage.find(activity=>fireParts(activity).length);
+    expect(rider.activation.condition).toContain('if the target is prone');
+    expect(rider.consumption.targets).toEqual([]);
+    expect(result.actor.items.find((item:any)=>item.name==='Bites').system.description.value).toContain('if the target is prone');
   });
 });

@@ -15,7 +15,7 @@ import { configuredConditionsApi, configuredConditionsCatalog, configuredConditi
 import { encounterReviewCards, statusLifecycleSummary } from './encounterReviewCards';
 import { encounterReviewNavigation } from './encounterReviewNavigation';
 import { encounterNpcSheet, encounterAbilitySection } from './encounterNpcSheet';
-import { actorActivityRows, actorActivityWarnings } from './actorStatblock';
+import { actorActivityRows, actorActivityWarnings, actorRuleHandling } from './actorStatblock';
 import { iconReviewPresentation } from './iconReviewPresentation';
 import { decodeEncounterRecovery, serializeEncounterRecovery, IndexedDbEncounterRecoveryStore, type EncounterRecoveryStore, type EncounterRecoverySnapshot } from './encounterRecoveryStore';
 import { forgeConnectionSetupMessage, isForgeSessionConnectionReady, readForgeSessionSettings, subscribeForgeSessionSettings } from './settings';
@@ -1180,7 +1180,7 @@ function encounterActorPreview(actor:PreparedForgeEncounter['actors'][number]){
   const armor=record(attributes.ac);
   const hp=scalar(record(attributes.hp).max,'生命值'),ac=scalar(armor.value??armor.override??armor.flat
     ??(Array.isArray(armor.formulas)?armor.formulas.map(entry=>record(entry).formula).filter(Boolean).join('；')||undefined:undefined),'护甲等级'),cr=scalar(details.cr,'挑战等级');
-  const abilities:Array<{name:string;description:string;section:string;manual:boolean;configuration:string[];warnings:string[]}>=[];
+  const abilities:Array<{name:string;description:string;section:string;manual:boolean;handling:string;configuration:string[];warnings:string[]}>=[];
   const manualSourceRules:Array<{actorKey:string;actorName:string;name:string;sourceText:string}>=[];
   if(!Array.isArray(artifact.items))previewIssues.push('能力列表无法预览。');
   for(const[index,value]of(Array.isArray(artifact.items)?artifact.items:[]).entries()){
@@ -1193,13 +1193,15 @@ function encounterActorPreview(actor:PreparedForgeEncounter['actors'][number]){
       const rows = actorActivityRows(activity, item);
       if (!rows.length) return [];
       const label = record(activity).name;
-      return [(typeof label === 'string' && label.trim() ? label : '活动 ' + (position + 1)) + ' · ' + rows.join(' · ')];
+      const prefix = typeof label === 'string' && label.trim() ? label : '活动 ' + (position + 1);
+      return [prefix === name ? rows.join(' · ') : prefix + ' · ' + rows.join(' · ')];
     });
-    abilities.push({name, configuration, warnings:actorActivityWarnings(item),
+    const { label: handling, manual: adjudicated } = actorRuleHandling(item);
+    abilities.push({name, configuration, handling, warnings:actorActivityWarnings(item),
       description:displayText(typeof itemSystem.description==='string'?itemSystem.description:record(itemSystem.description).value),
-      section:encounterAbilitySection(record(itemSystem.activation).type,itemSystem.activities), manual:manual.mode==='gm-manual'});
-    if(manual.mode==='gm-manual'){
-      if(typeof manual.sourceText!=='string')previewIssues.push(`${name}的手工规则原文无法预览。`);
+      section:encounterAbilitySection(record(itemSystem.activation).type,itemSystem.activities), manual:adjudicated});
+    if(manual.mode==='gm-manual' && typeof manual.sourceText!=='string')previewIssues.push(`${name}的手工规则原文无法预览。`);
+    if(adjudicated){
       manualSourceRules.push({actorKey:actor.key,actorName:actor.name,name,sourceText:typeof manual.sourceText==='string'?manual.sourceText:''});
     }
   }

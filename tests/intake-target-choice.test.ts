@@ -363,14 +363,16 @@ describe('explicit offline target-choice source audit and typed re-extraction', 
     const activities = Object.values(item.system.activities) as Array<any>;
     expect(activities.length).toBeGreaterThan(0);
     const saves=activities.filter(activity=>activity.type==='save');expect(saves).toHaveLength(1);expect(saves[0].save).toMatchObject({ability:['int','wis'],dc:{formula:'15'}});expect(activities.flatMap(activity=>activity.effects??[]).every(effect=>effect._id===item.effects[0]._id)).toBe(true);expect(activities.filter(activity=>activity.type!=='save').every(activity=>activity.type==='utility')).toBe(true);
-    // Manual display now uses the complete source rule, rather than a second
-    // model-authored paraphrase; its chooser, DC and lifecycle must remain.
-    expect(activities.some(activity => /Intelligence or Wisdom Saving Throw/iu.test(activity.description.chatFlavor)
-      && /Target['’]s Choice/iu.test(activity.description.chatFlavor)
-      && /DC 15/iu.test(activity.description.chatFlavor)
-      && /1 minute/iu.test(activity.description.chatFlavor)
-      && /end of turn/iu.test(activity.description.chatFlavor))).toBe(true);
-    expect(activities.some(activity => activity.description.chatFlavor.includes('GM'))).toBe(true);
+    // Manual display now uses the complete source rule on the item card rather
+    // than duplicating prose or generic GM boilerplate in chatFlavor; its chooser,
+    // DC and lifecycle remain visible while GM ownership lives on the condition ledger.
+    const ruleText = item.system.description.value.replace(/<[^>]*>/gu, '');
+    expect(/Intelligence or Wisdom Saving Throw/iu.test(ruleText)
+      && /Target['’]s Choice/iu.test(ruleText)
+      && /DC 15/iu.test(ruleText)
+      && /1 minute/iu.test(ruleText)
+      && /end of turn/iu.test(ruleText)).toBe(true);
+    expect(saves[0].description.chatFlavor).toBe('');
     expect(result.prepared!.macros).toEqual([]);
     expect(result.report.automationReview).toEqual({status:'not_requested'});
     const findings=result.prepared!.reviewFindings;

@@ -102,7 +102,7 @@ describe('canonical generation contract', () => {
       return input;
     } };
     await expect(projectNativeDocument(port, 'Actor', actor)).rejects.toThrow('Native projection changed');
-    expect(actor.system.attributes.ac.override).toBe(17);
+    expect(actor.system.attributes.ac.flat).toBe(17);
   });
 
   it('adapts Actor and Item compatibility inputs into one discriminated union', () => {

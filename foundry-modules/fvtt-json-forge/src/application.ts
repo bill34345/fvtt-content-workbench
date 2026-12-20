@@ -35,6 +35,7 @@ import { readForgeSessionSettings, subscribeForgeSessionSettings } from './setti
 import { claimForgeAiJob, releaseForgeAiJob } from './aiJobGate';
 import { confirmDiscardDraft, createForgePaneBase, type ForgePaneBinding, type ForgePaneState } from './workspacePane';
 import { renderActorStatblock, renderBlueprintDraftStatblock } from './actorStatblock';
+import { readWorldModuleSnapshot } from './moduleCompatibility';
 import { CreatureAbilityPanel } from './creatureAbilityPanel';
 import {
   bindBlueprintComponents,
@@ -1242,7 +1243,7 @@ export function createForgeActorApplicationClass(environment: ForgeApplicationEn
         ? describeForgeWorldFolder(environment.game, 'Actor', result.artifact.folder) : '';
       if (preview) preview.hidden = !formalArtifact;
       if (statblock) {
-        if (formalArtifact && result && 'artifact' in result) statblock.innerHTML = renderActorStatblock(result.artifact);
+        if (formalArtifact && result && 'artifact' in result) statblock.innerHTML = renderActorStatblock(result.artifact, { modules: readWorldModuleSnapshot(environment.game) });
         else if (mode?.value === 'blueprint') statblock.innerHTML = renderBlueprintDraftStatblock(this.blueprintDraft);
         else statblock.innerHTML = '<p class="forge-preview-empty">填写来源并生成预览后，角色数据会显示在这里。</p>';
       }

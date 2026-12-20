@@ -116,6 +116,7 @@ const FUNCTIONAL_CATEGORY_PATHS = {
 type FunctionalCategory = keyof typeof FUNCTIONAL_CATEGORY_PATHS;
 
 interface ItemContext {
+  actorItem?: boolean;
   actorName?: string;
   standaloneSpell?: boolean;
 }
@@ -130,7 +131,7 @@ export class V14IconResolver {
   public resolveActor(actor: Record<string, any>): void {
     if (!Array.isArray(actor.items)) return;
     for (const item of actor.items) {
-      this.resolveItem(item, { actorName: typeof actor.name === 'string' ? actor.name : undefined });
+      this.resolveItem(item, { actorItem: true, actorName: typeof actor.name === 'string' ? actor.name : undefined });
     }
   }
 
@@ -155,29 +156,24 @@ export class V14IconResolver {
       item: this.options.fuzzyContent ? sourceSemanticItem(item) : item,
     });
     item.img = resolution.selectedPath;
-    this.options.review.push({
+    const entry: IconReviewEntry = {
       ...(context.actorName ? { actorName: context.actorName } : {}),
       itemName: names.displayName,
       ...(names.englishName ? { englishName: names.englishName } : {}),
       itemType,
       previousPath,
-      selectedPath: resolution.selectedPath,
-      source: resolution.source,
-      confidence: resolution.confidence,
-      reasons: resolution.reasons,
-      alternatives: resolution.alternatives,
-      ...(resolution.overrideKey ? { overrideKey: resolution.overrideKey } : {}),
-    });
-    this.resolveActivities(item, context, names.displayName, itemType, resolution);
+      ...resolution,
+    };
+    this.options.review.push(entry);
+    this.resolveActivities(item, context, entry);
   }
 
   private resolveActivities(
     item: Record<string, any>,
     context: ItemContext,
-    itemName: string,
-    itemType: string,
-    itemResolution: IconResolution,
+    itemResolution: IconReviewEntry,
   ): void {
+    const { itemName, itemType } = itemResolution;
     const activities = item.system?.activities;
     if (!activities || typeof activities !== 'object' || Array.isArray(activities)) return;
     const entries = Object.entries(activities);
@@ -196,29 +192,38 @@ export class V14IconResolver {
         activityContext: true,
         item: {
           type: itemType,
-          ...(entries.length === 1 && manualSourceDescription(item) ? {flags: item.flags} : {}),
           system: {
             activities: { [activityId]: activityData },
             range: item.system?.range,
             ...(activityData.damage?.includeBase === true ? { damage: itemBaseDamage(item.system?.damage) } : {}),
             ...(this.options.fuzzyContent ? { description: {
               value: (entries.length === 1 ? manualSourceDescription(item) : undefined)
-                ?? activityData.description?.value
-                ?? activityData.description?.chatFlavor
-                ?? (entries.length === 1 ? item.system?.description?.value : undefined),
+                || activityData.description?.value
+                || activityData.description?.chatFlavor
+                || (entries.length === 1 ? item.system?.description?.value : undefined),
             } } : {}),
           },
         },
       });
-      const resolution = candidate.source === 'type-default'
-        || (this.options.fuzzyContent && candidate.reasons[0]?.startsWith('functional-category: passive')
-          && !parentIconUsesBaseDamage(itemResolution, activityData))
-        || (this.options.fuzzyContent && !activityName && !activityData.damage?.parts?.length
+      // One generated action should look the same in the NPC sheet and chat.
+      // Explicit artwork, separate activities and excluded weapon damage remain independent.
+      const canInherit = !parentIconUsesBaseDamage(itemResolution, activityData);
+      const singleAction = canInherit && context.actorItem && entries.length === 1 && ['feat', 'weapon'].includes(itemType);
+      const preferActivity = singleAction && itemResolution.confidence === 'fallback' && candidate.confidence !== 'fallback';
+      if (preferActivity) {
+        item.img = candidate.selectedPath;
+        Object.assign(itemResolution, candidate, { reasons: ['Used the sole activity artwork.', ...candidate.reasons] });
+      }
+      const shareIcon = singleAction && !preferActivity && !['existing', 'override'].includes(candidate.source)
+        && itemResolution.source !== 'type-default';
+      const genericActivity = this.options.fuzzyContent && canInherit && (
+        candidate.reasons[0]?.startsWith('functional-category: passive')
+        || (!activityName && !activityData.damage?.parts?.length
           && candidate.reasons[0]?.startsWith('functional-category: attack')
-          && itemResolution.reasons[0]?.startsWith('visual-family:')
-          && !parentIconUsesBaseDamage(itemResolution, activityData))
-        ? inheritItemIcon(item.img, itemResolution)
-        : candidate;
+          && itemResolution.reasons[0]?.startsWith('visual-family:'))
+      );
+      const resolution = shareIcon || candidate.source === 'type-default' || genericActivity
+        ? inheritItemIcon(item.img, itemResolution) : candidate;
       activityData.img = resolution.selectedPath;
       this.options.review.push({
         ...(context.actorName ? { actorName: context.actorName } : {}),
@@ -258,7 +263,7 @@ export class V14IconResolver {
     }
 
     const genericPaths = new Set(Object.values(this.options.catalog.typeDefaults));
-    if (!(this.options.fuzzyContent && manualSourceDescription(input.item)) && !PLACEHOLDER_PATHS.has(input.previousPath)
+    if (!PLACEHOLDER_PATHS.has(input.previousPath)
       && !(this.options.fuzzyContent && genericPaths.has(input.previousPath))
       && this.filePaths.has(input.previousPath)) {
       return {
@@ -272,25 +277,27 @@ export class V14IconResolver {
 
     const visualFamily = matchVisualFamily(input);
     if (this.options.fuzzyContent) {
-      const namedSpell = input.standaloneSpell ? this.findExactCompendium(input) : undefined;
-      if (namedSpell && this.filePaths.has(namedSpell.img) && !genericPaths.has(namedSpell.img)) {
-        return { selectedPath: namedSpell.img, source: 'compendium-exact', confidence: 'exact', reasons: namedSpell.reasons, alternatives: namedSpell.alternatives };
+      // Prefer a verified standard weapon or reaction over a generic projectile or guard.
+      const match = visualFamily === 'ambiguous' ? undefined : visualFamily;
+      const preferExact = input.standaloneSpell || match?.family === 'physicalProjectile' || match?.family === 'block';
+      if (preferExact || !visualFamily) {
+        const exact = this.findExactCompendium(input);
+        if (exact && this.filePaths.has(exact.img) && !genericPaths.has(exact.img)) {
+          return { selectedPath: exact.img, source: 'compendium-exact', confidence: 'exact', reasons: exact.reasons, alternatives: exact.alternatives };
+        }
       }
-      if (visualFamily && visualFamily !== 'ambiguous') {
-        const visual = this.resolveVisualFamily(visualFamily);
-        if (!visual) throw new Error(`Icon visual-family asset unavailable in verified catalog: ${visualFamily.family}`);
+      if (match) {
+        const visual = this.resolveVisualFamily(match);
+        if (!visual) throw new Error(`Icon visual-family asset unavailable in verified catalog: ${match.family}`);
         return visual;
-      }
-      const exact = visualFamily === 'ambiguous' ? undefined : this.findExactCompendium(input);
-      if (exact && this.filePaths.has(exact.img) && !genericPaths.has(exact.img)) {
-        return { selectedPath: exact.img, source: 'compendium-exact', confidence: 'exact', reasons: exact.reasons, alternatives: exact.alternatives };
       }
       const category = functionalCategory(input);
       const candidates = visualFamily === 'ambiguous' ? [] : this.rankSemanticCandidates(input);
       const best = candidates.find((entry) => entry.reasons.some((reason) => reason.startsWith('lexical:'))
         && !genericPaths.has(entry.path));
-      // Concrete mechanics and effect themes take precedence over a weak name overlap.
-      if (category.category !== 'passive' || !best) return this.resolveCategory(category, candidates);
+      // A token shared with an unrelated catalog entry is a review suggestion,
+      // not enough to replace a passive's category image. A full lexical hit scores 60.
+      if (category.category !== 'passive' || !best || best.score < 60) return this.resolveCategory(category, candidates);
       return {
         selectedPath: best.path,
         source: 'semantic',
@@ -502,7 +509,7 @@ function parentIconUsesBaseDamage(parent: IconResolution, activity: Record<strin
  * Item, Activity, rule marker or any mechanics. Conservative CLI/Web is unchanged. */
 function manualSourceDescription(item: Record<string, any>): string | undefined {
   const marker = item.flags?.fvttJsonGenerator?.manualRule;
-  return marker?.mode === 'gm-manual' && typeof marker.sourceText === 'string' && marker.sourceText.trim()
+  return ['gm-manual', 'native-with-gm'].includes(marker?.mode) && typeof marker.sourceText === 'string' && marker.sourceText.trim()
     ? marker.sourceText : undefined;
 }
 function sourceSemanticItem(item: Record<string, any>): Record<string, any> {
@@ -594,22 +601,33 @@ function matchVisualFamily(input: {
 
   const defensiveName = /\b(?:resistance|immunity|ward|shield|protection|aura)\b/u.test(english)
     || /(?:抗性|免疫|护盾|防护|灵光)/u.test(chinese);
-  const contentFamily = matchContentVisualFamily(input.item, structured);
+  const activities = Object.values(input.item.system?.activities ?? {}) as Array<Record<string, any>>;
+  const attackMode = (activity: Record<string, any>) => activity?.attack?.type?.value
+    ?? (activity?.type === 'attack' ? input.item.system?.attackType : undefined);
+  const melee = activities.some(activity => ['melee', 'mwak', 'msak'].includes(attackMode(activity)));
+  const contactAttack = melee && damageTypes.length === 0 && ['feat', 'weapon'].includes(input.itemType);
+  const contentFamily = matchContentVisualFamily(input.item, structured, contactAttack);
   if (contentFamily) return contentFamily;
   if (defensiveName) return undefined;
   const namedProjectile = /\b(?:fireball|ball|bolt|orb|projectile|missile|shot|ray|blast)\b/u.test(english)
     || /(?:火球|冰球|飞弹|投射|射线|冰箭|炎弹|冰弹)/u.test(chinese);
-  const activities = Object.values(input.item.system?.activities ?? {}) as Array<Record<string, any>>;
-  const rangedAttack = activities.some((activity) =>
-    ['rsak', 'rwak', 'ranged'].includes(activity?.attack?.type?.value)
-    || Number(activity?.range?.value) > 0,
-  ) || input.item.system?.attackType === 'ranged'
-    || Number(input.item.system?.range?.value) > 0;
-  if (rangedAttack && allDamageTypes.some((type) => ['bludgeoning', 'piercing', 'slashing'].includes(type))
-    && !(namedProjectile && (fire || cold))) {
+  if (contactAttack && (/\b(?:fists?|punch(?:es)?|uppercut|unarmed strike)\b/u.test(english) || /拳/u.test(chinese))) {
+    return { family: 'punch', reason: 'Melee attack with an explicit fist or punch form.' };
+  }
+
+  // A distance can be melee reach or a save's placement range. Require an
+  // explicit ranged mode and physical damage on that very attack.
+  const ranged = activities.filter(activity => ['rsak', 'rwak', 'ranged'].includes(attackMode(activity)));
+  const physicalProjectile = !melee && ranged.some(activity => {
+    const signals = new Set<string>();
+    collectDamageSignals(activity.damage, signals);
+    if (activity.damage?.includeBase === true) collectDamageSignals(itemBaseDamage(input.item.system?.damage), signals);
+    return ['bludgeoning', 'piercing', 'slashing'].some(type => signals.has(type));
+  });
+  if (physicalProjectile && !(namedProjectile && (fire || cold))) {
     return { family: 'physicalProjectile', reason: 'Ranged physical attack form, including mixed damage.' };
   }
-  if (namedProjectile && (fire || cold) && (rangedAttack || structured.has('fire') || structured.has('cold'))) {
+  if (namedProjectile && (fire || cold) && (ranged.length > 0 || structured.has('fire') || structured.has('cold'))) {
     if (conflictingDamage) return 'ambiguous';
     if (fire && cold) return 'ambiguous';
     if (fire && structured.has('cold') && !structured.has('fire')) return 'ambiguous';

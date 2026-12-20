@@ -225,7 +225,7 @@ describe('same consumed facts render Actor and fixed Chinese rules', () => {
     const { source, actor, plan } = generate(ir);
     const shred = actor.items.find((item: any) => item.name.includes('Shred'));
     expect(shred).toBeTruthy();
-    expect(JSON.stringify(shred.system.activities)).toContain('2d8');
+    expect(Object.values<any>(shred.system.activities)[0].damage.parts).toMatchObject([{number:2,denomination:8,types:['slashing']}]);
     const heavy = plan.blocks.filter(block => block.factRefs.some(ref => ref.includes('heavy-armour-half')));
     expect(heavy).toEqual([]);
     expect(shred.system.description.value).toBe(formatLiteralHtml(ir.creature.bonusActions.find(action=>action.name==='Shred')!.description));
@@ -243,8 +243,8 @@ describe('same consumed facts render Actor and fixed Chinese rules', () => {
     expect(activity.save).toEqual({ability:['con'],dc:{calculation:'',formula:'14'}});
     expect(activity.damage.parts).toMatchObject([{number:4,denomination:8,types:['poison']}]);
     expect(toxic.effects).toEqual([]);
-    expect(toxic.system.description.value.startsWith(formatLiteralHtml(saved.ir.creature.actions[3]!.description))).toBe(true);
-    expect(toxic.system.description.value).toContain('适用条件、期限、逃脱与解除依完整原文判断');
+    expect(toxic.system.description.value.replace(/<\/?strong>|<\/p><p>/gu,'')).toBe(formatLiteralHtml(saved.ir.creature.actions[3]!.description));
+    expect(toxic.flags.fvttJsonGenerator.conditionLifecycle.mode).toBe('gm');
     expect(plan.blocks.filter(block=>block.factRefs.some(ref=>ref.includes('save-damage-status')))).toEqual([]);
     const report=verifyMonsterIntake(saved.source,saved.ir,source,actor);
     expect(report.status).toBe('needs_review');
@@ -315,7 +315,7 @@ describe('same consumed facts render Actor and fixed Chinese rules', () => {
     const status=glare.effects.find((effect:any)=>effect.statuses.includes('stunned'));
     expect(status.flags.fvttJsonGenerator.conditionLifecycle).toMatchObject({version:1,mode:'gm',duration:'until the end of its next turn'});
     expect(glare.system.description.value.startsWith(formatLiteralHtml(ir.creature.bonusActions.find(action=>action.name.includes('Death Glare'))!.description))).toBe(true);
-    expect(glare.system.description.value).toContain('适用条件、期限、逃脱与解除依完整原文判断');
+    expect(glare.flags.fvttJsonGenerator.conditionLifecycle.mode).toBe('gm');
     const request = createActorLocalizationRequest(actor, source, FACT_LOCALIZATION_POLICY, plan);
     expect(request.texts.some(text => text.source.includes('The creature is Stunned until'))).toBe(true);
   });

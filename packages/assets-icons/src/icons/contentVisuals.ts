@@ -1,6 +1,11 @@
 // Visual cues describe what an ability does, never which creature owns it.
 // Paths are still checked against the caller's locked catalog by the resolver.
 export const CONTENT_VISUAL_PATHS = {
+  punch: 'icons/skills/melee/unarmed-punch-fist.webp',
+  grasp: 'icons/skills/melee/unarmed-punch-fist-yellow-red.webp',
+  shove: 'icons/skills/melee/unarmed-punch-fist-blue.webp',
+  knockdown: 'icons/magic/control/silhouette-fall-slip-prone.webp',
+  block: 'icons/skills/melee/shield-block-gray-orange.webp',
   disguise: 'icons/magic/symbols/mask-metal-silver-white.webp',
   allySynergy: 'icons/skills/social/diplomacy-unity-alliance.webp',
   spellSiphon: 'icons/magic/control/energy-stream-link-blue.webp',
@@ -43,6 +48,7 @@ function affirmative(part: string, pattern: RegExp): boolean {
 export function matchContentVisualFamily(
   item: Record<string, any>,
   damageTypes: ReadonlySet<string>,
+  contactAttack: boolean,
 ): ContentVisualMatch | undefined {
   const description = plainDescription(item);
   if (!description) return undefined;
@@ -50,6 +56,27 @@ export function matchContentVisualFamily(
   const has = (pattern: RegExp) => clauses.some((part) => affirmative(part, pattern));
   const together = (...patterns: RegExp[]) => clauses.some((part) => patterns.every((pattern) => affirmative(part, pattern)));
   const match = (family: ContentVisualFamily, reason: string): ContentVisualMatch => ({ family, reason });
+
+  // Only the outcome of an attack is a visual cue. A target already prone or
+  // grappled, or a restriction on moving it, does not establish a new rider.
+  if (contactAttack) {
+    const outcome = (pattern: RegExp) => clauses.some(part => part.split(/[,，]/u).some(segment =>
+      !/^(?:(?:if|while|when|unless)\b|只要|若|如果|当)/u.test(segment.trim()) && affirmative(segment, pattern)));
+    if (outcome(/\b(?:is|becomes?|be)\s+grappled\b|(?:陷入|获得|陷于)(?:受擒|擒抱)|(?:目标|生物)被擒抱/u)) {
+      return match('grasp', 'Melee hit grapples the target.');
+    }
+    if (outcome(/\b(?:is pushed|push(?:es)? (?:the target|it|them|that creature))\b|(?:将|把).{0,18}推(?:开|离|远|出|回)|(?:击退|推开)(?:目标|该生物)|被(?:击退|推开)/u)) {
+      return match('shove', 'Melee hit pushes the target away.');
+    }
+    if (outcome(/\b(?:knocked|falls?)\s+prone\b|(?:陷入|陷于)倒地|(?:被击|被撞|被打|被推)倒(?:在地)?/u)) {
+      return match('knockdown', 'Melee hit knocks the target prone.');
+    }
+  }
+  const activities = Object.values(item.system?.activities ?? {}) as Array<Record<string, any>>;
+  const reaction = activities.some(activity => activity?.activation?.type === 'reaction' && activity.type === 'utility');
+  if (reaction && has(/\b(?:adds?|gains?|grants?)\s+(?:a\s+)?\+?\d+\s+(?:bonus\s+)?to\s+(?:its\s+|the target's\s+)?(?:ac|armor class)\b|(?:ac|护甲等级)\s*(?:获得|增加|提升)\s*\+?\d+|(?:获得|增加)\s*\+?\d+\s*(?:点)?\s*(?:ac|护甲等级)/u)) {
+    return match('block', 'Defensive reaction grants an Armor Class bonus.');
+  }
 
   // The visible medium is more informative than arbitrarily selecting the first
   // damage type. Mixed damage without an explicit medium still remains ambiguous.
@@ -76,10 +103,12 @@ export function matchContentVisualFamily(
     return match('curse', 'The description applies a curse, rather than referring to an already cursed target.');
   }
 
-  if (together(
+  // In “外观与…无法区分” the negation describes a successful disguise.
+  const camouflage = has(/\b(?:is|remains?|appears?)\s+indistinguishable\s+from\b|(?:外观|外形|外表)(?:与|和).{1,30}(?=无法区分|难以分辨|别无二致)/u);
+  if (camouflage || together(
     /\b(?:mimic\w*|imitat\w*|disguis\w*|impersonat\w*|assum\w*|chang\w*)\b|(?:模仿|模拟|伪装|假扮|变成|改变)/u,
     /\b(?:voice|appearance|form|likeness|face|identity)\b|(?:声音|声线|外貌|外形|容貌|面容|身份)/u,
-  )) return match('disguise', 'The description changes or copies a voice/appearance.');
+  )) return match('disguise', 'The description conceals, changes or copies a voice/appearance.');
 
   if (together(
     /\b(?:moves?|travel\w*|swims?|dives?|submerg\w*)\b[^.!?]{0,80}\b(?:swim speed|underwater|water)\b|\b(?:swims|dives|submerges)\b|\b(?:can|may) swim\b|\bgains? (?:a )?swim speed\b|(?:移动|游动|前进).{0,30}(?:游泳速度|水中|水下)|(?:可以|能够|进行)游泳|(?:获得|拥有|具有).{0,12}游泳速度|(?:潜水|下潜)/u,

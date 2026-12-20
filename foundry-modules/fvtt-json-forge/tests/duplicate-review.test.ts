@@ -48,6 +48,7 @@ test('same-name actor can be opened instead of creating, or explicitly saved as 
   const check = () => checkDuplicate(game, foundry, { kind: 'actor', response });
   expect(await check()).toBe(false);
   expect(prompts[0].content).toContain('102');
+  expect(prompts[0].content).toContain('护甲等级 16');
   expect(prompts[0].buttons.find((button: any) => button.default).action).toBe('edit');
   choose('open');
   expect(await check()).toBe(false);

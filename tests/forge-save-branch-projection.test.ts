@@ -61,7 +61,10 @@ describe('literal Save branches and explicit native Save profiles retain indepen
       expect(helpers.map(helper=>helper.flags.fvttJsonGenerator.literalDamage.part)).toEqual(
         action.伤害.map(damage=>({formula:damage.公式,type:damage.类型,relationship:damage.关系,condition:damage.条件})));
       expect(helpers.every(helper=>helper.activation.type==='special'&&helper.consumption.targets.length===0)).toBe(true);
-      expect(result.actor.items[0].system.description.value).toBe(formatLiteralHtml(action.描述));
+      const body = result.actor.items[0].system.description.value;
+      expect(body.replace(/<\/p><p>|<\/?strong>/gu, '')).toBe(formatLiteralHtml(action.描述));
+      expect(primary.description.chatFlavor).toBe('');
+      expect(helpers.map(helper => helper.activation.condition)).toEqual(action.伤害.map(damage => damage.条件));
       if(previous)expect(completeShape(result.actor)).toEqual(completeShape(previous));
       previous=result.actor;
     }
@@ -165,8 +168,9 @@ describe('conditional damage and post-attack saves remain complete GM facts', ()
     expect(primary).toHaveLength(1);
     expect(primary[0]).toMatchObject({type:'utility',activation:{type:'bonus',override:false}});
     expect(primary[0].damage?.parts??[]).toEqual([]);
-    expect(primary[0].description.chatFlavor).toContain(formula);
-    expect(primary[0].description.chatFlavor).toContain(condition.replaceAll("'",'&#39;'));
+    expect(result.actor.items[0].system.description.value).toBe(formatLiteralHtml(condition + ': ' + formula + ' damage.'));
+    expect(primary[0].description.chatFlavor).toBe('');
+    expect(helpers[0].description.chatFlavor).toBe(formatLiteralHtml(condition));
     expect(result.canonical.mechanics.find(m => m.kind === 'damage')).toMatchObject({ projection: 'literal-only', value: { formula, condition, relationship } });
     expect(result.verification.status).toBe('needs_review');
     expect(result.rulePresentation!.uncoveredMechanics.some(entry => entry.details.some(detail => detail.includes(condition)))).toBe(true);

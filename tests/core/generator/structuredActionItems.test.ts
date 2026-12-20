@@ -111,9 +111,8 @@ describe('appendStructuredActionItems', () => {
       expect(item).toBeDefined();
       expect(item.type).toBe('feat');
       const activities = getActivities(item);
-      expect(activities.length).toBeGreaterThan(0);
-      expect(activities[0]?.type).toBe('utility');
-      expect(activities[0]?.activation?.type).toBe('');
+      expect(activities).toEqual([]);
+      expect(item.system.description.value).toContain('最深层的渴望');
       expect(item.system.activation).toBeUndefined();
     });
 
@@ -771,7 +770,8 @@ describe('appendStructuredActionItems', () => {
       const item = actor.items.find((i: any) => i.name.includes('被动特性'));
 
       expect(item).toBeDefined();
-      expect(getActivities(item)[0]?.activation?.type).toBe('');
+      expect(getActivities(item)).toEqual([]);
+      expect(item.system.description.value).toContain('被动能力');
       expect(item.system.activation).toBeUndefined();
     });
 

@@ -34,7 +34,11 @@ describe('three-blocker reaction damage projection',()=>{
     expect(activity).toMatchObject({type:'attack',activation:{type:'reaction'},attack:{ability:'',flat:true,bonus:'5'},damage:{includeBase:true,parts:[{number:1,denomination:8,bonus:'3',types:['piercing']}]}});
     expect((projectActor(actor).items as any[]).find(i=>i.name==='Pelliton’s Archer').damageFormula).toBe('1d8+3');
     const note='GM射程：正常 150 尺，远射程 600 尺。远射程由GM按原文判断。';
-    expect(reaction.system.description.value).toContain(note);expect(activity.description.chatFlavor).toContain(note);
+    expect(reaction.system.description.value).toBe(`<p>${ir.creature.reactions![0]!.description}</p>`);
+    expect(activity.description.chatFlavor).toBe(`<p>${note}</p>`);
+    expect(reaction.effects.flatMap((effect:any)=>effect.statuses??[])).toContain('prone');
+    expect(reaction.flags.fvttJsonGenerator.conditionLifecycle?.statuses).toContain('prone');
+    expect(activity.description.chatFlavor).not.toContain(ir.creature.reactions![0]!.description);
     const altered=structuredClone(actor),alteredItem=altered.items.find((item:any)=>item.name==='Pelliton’s Archer');
     Object.values<any>(alteredItem.system.activities)[0].range.special='远射程 300 尺';
     expect(verifyMonsterIntake(source,ir,markdown,altered).findings).toContainEqual(expect.objectContaining({code:'ACTOR_LONG_RANGE_DRIFT',path:'/creature/reactions/0/attack/longRange'}));
@@ -156,7 +160,8 @@ describe('three-blocker native long-range readback',()=>{
     expect(item.type).toBe('feat');
     expect(activity).toMatchObject({activation:{type:'bonus'},attack:{flat:true,bonus:'7',ability:'',type:{value:'ranged',classification:'spell'}},damage:{parts:[{number:2,denomination:6,bonus:'',types:['fire']}]}});
     expect(activity.range).toEqual({override:true,value:'30',special:'远射程 120 尺',units:'ft'});
-    expect(item.system.description.value).toContain('GM射程：正常 30 尺，远射程 120 尺。远射程由GM按原文判断。');
+    expect(item.system.description.value.replace(/<[^>]*>/g, '')).toBe(ir.creature.bonusActions[0]!.description);
+    expect(activity.description.chatFlavor).toBe('<p>GM射程：正常 30 尺，远射程 120 尺。远射程由GM按原文判断。</p>');
     expect(()=>assertActorSemantics(actor,rangeFieldReadback(actor))).not.toThrow();
   });
   test('keeps a melee-only reaction as a feat and legacy ranged reactions unchanged',async()=>{
@@ -169,7 +174,8 @@ describe('three-blocker native long-range readback',()=>{
     const flatItem=(flat.rawJson as any).items.find((i:any)=>i.name==='反手投掷'),flatActivity=Object.values<any>(flatItem.system.activities)[0];
     expect(flatItem.type).toBe('feat');
     expect(flatActivity.range).toEqual({override:true,value:'20',special:'远射程 60 尺',units:'ft'});
-    expect(flatItem.system.description.value).toContain('GM射程：正常 20 尺，远射程 60 尺。远射程由GM按原文判断。');
+    expect(flatItem.system.description.value.replace(/<[^>]*>/g, '')).toBe('作为附赠动作进行一次远程武器攻击，射程20/60尺，命中造成1d6+2穿刺伤害。');
+    expect(flatActivity.description.chatFlavor).toBe('<p>GM射程：正常 20 尺，远射程 60 尺。远射程由GM按原文判断。</p>');
     const dualUseThrow=await convertMarkdownContentToJson({content:bonusThrow,fvttVersion:'14',effectProfile:'core',translationService:null});
     const dualItem=(dualUseThrow.rawJson as any).items.find((i:any)=>i.name==='反手投掷');
     expect(dualItem).toMatchObject({type:'weapon',system:{range:{reach:5,value:20,long:60}}});

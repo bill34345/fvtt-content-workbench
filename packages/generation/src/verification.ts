@@ -1,3 +1,4 @@
+import { inspectActorProjection } from './actor-projection-check';
 import { itemCastScalingMax, nativeItemPassiveChange } from './activity';
 import type { ActionData } from '@fvtt-json-generator/models/action';
 import type { ParsedSpell } from '@fvtt-json-generator/models/spell';
@@ -133,11 +134,18 @@ export function verifyGeneratedDocument(
     }
   }
 
+  const projection = options.target === '14' && options.canonical.kind === 'actor'
+    ? inspectActorProjection(options.canonical.compatibilitySource,options.output) : undefined;
+  if (projection) diagnostics.push(...projection.diagnostics);
+
   // The ledger-only linkage belongs to V14; older targets retain their
   // original manual trait and have no such projected mechanic to verify.
   const mechanicsCoverage = options.canonical.mechanics.filter(mechanic=>options.target==='14'
-    ||!(mechanic.kind==='uses'&&(mechanic.value as {nativeResistanceLedgerOnly?:boolean})?.nativeResistanceLedgerOnly)).map((mechanic) =>
-    verifyMechanicCoverage(mechanic, documents, diagnostics, options.target, options.effectProfile,options.canonical.kind==='actor'?options.output:undefined));
+    ||!(mechanic.kind==='uses'&&(mechanic.value as {nativeResistanceLedgerOnly?:boolean})?.nativeResistanceLedgerOnly)).map((mechanic): MechanicsCoverageEntry => {
+      const passive = mechanic.kind === 'activation' && projection?.passiveActivations.get(mechanic.path);
+      if (passive) return {mechanicId:mechanic.id,kind:mechanic.kind,sourcePath:mechanic.path,status:'projected',outputPaths:[passive]};
+      return verifyMechanicCoverage(mechanic, documents, diagnostics, options.target, options.effectProfile,options.canonical.kind==='actor'?options.output:undefined);
+    });
 
   verifyTargetMetadata(options.output, options.target, diagnostics, runtimeTarget);
 
