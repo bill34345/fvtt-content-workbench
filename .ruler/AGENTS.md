@@ -30,7 +30,7 @@
 - **数据与开发隔离**：纯个人资料转换可在主工作区运行，输入输出放仓库外 `I:\OpenCode\fvttV12JsonGenerator-data`；修改仓库文件须从已提交 `master` 建唯一 sibling worktree 和 `codex/<timestamp>-<task-slug>` 分支（见 `docs/runbooks/worktree-development.md`），不自动 stash、提交或丢弃用户改动。
 - **发布与清理**：commit、合并、push 与删除已有 tracked 文件须明确授权；不从其他 worktree 背后移动 `master`。收尾按 `docs/runbooks/worktree-development.md#5-清理` 清理本任务遗留物；凭据、Cookie、私钥、真实生产目标和未脱敏日志不入仓。
 - **请求用户配合**：请用户操作前，先用一两句大白话说明要解决什么问题、为什么需要这一步，再给具体做法，不假定用户一直跟着上下文。
-- **Chrome 与票据**：Chrome／Computer Use 按 `astra-orchestrator` 与官方 Chrome 连接器执行，不因会话未显 Chrome 项自动改用 Computer Use，遇 URL/安全策略拒绝即停不绕过；Matt Pocock 工程技能票据按 `docs/agents/issue-tracker.md` 放当前工作树 `.scratch/`。
+- **Chrome 与票据**：Chrome／Computer Use 按 `astra-orchestrator` 与官方 Chrome 连接器执行，不因会话未显 Chrome 项自动改用 Computer Use，遇 URL/安全策略拒绝即停不绕过。本项目浏览器 E2E 默认由 `gpt-6.1-terra / high` 在同轮检查各测试端的 Console 和 JavaScript 异常（含第三方模组），回执分列功能结果、异常与采集缺口，详见 `docs/runbooks/development-feedback-loop.md`。Matt Pocock 工程技能票据按 `docs/agents/issue-tracker.md` 放当前工作树 `.scratch/`。
 - **外部模块调研**：结论落盘 `docs/reviews/<yyyy-mm-dd>-<slug>.md`；查"还有什么值得引入/本地化"先读最新记录（基准 `docs/reviews/2026-09-22-paid-module-evaluation.md`），取中等热度量化分档，`Untested` 不算可用。
 - **旧层与索引**：旧 `src/`、`scripts/` 先找真实 owner，不在兼容层新增实现；GitNexus 用 `gitnexus analyze --index-only`，不向 `.ruler/` 追加内容；架构/整改账本按需查阅 `docs/remediation/`。
 
