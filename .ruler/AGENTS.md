@@ -32,7 +32,7 @@
 - **请求用户配合**：请用户操作前，先用一两句大白话说明要解决什么问题、为什么需要这一步，再给具体做法，不假定用户一直跟着上下文。
 - **Chrome 与票据**：Chrome／Computer Use 按 `astra-orchestrator` 与官方 Chrome 连接器执行，不因会话未显 Chrome 项自动改用 Computer Use，遇 URL/安全策略拒绝即停不绕过。本项目浏览器 E2E 默认由 `gpt-6.1-terra / high` 在同轮检查各测试端的 Console 和 JavaScript 异常（含第三方模组），回执分列功能结果、异常与采集缺口，详见 `docs/runbooks/development-feedback-loop.md`。Matt Pocock 工程技能票据按 `docs/agents/issue-tracker.md` 放当前工作树 `.scratch/`。
 - **外部模块调研**：结论落盘 `docs/reviews/<yyyy-mm-dd>-<slug>.md`；查"还有什么值得引入/本地化"先读最新记录（基准 `docs/reviews/2026-09-22-paid-module-evaluation.md`），取中等热度量化分档，`Untested` 不算可用。
-- **旧层与索引**：旧 `src/`、`scripts/` 先找真实 owner，不在兼容层新增实现；GitNexus 用 `gitnexus analyze --index-only`，不向 `.ruler/` 追加内容；架构/整改账本按需查阅 `docs/remediation/`。
+- **旧层与索引**：旧 `src/`、`scripts/` 先找真实 owner，不在兼容层新增实现；架构/整改账本按需查阅 `docs/remediation/`。
 
 ## 验证与维护
 
