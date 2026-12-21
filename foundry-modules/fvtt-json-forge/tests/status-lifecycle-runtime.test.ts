@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { resolveRepeatSave } from '../src/repeatSavePrompts';
 import { installStatusLifecycles, type StatusLifecycleEntry, type StatusLifecycleRule } from '../src/statusLifecycleRuntime';
 import observedMidiCards from './fixtures/midi-status-attack-card.json';
 import nativeConditions from './fixtures/native-conditions-5.3.3.json';
@@ -252,4 +253,26 @@ test('ending or deleting the original combat falls back to the saved world deadl
     await f.settle(); expect(f.entries).toHaveLength(1); stop();
     f.env.game.time.worldTime = 6; stop = f.start(); await f.settle(); expect(f.entries).toHaveLength(0); stop();
   }
+});
+
+test('live chat controller resolves the specific claim via a private save without a DC',async()=>{
+  const f=fixture();
+  const gm={id:'gm',isGM:true};
+  f.env.game.users=[gm];f.env.game.user.isGM=true;f.actor.id='target';
+  f.env.fromUuidSync=()=>f.actor;
+  let m:any;
+  f.env.ChatMessage={create:async(data:any)=>{
+    m={...data,author:gm,id:'offer',update:async()=>{}};
+    f.env.game.messages.set(m.id,m);
+  }};
+  const stop=f.start();
+  try {
+    f.attack(18);await f.settle();f.end();await f.settle();
+    expect(m.whisper).toEqual(['gm']);
+    expect(JSON.stringify(m)).not.toContain('"dc":');
+    expect(f.actor.calls).toHaveLength(0);
+    await resolveRepeatSave(f.env,{type:'save',speaker:{actor:'target'},author:gm,system:{ability:'con'},
+      flags:{'fvtt-json-forge':{repeatAnswer:'offer'}},rolls:[{total:16,dice:[{faces:20}]}]});
+    expect(f.entries).toHaveLength(0);
+  }finally{stop();}
 });

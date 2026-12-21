@@ -231,6 +231,7 @@ describe('Phase 4 generic combat automation runtime', () => {
     expect(g1.ok).toBe(true);
     expect(heroA.effects).toHaveLength(1);
     expect(heroA.effects[0].statuses).toEqual(['grappled']);
+    expect(heroA.effects[0].showIcon).not.toBe(2);
 
     // Same hand cannot grapple Hero B while Hero A is still grappled
     const g2 = await applyGrappleAssist({ sourceActor: defender, sourceToken: defTok.document, sourceItem: fistItem, targetActor: heroB, spec: gSpec, environment: env });
@@ -279,6 +280,8 @@ describe('Phase 4 generic combat automation runtime', () => {
     expect(first.ok).toBe(true);
     expect(target.effects).toHaveLength(1);
     expect(target.effects[0].type).toBe('base');
+    expect(target.effects[0]).toMatchObject({ showIcon: 2, name: '震腕拳 · 下次攻击 −1d4', img: 'modules/fvtt-json-forge/icons/attack-d4.svg' });
+    expect(target.effects[0].statuses).toBeUndefined();
     expect(target.effects[0].changes).toBeUndefined();
     expect(target.effects[0].system.changes.map((c: any) => c.key)).toEqual([
       'system.rolls.attack.mwak.bonus',
@@ -296,6 +299,13 @@ describe('Phase 4 generic combat automation runtime', () => {
     // Consumed on attack roll
     const consumed = await consumeOneShotEffectsForEvent(target, 'attack', env);
     expect(consumed).toHaveLength(1);
+    expect(target.effects).toHaveLength(0);
+
+    await applyOneShotModifierAssist({ sourceActor: attacker, sourceItem: item, targetActor: target,
+      spec: {...spec, event: 'save', label: '下次豁免 -1d4'}, environment: env });
+    expect(target.effects[0]).toMatchObject({ showIcon: 2, name: '震腕拳 · 下次豁免 −1d4', img: 'modules/fvtt-json-forge/icons/save-d4.svg' });
+    expect(await consumeOneShotEffectsForEvent(target, 'attack', env)).toHaveLength(0);
+    expect(await consumeOneShotEffectsForEvent(target, 'save', env)).toHaveLength(1);
     expect(target.effects).toHaveLength(0);
 
     // Re-apply and verify turn-end expiry on a LATER turn if never used
@@ -336,6 +346,7 @@ describe('Phase 4 generic combat automation runtime', () => {
     expect(a1.ok).toBe(true);
     expect(ally.effects).toHaveLength(1);
     expect(ally.effects[0].type).toBe('base');
+    expect(ally.effects[0]).toMatchObject({ showIcon: 2, name: '攻击拦截 · AC +5' });
     expect(ally.effects[0].changes).toBeUndefined();
     expect(ally.effects[0].system.changes).toEqual([{ key: 'system.attributes.ac.bonus', type: 'add', phase: 'initial', value: '+5' }]);
 
@@ -375,6 +386,7 @@ describe('Phase 4 generic combat automation runtime', () => {
 
     const r1 = await applyRepeatSaveAssist({ sourceActor: caster, sourceItem: item, targetActor: victim, spec, environment: env });
     expect(r1.ok).toBe(true);
+    expect(victim.effects[0]).toMatchObject({ showIcon: 2, name: '恐惧凝视 · 回合结束 感知豁免' });
     expect(victim.effects).toHaveLength(1);
     const r2 = await applyRepeatSaveAssist({ sourceActor: caster, sourceItem: item, targetActor: victim, spec, environment: env });
     expect(r2.alreadyActive).toBe(true);
@@ -387,8 +399,8 @@ describe('Phase 4 generic combat automation runtime', () => {
       env,
     );
     expect(adv.repeatSaveReminders).toHaveLength(1);
-    expect(adv.repeatSaveReminders[0]).toContain('DC 15 感知');
-    expect(infos.some(m => m.includes('DC 15 感知'))).toBe(true);
+    expect(adv.repeatSaveReminders[0]).toContain('感知重复豁免');
+    expect(infos.join('')).not.toContain('DC');
   });
 
   test('renders GM-only combat assist buttons on chat cards without duplicating on re-render', () => {
@@ -869,6 +881,8 @@ describe('Forge combat regressions across chat and board changes', () => {
     installCombatAutomationRuntime(env);
     await applyRepeatSaveAssist({environment:env,targetActor:a,spec:{ability:'wis',dc:14,timing:'turnEnd'}});
     notices.length=0;
+    env.game.users=[{isGM:true,id:'gm'}];
+    env.ChatMessage={create:async({content}:any)=>notices.push(content)};
     const combat={id:'combat',previous:{round:1,turn:0,combatantId:'ca'},current:{round:1,turn:1,combatantId:'ca'},combatants:new Map([['ca',{actor:a}]])};
     hooks.updateCombat(combat,{turn:1});await flush();expect(notices).toEqual([]);
     combat.current.round=2;

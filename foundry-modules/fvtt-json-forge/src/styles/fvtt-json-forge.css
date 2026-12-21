@@ -2653,3 +2653,7 @@ details.forge-npc-stat-issue { display: block; padding: 0; }
   .forge-batch-job:has(> .forge-library-entry-actions) { grid-template-columns: minmax(0, 1fr); }
   .forge-batch-job > .forge-library-entry-actions { grid-column: auto; grid-row: auto; justify-content: start; }
 }
+
+.forge-repeat-prompt { display:grid; gap:.4rem; padding:.55rem .65rem; border:1px solid #ba975b75; border-radius:6px; }
+.forge-repeat-prompt strong { color:var(--color-text-emphatic); }
+.forge-repeat-prompt button:not(:disabled) { background:#96713924; border-color:#ac8a55; }

@@ -1,4 +1,5 @@
 import { decodeStatusLifecycleParameters, nativeLifecycleStatusLabel, type StatusLifecycleParameters } from '@fvtt-json-generator/contracts/status-lifecycle';
+import { closeRepeatCards, registerClaimResolver, sendPrompt } from './repeatSavePrompts';
 import { isVersionInMajor } from '@fvtt-json-generator/contracts/version-admission';
 
 interface StatusLifecycleEnvironment {
@@ -85,6 +86,18 @@ export function installStatusLifecycles(env: StatusLifecycleEnvironment, rules: 
       }
       return expired;
   };
+  const unbind = registerClaimResolver(p => {
+    if (stopped) return;
+    const entry = ports.entries().find(e=>e.actor.uuid===p.actor && e.claim.groupId===p.group);
+    if (!entry) return;
+    const valid = validEntry(entry);
+    if (!valid || valid.state.lastTurnKey!==p.version || lifecycleExpired(valid.rule,valid.state,worldTime(env))) return;
+    return {dc:valid.rule.parameters.repeatSave.dc,remove:async()=>{
+      live();
+      await ports.remove(entry);
+      ports.record('status-lifecycle-repeat-save',{groupId:p.group,success:true});
+    }};
+  });
   const expire = async () => {
     const now = worldTime(env);
     for (const entry of ports.entries()) {
@@ -92,6 +105,7 @@ export function installStatusLifecycles(env: StatusLifecycleEnvironment, rules: 
       if (!valid || !lifecycleExpired(valid.rule, valid.state, now)) continue;
       live();
       await ports.remove(entry);
+      await closeRepeatCards(env,'claim:'+entry.claim.groupId);
       ports.record('status-lifecycle-expired', { ruleId: valid.rule.id, groupId: entry.claim.groupId });
     }
   };
@@ -280,6 +294,12 @@ export function installStatusLifecycles(env: StatusLifecycleEnvironment, rules: 
         const entry = currentEntry(observed);
         if (!entry) continue;
         const repeat = valid.rule.parameters.repeatSave;
+        if ((env as any).ChatMessage?.create) {
+          await sendPrompt(env,entry.actor,'claim:'+entry.claim.groupId,ended.key,
+            {ability:repeat.ability,timing:'turnEnd',label:valid.rule.itemName},
+            {id:context.combat?.id ?? env.game.combat?.id,round:ended.round,turn:ended.turn},entry.claim.groupId);
+          continue;
+        }
         if (repeat.optional) {
           const Dialog = env.DialogV2 ?? env.foundry?.applications?.api?.DialogV2;
           if (typeof Dialog?.confirm !== 'function') throw new Error('重复豁免确认窗口不可用，状态保持，请由 GM 处理。');
@@ -312,5 +332,5 @@ export function installStatusLifecycles(env: StatusLifecycleEnvironment, rules: 
   register('updateCombat', () => { if (!stopped) safely(expire); });
   register('deleteCombat', () => { if (!stopped) safely(expire); });
   safely(expire); // Rehydrated, already-expired claims must not await a new turn.
-  return () => { stopped = true; pending.clear(); unsubscribe(); for (const [name, id] of hooks) env.Hooks.off(name, id); };
+  return () => { stopped = true; unbind(); pending.clear(); unsubscribe(); for (const [name, id] of hooks) env.Hooks.off(name, id); };
 }

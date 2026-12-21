@@ -1,3 +1,4 @@
+import { registerRepeatSaveSettings, renderRepeatSave } from './repeatSavePrompts';
 import { refreshCardTargets } from './combatCard';
 import { createForgeConnectionApplicationClass } from './connectionApplication';
 import { createForgeWorkspaceApplicationClass, type ForgeWorkspaceMode } from './workspaceApplication';
@@ -128,6 +129,7 @@ export function initializeForgeModule(globalEnvironment: any = globalThis): void
   globalEnvironment.Hooks.on?.('renderActorDirectory', (_app: unknown, html: unknown) => mountForgeDirectoryButton('Actor', html, globalEnvironment));
   globalEnvironment.Hooks.on?.('renderItemDirectory', (_app: unknown, html: unknown) => mountForgeDirectoryButton('Item', html, globalEnvironment));
   const onChatMessageRender = (message: any, html: unknown) => {
+    renderRepeatSave(globalEnvironment, message, html);
     renderCombatRuleAssist(message, html, globalEnvironment);
   };
   globalEnvironment.Hooks.on?.('renderChatMessageHTML', onChatMessageRender);
@@ -148,6 +150,7 @@ export function initializeForgeModule(globalEnvironment: any = globalThis): void
         hint: '设置 Provider、API Key 和模型。生成与导入请使用角色或物品目录中的 Forge 按钮。',
         icon: 'fas fa-sliders', type, restricted: true,
       });
+      if (globalEnvironment.game.settings.register) registerRepeatSaveSettings(globalEnvironment);
       registered = true;
     } catch (error) {
       globalEnvironment.console?.error?.('Forge connection settings are waiting for ApplicationV2.', error);

@@ -36,6 +36,7 @@ export async function buildModule(): Promise<{ moduleRoot: string; files: string
 
   await mkdir(resolve(moduleRoot, 'templates'), { recursive: true });
   await mkdir(resolve(moduleRoot, 'styles'), { recursive: true });
+  await cp(resolve(sourceRoot, 'icons'), resolve(moduleRoot, 'icons'), { recursive: true });
   await cp(resolve(sourceRoot, 'module.json'), resolve(moduleRoot, 'module.json'));
   await cp(resolve(sourceRoot, 'third-party-licenses.txt'), resolve(moduleRoot, 'third-party-licenses.txt'));
   await cp(resolve(sourceRoot, 'templates/forge-actor.hbs'), resolve(moduleRoot, 'templates/forge-actor.hbs'));
@@ -65,7 +66,7 @@ export async function buildModule(): Promise<{ moduleRoot: string; files: string
   const workspace = resolve(moduleRoot, 'templates/forge-workspace.hbs');
   for (const file of files) {
     const name = relative(moduleRoot, file).replace(/\\/gu, '/');
-    if (!/^(?:scripts|templates|styles)\//u.test(name)) continue;
+    if (!/^(?:scripts|templates|styles|icons)\//u.test(name)) continue;
     digest.update(name).update('\0').update(await readFile(file)).update('\0');
   }
   const template = await readFile(workspace, 'utf8');

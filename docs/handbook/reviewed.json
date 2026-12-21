@@ -100,9 +100,9 @@
     "note": "对照伤势所有权与 6.1.1 验收，核对 TAH 层数、效果读回和样本范围。三篇仍可在仓库阅读的历史调研退出离线嵌入。"
   },
   "fvtt-json-forge": {
-    "fingerprint": "102d200ac7c891d099e1e669c4fd0685aec3c20058de8206c1ccb75f0a79d83e",
-    "reviewedOn": "2026-12-20",
-    "note": "根据食尸魔历史卡片和 dnd5e 模板补充 GM 攻击卡玩家视图的说明、触发条件与展开入口处理，保留玩家自投显示。此轮按要求仅改源码，未做运行时验证。"
+    "fingerprint": "69bced83ef8af8e30aee1650e70d78a256bf46d1b56746b3476ef2e5c89c2cc0",
+    "reviewedOn": "2026-12-21",
+    "note": "复核重复豁免卡的角色权限、隐藏难度、来源失效保护和黑白状态图标。"
   },
   "monster-spell-resolver": {
     "fingerprint": "6c391c4244597e8731bc656ac2003e0da78553c3cb16126b6dfeac1f37333787",

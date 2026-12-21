@@ -1,3 +1,4 @@
+import { installRepeatSaveHooks, sendRepeatSave, repeatBinding, repeatSaveTemplate } from './repeatSavePrompts';
 import { attackCards, endCardEffect, hideGmAttackDetails, mountCombatCard, type CardAction } from './combatCard';
 import { applyCardCondition, conditionEffectGroups, excludeMidiConditionButtons, excludeOwnedEffects } from './manualConditionEffects';
 import { resolveSingleAttack, selectDefenseAttack, type DefenseAttack } from './singleAttackDefense';
@@ -53,6 +54,15 @@ const toArray = (collection: any): any[] =>
   Array.isArray(collection) ? collection
     : typeof collection?.values === 'function' ? [...collection.values()]
     : collection?.contents ? [...collection.contents] : [];
+
+function effectName(item: any, detail: string): string {
+  const name = String(item?.name ?? '').trim().replace(/(?<=[\u3400-\u9fff])\s+[A-Za-z].*$/u, '');
+  return name ? name + ' · ' + detail : detail;
+}
+
+function tokenIcon(env: any, icon: string) {
+  return { img: 'modules/fvtt-json-forge/icons/' + icon + '.svg', showIcon: env.CONST?.ACTIVE_EFFECT_SHOW_ICON?.ALWAYS ?? 2 };
+}
 
 function isGmUser(environment: any): boolean {
   return environment?.game?.user?.isGM === true;
@@ -341,7 +351,7 @@ export async function applyGrappleAssist(params: {
 
   const dcLabel = spec.escapeDc ? `（逃脱 DC ${spec.escapeDc}）` : '';
   const [created] = await targetActor.createEmbeddedDocuments('ActiveEffect', [{
-    name: `受擒 Grappled${dcLabel}`,
+    name: effectName(sourceItem, '受擒' + dcLabel),
     type: 'base',
     img: 'systems/dnd5e/icons/svg/statuses/grappled.svg',
     statuses: ['grappled'],
@@ -502,9 +512,14 @@ export async function applyOneShotModifierAssist(params: {
     return data?.kind === 'one-shot' && data.dedupeKey === dedupeKey;
   });
 
+  const display = {
+    name: effectName(sourceItem, spec.label.replace('-', '−')),
+    ...tokenIcon(env, spec.event + (spec.formula.startsWith('-') ? '-d4' : '-modifier')),
+  };
   if (existing && spec.nonStacking) {
     const prev = readCombatEffect(existing)!;
     await existing.update({
+      ...display,
       [`flags.${COMBAT_EFFECT_SCOPE}.${COMBAT_EFFECT_FLAG}`]: {
         ...prev,
         remainingUses: 1,
@@ -529,9 +544,8 @@ export async function applyOneShotModifierAssist(params: {
   }
 
   const [created] = await targetActor.createEmbeddedDocuments('ActiveEffect', [{
-    name: `${spec.label}（一次性）`,
+    ...display,
     type: 'base',
-    img: 'icons/magic/control/debuff-energy-hold-levitate-yellow.webp',
     disabled: false,
     origin: sourceItem?.uuid ?? sourceActor?.uuid ?? null,
     system: {
@@ -611,9 +625,9 @@ export async function applyReactionAcAssist(params: {
   }
 
   const [created] = await targetActor.createEmbeddedDocuments('ActiveEffect', [{
-    name: `${sourceItem?.name ?? '反应防护'}（AC +${spec.bonus}）`,
+    name: effectName(sourceItem, 'AC +' + spec.bonus),
     type: 'base',
-    img: 'icons/skills/melee/shield-block-gray-orange.webp',
+    ...tokenIcon(env, 'shield'),
     disabled: false,
     origin: sourceItem?.uuid ?? sourceActor?.uuid ?? null,
     system: {
@@ -668,6 +682,7 @@ export async function applyRepeatSaveAssist(params: {
   sourceItem?: any;
   targetActor: any;
   spec: RepeatSaveSpec;
+  effectId?: string;
   environment?: any;
 }): Promise<{ ok: boolean; reason?: string; alreadyActive?: boolean; effectId?: string; message: string }> {
   const { sourceActor, sourceItem, targetActor, spec } = params;
@@ -677,7 +692,29 @@ export async function applyRepeatSaveAssist(params: {
     env?.ui?.notifications?.warn?.(msg);
     return { ok: false, reason: 'gm_required', message: msg };
   }
-  const itemKey = String(sourceItem?.system?.identifier || sourceItem?.name || 'repeat-save');
+  const itemKey = String(sourceItem?.uuid || sourceItem?.system?.identifier || sourceItem?.name || 'repeat-save');
+  const candidates = toArray(targetActor.effects).filter(e => {
+    if (e.flags?.dae?.autoCreated || !toArray(e.statuses).length) return false;
+    if (params.effectId) return e.id === params.effectId;
+    const origin = e.system?.origin?.activity || e.system?.origin?.item || e.origin;
+    return sourceItem?.uuid && (origin === sourceItem.uuid || origin?.startsWith(sourceItem.uuid+'.Activity.'));
+  });
+  if (candidates.length === 1) {
+    const main = candidates[0];
+    const prior = repeatBinding(main);
+    const secondary = readCombatEffect(main)?.kind==='grapple';
+    if (prior && prior.kind !== 'repeat-save' && !secondary) throw new Error('该状态已有其他自动处理规则。');
+    if (prior?.sourceItemUuid && sourceItem?.uuid && prior.sourceItemUuid!==sourceItem.uuid) throw new Error('状态来源不匹配。');
+    const same = prior?.kind==='repeat-save' && prior.ability===spec.ability && prior.dc===spec.dc && prior.timing===spec.timing;
+    if (!same) await main.update({['flags.'+COMBAT_EFFECT_SCOPE+(secondary?'.repeatSave':'.combatEffect')]:{
+      version:1,kind:'repeat-save',...spec,label:sourceItem?.name ?? '持续效果',bound:true,
+      revision:Date.now(),sourceItemUuid:sourceItem?.uuid,sourceActorUuid:sourceActor?.uuid
+    }});
+    return {ok:true,effectId:main.id,alreadyActive:!!prior,message:'已关联主状态'};
+  }
+  if (params.effectId || candidates.length || toArray(sourceItem?.effects).some(e=>toArray(e.statuses).length)) {
+    throw new Error('请先施加对应状态，并确认唯一的效果来源。');
+  }
   const dedupeKey = `repeat-save:${spec.ability}:${spec.dc}:${spec.timing}:${itemKey}`;
   const combat = env?.game?.combat;
 
@@ -691,11 +728,11 @@ export async function applyRepeatSaveAssist(params: {
 
   const timingLabel = spec.timing === 'turnStart' ? '回合开始' : '回合结束';
   const abilityZh = ABILITY_ZH_LABELS[spec.ability] ?? spec.ability.toUpperCase();
-  const label = `${sourceItem?.name ?? '持续效果'}（${timingLabel} DC ${spec.dc} ${abilityZh}豁免）`;
+  const label = effectName(sourceItem, `${timingLabel} ${abilityZh}豁免`);
   const [created] = await targetActor.createEmbeddedDocuments('ActiveEffect', [{
     name: label,
     type: 'base',
-    img: 'icons/magic/control/fear-fright-shadow-monster-purple.webp',
+    ...tokenIcon(env, 'hourglass'),
     disabled: false,
     origin: sourceItem?.uuid ?? sourceActor?.uuid ?? null,
     system: { changes: [] },
@@ -718,7 +755,7 @@ export async function applyRepeatSaveAssist(params: {
     },
   }]);
   if (!created?.id) throw new Error('重复豁免提醒未创建。');
-  const msg = `已为 ${targetActor.name} 添加${timingLabel}重复豁免提醒（DC ${spec.dc} ${abilityZh}）。`;
+  const msg = `已为 ${targetActor.name} 添加${timingLabel}重复豁免提醒（${abilityZh}）。`;
   env?.ui?.notifications?.info?.(msg);
   return { ok: true, effectId: created?.id, message: msg };
 }
@@ -800,7 +837,7 @@ export async function handleCombatTurnAdvance(
     const deleteIds: string[] = [];
     const deleteNames: string[] = [];
     for (const effect of toArray(actor.effects)) {
-      const data = readCombatEffect(effect);
+      const data = repeatBinding(effect);
       if (!data) continue;
       if (data.combatId && combat?.id && data.combatId !== combat.id) continue;
 
@@ -838,10 +875,11 @@ export async function handleCombatTurnAdvance(
         const shouldRemind =
           (data.timing === 'turnEnd' && previousActorUuid && actorUuid === previousActorUuid)
           || (data.timing === 'turnStart' && currentActorUuid && actorUuid === currentActorUuid);
-        if (shouldRemind) {
+        if (shouldRemind && !effect.disabled && !effect.isSuppressed && !effect.isExpired && !effect.duration?.expired && environment.game.settings?.get?.(COMBAT_EFFECT_SCOPE,'repeatSavePrompts') !== false) {
           const abilityCode = String(data.ability ?? '').toLowerCase() as RepeatSaveSpec['ability'];
           const abilityLabel = ABILITY_ZH_LABELS[abilityCode] ?? String(data.ability).toUpperCase();
-          repeatSaveReminders.push(`${actor.name} 需进行重复豁免：DC ${data.dc} ${abilityLabel}（${data.label ?? effect.name}）`);
+          repeatSaveReminders.push(`${actor.name} · ${abilityLabel}重复豁免`);
+          await sendRepeatSave(environment, actor, effect, combat);
         }
       }
     }
@@ -854,9 +892,7 @@ export async function handleCombatTurnAdvance(
     }
   }
 
-  if (repeatSaveReminders.length) {
-    environment?.ui?.notifications?.info?.(repeatSaveReminders.join('；'));
-  }
+
   return { expired, repeatSaveReminders };
 }
 
@@ -959,12 +995,19 @@ export function renderCombatRuleAssist(message:any, html:any, environment:any=gl
       const notes=[description, rule?.sourceText, rule?.condition,rule?.duration].filter((s):s is string=>typeof s==='string' && !!s.trim());
       return notes.filter((s,i)=>!notes.slice(0,i).some(previous=>previous.includes(s))).join(' ');
     };
+    const mainTemplate = spec.repeatSave && repeatSaveTemplate(item);
     const g = spec.grapple;
     if (g) actions.push({
       id:'apply-grapple',label:'施加受擒',detail:g.escapeDc ? '逃脱 DC '+g.escapeDc : undefined,
       hint:ruleHint(linkedGrapples[0]?.effect),limit:g.maxTargetSize,done:'已受擒',releaseLabel:'解除本次擒抱',release:release('grapple'),
-      run:token=>applyGrappleAssist({...base,spec:g,sourceToken:sourceToken(),targetActor:token.actor,
-        targetToken:token,sourceMessageId:card.id}),
+      run:async token=>{
+        const result=await applyGrappleAssist({...base,spec:g,sourceToken:sourceToken(),targetActor:token.actor,
+          targetToken:token,sourceMessageId:card.id});
+        if (result.ok && result.effectId && spec.repeatSave && mainTemplate && linkedGrapples[0]?.effect.id===mainTemplate.id) {
+          await applyRepeatSaveAssist({...base,targetActor:token.actor,spec:spec.repeatSave,effectId:result.effectId});
+        }
+        return result;
+      },
     });
     for (const {effect,activity:group} of taken) {
       if (g && pure(effect)) continue;
@@ -972,7 +1015,13 @@ export function renderCombatRuleAssist(message:any, html:any, environment:any=gl
       const hint = ruleHint(effect);
       actions.push({id:'condition-'+group.id+'-'+effect.id,
         label:'施加'+name,done:'已施加'+name,hint,limit:conditionSizeLimit(effect.flags.fvttJsonGenerator.conditionLifecycle.sourceText || hint,effect),
-        run:token=>applyCardCondition(message,root.ownerDocument,effect,token.actor,environment)});
+        run:async token=>{
+          const result=await applyCardCondition(message,root.ownerDocument,effect,token.actor,environment);
+          if (result.ok && result.effectId && spec.repeatSave && mainTemplate?.id===effect.id) {
+            await applyRepeatSaveAssist({...base,targetActor:token.actor,spec:spec.repeatSave,effectId:result.effectId});
+          }
+          return result;
+        }});
     }
     const move=spec.forcedMovement;
     if (move) {
@@ -995,8 +1044,8 @@ export function renderCombatRuleAssist(message:any, html:any, environment:any=gl
         }});
     }
     const save=spec.repeatSave;
-    if (save) actions.push({id:'apply-repeat-save',label:(save.timing==='turnStart'?'回合开始':'回合结束')+'重复豁免',
-      detail:'DC '+save.dc+' '+ABILITY_ZH_LABELS[save.ability],done:'已添加豁免提醒',
+    if (save && !toArray(item.effects).some(e=>toArray(e.statuses).length)) actions.push({id:'apply-repeat-save',label:(save.timing==='turnStart'?'回合开始':'回合结束')+'重复豁免',
+      detail:ABILITY_ZH_LABELS[save.ability],done:'已添加豁免提醒',
       run:token=>applyRepeatSaveAssist({...base,spec:save,targetActor:token.actor})});
     mountCombatCard(container,card,activity,actions,speaker ?? {actor:sourceActor},environment);
   }
@@ -1005,6 +1054,7 @@ export function renderCombatRuleAssist(message:any, html:any, environment:any=gl
 export function installCombatAutomationRuntime(environment: any = globalThis): void {
   if (!environment?.Hooks?.on || installedEnvironments.has(environment)) return;
   installedEnvironments.add(environment);
+  installRepeatSaveHooks(environment,()=>isPrimaryGm(environment));
 
   observeCombatRolls(environment, message => resolveChatRollingActor(message, environment), (actor, event, time) => {
     if (!isPrimaryGm(environment)) return;

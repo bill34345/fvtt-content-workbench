@@ -69,7 +69,8 @@ describe('FVTT JSON Forge bootstrap and client settings', () => {
     expect(menus.every((menu) => (menu.type as any).prototype instanceof ApplicationV2)).toBe(true);
     expect(worldSettings).toEqual([['fvtt-json-forge', 'archiveFolders',
       expect.objectContaining({ scope: 'world', default: {}, config: false, restricted: true }),
-    ]]);
+    ], ...['repeatSavePrompts','repeatSaveNotifyGM'].map((key):[string,string,Record<string,unknown>]=>['fvtt-json-forge',key,
+      expect.objectContaining({scope:'world',config:true,default:true})])]);
     expect(module.api).toBeDefined();
   });
 
