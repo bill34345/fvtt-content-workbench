@@ -85,6 +85,21 @@ export async function applyCardCondition(message: any, doc: Document, effect: an
   return { ok: !!applied, effectId: applied?.id };
 }
 
+/** Midi's local manual buttons name one Item effect. Its built-in Apply action
+ * runs a whole workflow, so leave it available for mixed or linked effects. */
+export function excludeMidiConditionButtons(root: HTMLElement, activity: any, effects: any[]): void {
+  const ids = new Set(effects.map(effect => effect.id).filter(Boolean));
+  if (!ids.size) return;
+  const content = root.querySelector<HTMLElement>('.message-content') ?? root;
+  for (const button of content.querySelectorAll<HTMLButtonElement>(':scope > button[data-manual-status]')) {
+    if (ids.has(button.dataset.manualStatus)) button.remove();
+  }
+  const bulk = content.querySelectorAll<HTMLButtonElement>('button[data-action="midiApplyEffects"]');
+  if (!bulk.length || !activity?.effects?.length || activity.ammunition || activity.otherActivity?.effects?.length) return;
+  if (!activity.effects.every((link: any) => ids.has(link._id))) return;
+  for (const button of bulk) button.remove();
+}
+
 /** Native and Midi templates supply UUIDs. dnd5e may instead populate the
  * tray asynchronously via system.getEffects(), after both render hooks. */
 export function excludeOwnedEffects(root: HTMLElement, effects: any[]) {

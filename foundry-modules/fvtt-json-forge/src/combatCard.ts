@@ -25,6 +25,30 @@ export interface CardAction {
 const scope = 'fvtt-json-forge';
 const refreshers = new WeakMap<HTMLElement, () => void>();
 
+/** Midi masks roll results, but dnd5e also renders the rules as free text.
+ * Use the message snapshot so old cards and unobservable NPCs work without
+ * opening the source Item. Only change this viewer's rendered HTML. */
+export function hideGmAttackDetails(message: any, root: HTMLElement): void {
+  if (!message?.author?.isGM || message.isAuthor) return;
+  const attack = message.type === 'attack' || (message.type === 'usage' && (
+    message.system?.activity?.type === 'attack' || message.system?.midi?.hasAttack
+    || message.flags?.['midi-qol']?.messageType === 'attack'
+  ));
+  if (!attack) return;
+
+  // chatFlavor, the expandable description and activation.condition can
+  // each independently contain the full attack, damage and save formula.
+  root.querySelectorAll(
+    '.message-header .flavor-text, .chat-card .card-flavor, .chat-card .card-description, ' +
+    '.chat-card .supplement, .chat-card .card-content, .chat-card .description.collapsible, ' +
+    '.chat-card .card-header .subtitle, .chat-card .card-header .chevron',
+  ).forEach(node => node.remove());
+  for (const header of root.querySelectorAll<HTMLElement>('.chat-card .card-header')) {
+    if (header.dataset.action === 'toggleDescription') header.removeAttribute('data-action');
+    header.classList.add('no-description');
+  }
+}
+
 /** Chat history may finish rendering before the canvas or in another scene. */
 export function refreshCardTargets(doc?: Document) {
   for (const section of doc?.querySelectorAll<HTMLElement>('[data-forge-combat-assist]') ?? []) {

@@ -1,5 +1,5 @@
-import { attackCards, endCardEffect, mountCombatCard, type CardAction } from './combatCard';
-import { applyCardCondition, conditionEffectGroups, excludeOwnedEffects } from './manualConditionEffects';
+import { attackCards, endCardEffect, hideGmAttackDetails, mountCombatCard, type CardAction } from './combatCard';
+import { applyCardCondition, conditionEffectGroups, excludeMidiConditionButtons, excludeOwnedEffects } from './manualConditionEffects';
 import { resolveSingleAttack, selectDefenseAttack, type DefenseAttack } from './singleAttackDefense';
 import { attackRolls, observeCombatRolls } from './combatRollEvents';
 import {
@@ -877,9 +877,17 @@ function resolveChatRollingActor(message: any, environment: any): any {
 
 /** One owner for a chat operation. Never infer ownership from translated text. */
 export function renderCombatRuleAssist(message:any, html:any, environment:any=globalThis):void {
-  if (!isGmUser(environment) || message?.isContentVisible === false) return;
+  if (message?.isContentVisible === false) return;
   const root:HTMLElement|undefined = html?.querySelector ? html : html?.[0];
-  if (!root || root.hidden) return;
+  if (!root) return;
+  const gm = isGmUser(environment);
+  // Apply privacy before the controls-only guard, including cards without a
+  // Midi button and collapsed summaries that may become visible later.
+  if (!gm) hideGmAttackDetails(message, root);
+  if (root.hidden) return;
+  // Midi renders bulk Apply for observers too, but only the author or a GM can use it.
+  if (!gm && !(message?.type === 'usage' && message.author?.isGM
+    && root.querySelector('button[data-action="midiApplyEffects"]'))) return;
   const item = message?.getAssociatedItem?.();
   if (!isForgeCombatItem(item)) return;
   const activity = message.getAssociatedActivity?.();
@@ -907,10 +915,12 @@ export function renderCombatRuleAssist(message:any, html:any, environment:any=gl
   const taken = managed.filter(({effect})=>nativeAvailable || (spec.grapple && pure(effect)));
   const cards = attackCards(message,activity);
   if (!cards.length) return;
+  const handled = taken.map(e=>e.effect);
+  if (message.type === 'usage') excludeMidiConditionButtons(root, activity, handled);
+  if (!gm) return;
   // Don't remove a delegated native fallback on merged Midi cards. Boss Combat
   // Reminders supplies a settlement only on separate attack messages.
   const merged = message.type === 'usage' && attackRolls(message).length > 0 && !message.getAssociatedRolls?.('attack')?.length;
-  const handled = taken.map(e=>e.effect);
   if (!merged && cards.some(card=>card.type==='attack')) handled.push(...owned.filter(({effect})=>delegated(effect)).map(e=>e.effect));
   excludeOwnedEffects(root, handled);
   const container = root.querySelector<HTMLElement>('.message-content') ?? root;

@@ -379,3 +379,101 @@ test('disabling an existing grapple frees the hand and does not settle a new att
   expect(b.actor.effects).toHaveLength(1);
   expect(a.actor.effects[0]).toBe(existing);
 });
+
+test('GM attack rules are private even without an accessible item or a Midi effect button', () => {
+  for (const viewer of ['gm', 'observer', 'player-attack', 'non-attack']) {
+    const { root, env, message, render } = card();
+    env.game.user.isGM = viewer === 'gm';
+    message.author = { isGM: viewer !== 'player-attack' };
+    message.system.activity = { type: viewer === 'non-attack' ? 'utility' : 'attack' };
+    message.getAssociatedItem = () => undefined;
+    root.innerHTML = `
+      <header class="message-header"><span class="flavor-text">+7</span></header>
+      <div class="message-content"><div class="chat-card">
+        <section class="card-header" data-action="toggleDescription">
+          <span class="title">爪击</span><span class="subtitle">+7</span><i class="chevron"></i>
+        </section>
+        <section class="card-flavor">命中 +7</section>
+        <section class="card-description collapsed">2d8+4</section>
+        <p class="supplement">触发 DC 14</p>
+        <button data-action="rollSave">豁免</button>
+      </div><div class="midi-attack-roll"><span class="dice-total">16</span></div></div>`;
+    const original = root.innerHTML;
+    render();
+    render();
+    if (viewer !== 'observer') {
+      expect(root.innerHTML).toBe(original);
+      continue;
+    }
+    expect(root.textContent).not.toMatch(/\+7|2d8|DC 14/u);
+    expect(root.querySelector('[data-action="toggleDescription"], .chevron')).toBeNull();
+    expect(root.querySelector('.title')?.textContent).toBe('爪击');
+    expect(root.querySelector('.dice-total')?.textContent).toBe('16');
+    expect(root.querySelector('[data-action="rollSave"]')).toBeTruthy();
+  }
+});
+
+function midiCard() {
+  const fixture = card();
+  const {root, message} = fixture;
+  message.author = { isGM: true };
+  const content = root.querySelector('.message-content')!;
+  content.querySelector('effect-application')!.remove();
+  content.insertAdjacentHTML('afterbegin', '<button data-action="midiApplyEffects">Apply Active Effects</button>');
+  const apply = () => content.querySelector('button[data-action="midiApplyEffects"]');
+  return { ...fixture, content, apply };
+}
+
+test('a Midi bulk button covering just the Forge condition cannot reapply it or bypass a miss', () => {
+  for (const hit of [true, false]) {
+    const { message, render, root, action, apply } = midiCard();
+    message.system.midi.records.s.A.hit = hit;
+    render();
+    render();
+    expect(apply()).toBeNull();
+    expect(!!action('apply-grapple')).toBe(hit);
+    expect(root.querySelector('midi-damage-application .apply-button')).toBeTruthy();
+  }
+});
+
+test('Midi manual buttons only yield the exact status on the current activity, including on a second render hook', () => {
+  const { render, content, apply, action } = midiCard();
+  apply()!.remove();
+  render();
+  content.insertAdjacentHTML('beforeend',
+    '<button data-manual-status="g">手动 · 受擒</button><button data-manual-status="save">豁免失败 · 麻痹</button>' +
+    '<button data-manual-status="prone">倒地</button><div><button data-manual-status="g">other module</button></div>');
+  render();
+  expect(content.querySelector(':scope > [data-manual-status="g"]')).toBeNull();
+  expect(content.querySelectorAll('[data-manual-status]')).toHaveLength(3);
+  expect(action('apply-grapple')).toBeTruthy();
+});
+
+test('a mixed Midi action, a linked save, ammunition and a missing Forge provider keep their fallback', () => {
+  for (const mode of ['mixed', 'save', 'ammo', 'unavailable', 'bloodied', 'ordinary']) {
+    const { render, item, activity, effect, env, apply } = midiCard();
+    if (mode === 'mixed') activity.effects.push({_id: 'another'});
+    if (mode === 'save') activity.otherActivity = {effects: [{_id: 'save'}]};
+    if (mode === 'ammo') activity.ammunition = 'ammo';
+    if (mode === 'unavailable') Object.assign(effect, { duration: {value: 10} });
+    if (mode === 'ordinary') effect.flags.fvttJsonGenerator.conditionLifecycle.mode = 'automatic';
+    if (mode === 'bloodied') {
+      const boss = 'fvtt-boss-combat-reminders';
+      env.game.modules = new Map([[boss, { active: true }]]);
+      item.flags = { [boss]: { bloodiedAttacks: { attack: { rider: { effectId: 'g' } } } } };
+    }
+    render();
+    expect(apply()).toBeTruthy();
+  }
+});
+
+test('only a GM-authored duplicate disappears on the player side, with no Forge controls', () => {
+  for (const gmSource of [true, false]) {
+    const { message, env, render, apply, root } = midiCard();
+    env.game.user.isGM = false;
+    message.author.isGM = gmSource;
+    render();
+    expect(!!apply()).toBe(!gmSource);
+    expect(root.querySelector('[data-forge-combat-assist]')).toBeNull();
+  }
+});
