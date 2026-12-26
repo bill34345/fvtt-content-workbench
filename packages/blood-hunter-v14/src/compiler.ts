@@ -2,7 +2,7 @@ import { asArray, asRecord, clone, htmlFromEntries, normalizeName, sha256, stabl
 import { BLOOD_HUNTER_MODULE_ID, BLOOD_HUNTER_MODULE_VERSION } from './constants';
 import { crimsonRiteCostUpdate, RITE_COST } from './crimson-rite-cost';
 import { EXORCIST_DAMAGE_ID, exorcistDamageActivity } from './exorcist-activity';
-import { projectDnd6Advancements } from './dnd6-projection';
+import { projectDnd6Advancements, projectDnd6EffectKeys } from './dnd6-projection';
 import { bloodHunterActivityName, bloodHunterDisplayName, bloodHunterIcon } from './presentation';
 import { refreshNativeBloodHunterItemLogicalHash } from './item-hash';
 import {
@@ -353,6 +353,7 @@ export function compileBloodHunterV14Package(input: BloodHunterEnrichedSource | 
   if (target.dnd5e === '6.0.2') {
     addDnd6FightingStyleEligibility(packageWithoutHash, source);
     projectDnd6Advancements(packageWithoutHash);
+    projectDnd6EffectKeys(packageWithoutHash);
   }
   const output: NativeBloodHunterPackage = { ...packageWithoutHash, logicalHash: sha256(packageWithoutHash) };
   const validation = validateNativeBloodHunterPackage(output);
@@ -794,6 +795,34 @@ function applyFeatureSemantics(feature: CollectedBloodHunterFeature, system: Jso
     addLocalScaleValue(system, 'hybrid-transformations', '混种变形次数（18级无限需 GM 辅助）', {
       3: { value: 1 }, 11: { value: 2 },
     });
+    for (const activity of Object.values(asRecord(system.activities))) {
+      const data = asRecord(activity);
+      const consumption = asRecord(data.consumption);
+      const targets = asArray<JsonObject>(consumption.targets);
+      // Only the bonus-action utility activity that enters hybrid form consumes a transformation use;
+      // Predatory Strikes is repeatable while transformed.
+      if (data.type === 'utility' && asRecord(data.activation).type === 'bonus' && targets.length === 0) {
+        data.consumption = {
+          scaling: { allowed: false, max: '' },
+          spellSlot: false,
+          ...consumption,
+          targets: [{ type: 'itemUses', target: '', value: '1', scaling: { mode: '', formula: '' } }],
+        };
+      }
+    }
+  }
+  for (const activity of Object.values(asRecord(system.activities))) {
+    const data = asRecord(activity);
+    const consumption = asRecord(data.consumption);
+    const targets = asArray<JsonObject>(consumption.targets);
+    if (stringValue(asRecord(data.uses).max) && targets.length === 0) {
+      data.consumption = {
+        scaling: { allowed: false, max: '' },
+        spellSlot: false,
+        ...consumption,
+        targets: [{ type: 'activityUses', target: '', value: '1', scaling: { mode: '', formula: '' } }],
+      };
+    }
   }
   if (isPactMagic(feature)) {
     addPactMagicScales(system);

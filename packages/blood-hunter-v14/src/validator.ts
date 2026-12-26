@@ -1,5 +1,6 @@
 import { asArray, asRecord, findForbiddenKey, sha256, stringValue } from './internals';
 import { BLOOD_HUNTER_MODULE_ID, BLOOD_HUNTER_MODULE_VERSION } from './constants';
+import { findDeprecatedDnd6EffectKey } from './dnd6-projection';
 import { EXPECTED_BLOOD_HUNTER_SOURCE_SHA256 } from './source';
 import type { BloodHunterCoverageLedgerEntry, BloodHunterValidationFinding, BloodHunterValidationResult, GrantGraphNode, JsonObject, NativeBloodHunterPackage, NativeItemSource, NativeReferenceContract } from './types';
 
@@ -125,6 +126,10 @@ function validateItem(item: NativeItemSource, path: string, ids: Set<string>, do
   for (const [id, activity] of Object.entries(asRecord(activities))) {
     const activityObject = asRecord(activity);
     if (activityObject._id !== id || !isStrictId(id)) add('INVALID_ACTIVITY_ID', `${path}/system/activities/${id}`, 'Activity key 和 _id 必须相等，并且为严格16位 ASCII 字母数字。');
+    if (stringValue(asRecord(activityObject.uses).max)
+      && !asArray<JsonObject>(asRecord(activityObject.consumption).targets).some((target) => target.type === 'activityUses')) {
+      add('MISSING_ACTIVITY_USES_CONSUMPTION', `${path}/system/activities/${id}/consumption/targets`, '带自身 uses.max 的 Activity 必须配置 activityUses 消耗目标。');
+    }
     for (const [referenceIndex, effect] of asArray<JsonObject>(activityObject.effects).entries()) {
       if (!isStrictId(effect._id) || effect.foundryId !== undefined || !effectIds.has(String(effect._id))) add('INVALID_ACTIVITY_EFFECT_REFERENCE', `${path}/system/activities/${id}/effects/${referenceIndex}`, 'activity effect reference 必须使用存在的严格16位原生 _id。');
     }
@@ -133,6 +138,8 @@ function validateItem(item: NativeItemSource, path: string, ids: Set<string>, do
     if (!isStrictId(effect._id) || effect.foundryId !== undefined) add('INVALID_TOP_LEVEL_EFFECT_ID', `${path}/effects/${index}`, '顶层 Effect _id 必须为严格16位 ASCII 字母数字，且不可保留 foundryId。');
     for (const [changeIndex, change] of asArray<JsonObject>(effect.changes).entries()) {
       if (!Number.isInteger(change.mode) || Number(change.mode) < 0 || Number(change.mode) > 5) add('INVALID_ACTIVE_EFFECT_CHANGE_MODE', `${path}/effects/${index}/changes/${changeIndex}/mode`, 'ActiveEffect change.mode 必须是 Foundry CONST.ACTIVE_EFFECT_MODES 的整数0..5。');
+      const deprecatedReplacement = dnd6 && typeof change.key === 'string' ? findDeprecatedDnd6EffectKey(change.key) : undefined;
+      if (deprecatedReplacement) add('DEPRECATED_DND6_EFFECT_KEY', `${path}/effects/${index}/changes/${changeIndex}/key`, `dnd5e 6.x 目标不得保留废弃 ActiveEffect key ${change.key}，应使用 ${deprecatedReplacement}。`);
     }
   }
 }
@@ -333,6 +340,18 @@ function validateSemanticAdvancements(pkg: NativeBloodHunterPackage, advancement
   if (mobile && bloodHunterMetadata(mobile).automation !== 'assisted') add('MOBILE_ASSISTANCE_MISMATCH', '/features/灵活移动', '灵活移动的11级麻痹免疫必须保持 assisted。');
   const hybrid = pkg.features.find((item) => (item.name === '混种变形' || item.name.startsWith('混种变形' + ' ')));
   if (hybrid && (!stringValue(asRecord(hybrid.system.uses).max) || bloodHunterMetadata(hybrid).automation !== 'assisted')) add('HYBRID_USES_MISMATCH', '/features/混种变形', '混种变形必须有明确 uses 且18级无限边界标为 assisted。');
+  if (hybrid) {
+    for (const [activityId, activityValue] of Object.entries(asRecord(hybrid.system.activities))) {
+      const activity = asRecord(activityValue);
+      const consumesItemUses = asArray<JsonObject>(asRecord(activity.consumption).targets).some((target) => target.type === 'itemUses');
+      if (activity.type === 'utility' && asRecord(activity.activation).type === 'bonus' && !consumesItemUses) {
+        add('HYBRID_TRANSFORM_CONSUMPTION_MISSING', `/features/混种变形/system/activities/${activityId}`, '混种变形的进入混种形态活动必须消耗 itemUses。');
+      }
+      if (activity.type === 'damage' && consumesItemUses) {
+        add('HYBRID_STRIKE_UNEXPECTED_CONSUMPTION', `/features/混种变形/system/activities/${activityId}`, '混种变形的掠食打击伤害活动不得消耗变身次数。');
+      }
+    }
+  }
   const mastery20 = pkg.features.find((item) => (item.name === '胸有成竹' || item.name.startsWith('胸有成竹' + ' ')));
   if (mastery20 && bloodHunterMetadata(mastery20).automation !== 'assisted') add('SANGUINE_MASTERY_ASSISTANCE_MISMATCH', '/features/胸有成竹', '胸有成竹的跨 Item 短休恢复必须保持 assisted。');
   const dawn = pkg.features.filter((item) => (item.name === '破晓血仪' || item.name.startsWith('破晓血仪' + ' ')));
